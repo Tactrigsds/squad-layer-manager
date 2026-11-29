@@ -186,7 +186,11 @@ export const broadcastFromRcon = def('RCON')
 export const broadcastFromUnknown = def('unknown')
 
 export const playerConnected = def((player: Rendered, team?: Rendered) =>
-	rt('{player} connected{hasTeam, select, yes {, joining {team}} other {}}', { player, team, hasTeam: team !== undefined ? 'yes' : 'no' }),
+	rt('{player} connected{hasTeam, select, yes {, assigned to {team}} other {}}', {
+		player,
+		team,
+		hasTeam: team !== undefined ? 'yes' : 'no',
+	}),
 )
 
 export const playerDisconnected = def((player: Rendered) => rt('{player} disconnected', { player }))

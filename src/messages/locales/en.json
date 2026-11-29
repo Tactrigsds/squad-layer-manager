@@ -3472,7 +3472,7 @@
 	"{playerName}'s team": "{playerName}'s team",
 	"{players} were warned: \"{reason}\"": "{players} were warned: \"{reason}\"",
 	"{player} changed to {team}": "{player} changed to {team}",
-	"{player} connected{hasTeam, select, yes {, joining {team}} other {}}": "{player} connected{hasTeam, select, yes {, joining {team}} other {}}",
+	"{player} connected{hasTeam, select, yes {, assigned to {team}} other {}}": "{player} connected{hasTeam, select, yes {, assigned to {team}} other {}}",
 	"{player} disconnected": "{player} disconnected",
 	"{player} entered admin camera": "{player} entered admin camera",
 	"{player} exited admin camera": "{player} exited admin camera",

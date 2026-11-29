@@ -806,6 +806,43 @@ describe('PendingEvents', () => {
 			expect(state.currTeams!.players.get('eos-001')).toBeDefined()
 		})
 
+		// Squad omits the added-to-team line for about 3% of joins
+		it("takes the team from the joiner's spawn role when the added-to-team line is missing", async () => {
+			const connectWithRole = (time: number, eos: string, pc: string, deployRole: string): SM.LogEvents.AnyChainEvent => {
+				const chain = makePlayerConnectedChain(time, eos, `ctrl-${eos}`, 1) as Extract<
+					SM.LogEvents.AnyChainEvent,
+					{ type: 'PLAYER_CONNECTED_CHAIN' }
+				>
+				const { PLAYER_ADDED_TO_TEAM: _, ...events } = chain.events
+				return {
+					...chain,
+					events: {
+						...events,
+						PLAYER_RESTARTED: { type: 'PLAYER_RESTARTED', time, chainID: 549, raw: '', playerController: pc, deployRole },
+					},
+				}
+			}
+			const { state } = makeState()
+			await syncUp(state)
+
+			// LAYER_A fields RGF as Team 1 and ADF as Team 2
+			PendingEvents.onLogEvent(state, connectWithRole(300, 'eos-001', 'Test Player', 'ADF_Rifleman_01'))
+			// someone else's respawn says nothing about the joiner
+			PendingEvents.onLogEvent(state, connectWithRole(301, 'eos-002', 'Other Player', 'ADF_Rifleman_01'))
+			PendingEvents.onLogEvent(state, connectWithRole(302, 'eos-003', 'Test Player', 'Rifleman_01'))
+			const connected = (await collect(state)).filter((e) => e.type === 'PLAYER_CONNECTED') as SE.PlayerConnected[]
+
+			expect(connected.map((e) => [e.player.ids.eos, e.player.teamId])).toEqual([
+				['eos-001', 2],
+				['eos-002', 1],
+				['eos-003', 1],
+			])
+			expect(vi.mocked(state.log.warn).mock.calls.map((call) => call[0])).toEqual([
+				expect.stringContaining('its RestartPlayer names'),
+				expect.stringContaining('names neither faction'),
+			])
+		})
+
 		it('marks player as admin if their eos id is in admins set', async () => {
 			const state = makeSyncedState([makePlayer('eos-002', 1)], [])
 
