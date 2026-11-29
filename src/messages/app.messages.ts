@@ -144,10 +144,11 @@ export const phoneActivity = def('Activity')
 export const phoneHere = def('Here')
 export const switchToDesktopSite = def('Switch to desktop site')
 export const switchToMobileSite = def('Switch to mobile site')
-export const desktopOnlyTitle = def('{page} is only available on the desktop site', (page: string) => ({ page }))
+export const desktopOnlyTitle = def('{page} is only available on desktop', (page: string) => ({ page }))
 export const desktopOnlyBlurb = def(
-	'The phone layout covers the server dashboard, the layer picker and Generate Vote. Everything else opens as the desktop page, which you can pinch and pan.',
+	'Only the server pages have a phone layout. This page opens as the desktop page, which you can pinch and pan. After continuing, this device opens this page directly.',
 )
+export const continueToDesktopPage = def('Continue to desktop page')
 export const backToServer = def('Back to the server')
 
 export const logOut = def('Log Out')
