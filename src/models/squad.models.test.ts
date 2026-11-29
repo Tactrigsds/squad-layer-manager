@@ -28,7 +28,7 @@ const PLAYER_CONNECTED =
 const PLAYER_JOIN_SUCCEEDED = '[2025.11.19-18.18.26:151][549]LogNet: Join succeeded: Logano Stefano'
 const PLAYER_ADDED_TO_TEAM = '[2025.11.19-18.18.26:152][549]LogSquad: Player  Logano Stefano has been added to Team 1'
 const PLAYER_RESTARTED =
-	'[2025.11.19-18.18.26:153][549]LogSquadTrace: [DedicatedServer]RestartPlayer(): On Server PC=Logano_Stefano Spawn=nullptr DeployRole=MEI_Rifleman_01'
+	'[2025.11.19-18.18.26:153][549]LogSquadTrace: [DedicatedServer]RestartPlayer(): On Server PC=Logano Stefano Spawn=nullptr DeployRole=MEI_Rifleman_01'
 const JOIN_CHAIN = [PLAYER_CONNECTED, PLAYER_JOIN_SUCCEEDED, PLAYER_ADDED_TO_TEAM, PLAYER_RESTARTED].join('\n')
 
 // New Squad format: complex map path, generic numbered controller, steam ID alongside EOS, no PLAYER_ADDED_TO_TEAM, PLAYER_RESTARTED before PLAYER_JOIN_SUCCEEDED
@@ -348,7 +348,7 @@ describe('LogEvents.parse', () => {
 	describe('PLAYER_CONNECTED_CHAIN', () => {
 		it('groups the join events into a single chain event', async () => {
 			const events = await collect([JOIN_CHAIN, NEXT_TICK_EVENT].join('\n'))
-			expect(events.map((e) => e.type)).toEqual(['PLAYER_CONNECTED_CHAIN', 'PLAYER_RESTARTED'])
+			expect(events.map((e) => e.type)).toEqual(['PLAYER_CONNECTED_CHAIN'])
 			expect(events[0]).toMatchObject({
 				type: 'PLAYER_CONNECTED_CHAIN',
 				events: {
@@ -361,12 +361,7 @@ describe('LogEvents.parse', () => {
 
 		it('handles two sequential join chains with different chainIDs', async () => {
 			const events = await collect([JOIN_CHAIN, JOIN_CHAIN_NEW, NEXT_TICK_EVENT].join('\n'))
-			expect(events.map((e) => e.type)).toEqual([
-				'PLAYER_CONNECTED_CHAIN',
-				'PLAYER_RESTARTED',
-				'PLAYER_CONNECTED_CHAIN',
-				'PLAYER_RESTARTED',
-			])
+			expect(events.map((e) => e.type)).toEqual(['PLAYER_CONNECTED_CHAIN', 'PLAYER_CONNECTED_CHAIN'])
 		})
 
 		it('yields unrecognized events with the same chainID mid-chain rather than dropping them', async () => {
@@ -376,7 +371,7 @@ describe('LogEvents.parse', () => {
 				[PLAYER_CONNECTED, PLAYER_JOIN_SUCCEEDED, unknownSameChain, PLAYER_ADDED_TO_TEAM, PLAYER_RESTARTED, NEXT_TICK_EVENT].join('\n'),
 				errors,
 			)
-			expect(events.map((e) => e.type)).toEqual(['PLAYER_CONNECTED_CHAIN', 'UNKNOWN', 'PLAYER_RESTARTED'])
+			expect(events.map((e) => e.type)).toEqual(['PLAYER_CONNECTED_CHAIN', 'UNKNOWN'])
 			expect(errors).toHaveLength(0)
 		})
 
@@ -403,13 +398,24 @@ describe('LogEvents.parse', () => {
 				].join('\n'),
 				errors,
 			)
-			expect(events.map((e) => e.type)).toEqual(['PLAYER_CONNECTED_CHAIN', 'PLAYER_CONNECTED_CHAIN', 'PLAYER_RESTARTED'])
+			expect(events.map((e) => e.type)).toEqual(['PLAYER_CONNECTED_CHAIN', 'PLAYER_CONNECTED_CHAIN'])
 			expect(errors).toHaveLength(0)
+		})
+
+		// another player's respawn can share the tick, and lands before the joiner's PostLogin
+		it('leaves a RestartPlayer that precedes the PostLogin out of the chain', async () => {
+			const otherRespawn =
+				'[2026.04.17-18.11.29:556][237]LogSquadTrace: [DedicatedServer]RestartPlayer(): On Server PC=someone else Spawn=Team1SpawnGroup DeployRole=RGF_Rifleman_01'
+			const events = await collect([otherRespawn, JOIN_CHAIN_NEW, NEXT_TICK_EVENT].join('\n'))
+			expect(events.map((e) => e.type)).toEqual(['PLAYER_RESTARTED', 'PLAYER_CONNECTED_CHAIN'])
+			expect(events[1]).toMatchObject({
+				events: { PLAYER_RESTARTED: expect.objectContaining({ playerController: 'grey275', deployRole: 'AFU_Rifleman_13' }) },
+			})
 		})
 
 		it('parses new format: steam ID, generic controller, PLAYER_RESTARTED before PLAYER_JOIN_SUCCEEDED, no PLAYER_ADDED_TO_TEAM', async () => {
 			const events = await collect([JOIN_CHAIN_NEW, NEXT_TICK_EVENT].join('\n'))
-			expect(events.map((e) => e.type)).toEqual(['PLAYER_CONNECTED_CHAIN', 'PLAYER_RESTARTED'])
+			expect(events.map((e) => e.type)).toEqual(['PLAYER_CONNECTED_CHAIN'])
 			expect(events[0]).toMatchObject({
 				type: 'PLAYER_CONNECTED_CHAIN',
 				events: {
@@ -601,12 +607,12 @@ describe('LogEvents.parse', () => {
 	describe('mixed events', () => {
 		it('yields non-chain events before and after a chain', async () => {
 			const events = await collect([NEW_GAME, JOIN_CHAIN, NEW_GAME, NEXT_TICK_EVENT].join('\n'))
-			expect(events.map((e) => e.type)).toEqual(['NEW_GAME', 'PLAYER_CONNECTED_CHAIN', 'PLAYER_RESTARTED', 'NEW_GAME'])
+			expect(events.map((e) => e.type)).toEqual(['NEW_GAME', 'PLAYER_CONNECTED_CHAIN', 'NEW_GAME'])
 		})
 
 		it('yields two different chain types sequentially', async () => {
 			const events = await collect([JOIN_CHAIN, ROUND_CHAIN, NEXT_TICK_EVENT].join('\n'))
-			expect(events.map((e) => e.type)).toEqual(['PLAYER_CONNECTED_CHAIN', 'PLAYER_RESTARTED', 'ROUND_ENDED_CHAIN'])
+			expect(events.map((e) => e.type)).toEqual(['PLAYER_CONNECTED_CHAIN', 'ROUND_ENDED_CHAIN'])
 		})
 	})
 

@@ -1753,7 +1753,7 @@ export namespace LogEvents {
 	export type PlayerRestarted = z.infer<(typeof PlayerRestartedDef)['schema']>
 	export const PlayerRestartedMatcher = createLogMatcher({
 		event: PlayerRestartedDef,
-		regex: /^\[([0-9.:-]+)]\[([ 0-9]*)]LogSquadTrace: \[DedicatedServer]RestartPlayer\(\): On Server PC=(\S+) Spawn=\S+ DeployRole=(\S+)/,
+		regex: /^\[([0-9.:-]+)]\[([ 0-9]*)]LogSquadTrace: \[DedicatedServer]RestartPlayer\(\): On Server PC=(.+?) Spawn=\S+ DeployRole=(\S+)/,
 		onMatch: (args) => ({
 			raw: args[0],
 			time: parseTimestamp(args[1]),
@@ -2087,8 +2087,10 @@ export namespace LogEvents {
 		return match ? match[1] : token
 	}
 
-	type ChainItemOptions = { primary?: boolean; optional?: boolean }
-	const CHAIN_ITEM_OPTIONS_PROPS = ['primary', 'optional'] as const
+	// positional: only joins a primary that precedes it in the tick. For members that also occur on their own, where
+	// an unrelated earlier line would otherwise be absorbed.
+	type ChainItemOptions = { primary?: boolean; optional?: boolean; positional?: boolean }
+	const CHAIN_ITEM_OPTIONS_PROPS = ['primary', 'optional', 'positional'] as const
 	type ChainItem = { event: EventSchema } & ChainItemOptions
 	type ChainDef = readonly (EventSchema | ChainItem)[]
 
@@ -2097,6 +2099,8 @@ export namespace LogEvents {
 			{ event: PlayerConnectedDef, primary: true },
 			PlayerJoinSuccededDef,
 			{ event: PlayerAddedToTeamDef, optional: true },
+			// the joining player's first RestartPlayer. Its role's faction gives the team when the added-to-team line is missing
+			{ event: PlayerRestartedDef, optional: true, positional: true },
 		],
 		ROUND_ENDED_CHAIN: [
 			{ event: RoundEndedDef, primary: true },
@@ -2173,7 +2177,9 @@ export namespace LogEvents {
 			// a member can precede its own primary within a tick (LAYER_CHANGED before ROUND_ENDED), so fall back
 			// past the positional match
 			const wants = (inst: ChainInstance) => inst.chainKey === membership.chainKey && !inst.events[event.type]
-			const instance = instances.findLast((inst) => wants(inst) && inst.primaryIndex < i) ?? instances.find(wants)
+			const instance =
+				instances.findLast((inst) => wants(inst) && inst.primaryIndex < i) ??
+				(membership.positional ? undefined : instances.find(wants))
 			if (!instance) return
 			instance.events[event.type] = event
 			absorbed.add(i)

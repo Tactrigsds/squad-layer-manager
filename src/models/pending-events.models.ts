@@ -866,6 +866,39 @@ export function applyEventTeamMutations(ctx: CS.Log, teams: SM.LiveTeams, event:
 }
 
 const STALE_EVENT_MS = 45_000
+
+// A role is named after its faction (`TLF_Rifleman_01`), so the joining player's first role places them on the side
+// fielding that faction. Undefined for a mirror layer, and logged when the role belongs to someone else or names
+// neither faction.
+function teamFromDeployRole(
+	state: State,
+	join: SM.LogEvents.PlayerJoinSucceeded,
+	restart: SM.LogEvents.PlayerRestarted | undefined,
+): SM.TeamId | undefined {
+	if (!restart || state.currentMatch === 'PENDING') return
+	if (restart.playerController !== join.player.usernameNoTag) {
+		state.log.warn(
+			'Connect for %s has no team line, and its RestartPlayer names %s instead',
+			join.player.usernameNoTag,
+			restart.playerController,
+		)
+		return
+	}
+	const factionId = restart.deployRole.split('_', 1)[0]
+	const layer = L.toLayer(state.currentMatch.layerId)
+	if (layer.Faction_1 === layer.Faction_2) return
+	if (layer.Faction_1 === factionId) return 1
+	if (layer.Faction_2 === factionId) return 2
+	state.log.warn(
+		'Connect for %s has no team line, and its deploy role %s names neither faction of %s (%s, %s)',
+		join.player.usernameNoTag,
+		restart.deployRole,
+		state.currentMatch.layerId,
+		layer.Faction_1,
+		layer.Faction_2,
+	)
+}
+
 function isStale(event: { time: number }, time: number) {
 	return event.time < time - STALE_EVENT_MS
 }
@@ -1347,7 +1380,8 @@ async function processPendingEvent(state: State, pass: Pass, time: number, pendi
 					...events.PLAYER_JOIN_SUCCEEDED.player,
 					username: events.PLAYER_JOIN_SUCCEEDED.player.usernameNoTag,
 				},
-				teamId: events.PLAYER_ADDED_TO_TEAM?.teamId ?? 1,
+				teamId:
+					events.PLAYER_ADDED_TO_TEAM?.teamId ?? teamFromDeployRole(state, events.PLAYER_JOIN_SUCCEEDED, events.PLAYER_RESTARTED) ?? 1,
 				squadId: null,
 				isLeader: false,
 				isAdmin: state.admins.has(SM.PlayerIds.getPlayerId(events.PLAYER_CONNECTED.playerIds)),
