@@ -39,9 +39,9 @@ export default function DesktopOnly() {
 				<Icons.AppWindow className="size-7 text-text-3" />
 				<div className="font-bold text-base">{tr.text(APP_Msgs.desktopOnlyTitle(title))}</div>
 				<div className="max-w-[280px] text-text-3 leading-relaxed">{tr.text(APP_Msgs.desktopOnlyBlurb())}</div>
-				<Button variant="primary" className="mt-1.5 h-9 px-4" onClick={() => SiteMode.setSiteMode('desktop')}>
+				<Button variant="primary" className="mt-1.5 h-9 px-4" onClick={SiteMode.Actions.continueToDesktopPage}>
 					<Icons.Monitor />
-					{tr.text(APP_Msgs.switchToDesktopSite())}
+					{tr.text(APP_Msgs.continueToDesktopPage())}
 				</Button>
 				<button type="button" className="text-xs text-text-3 underline underline-offset-2" onClick={() => goToServer()}>
 					{tr.text(APP_Msgs.backToServer())}

@@ -145,10 +145,11 @@ export default function NavBar() {
 		setExploreLayersMounted(true)
 		setExploreLayersOpen(true)
 	}
-	const siteMode = SiteMode.useSiteMode()
+	const siteMode = Zus.useStore(SiteMode.Store, SiteMode.Sel.mode)
+	const onPhoneLayoutPage = Zus.useStore(SiteMode.Store, SiteMode.Sel.onPhoneLayoutPage)
 	const docsUrl = ConfigClient.useDocsUrl()
-	// the desktop site on a phone: offer the way back to the phone layout
-	const showMobileSwitch = !isSmall && (siteMode === 'desktop' || SiteMode.isMobileDevice())
+	// the desktop layout on a phone: offer the way back to the phone layout, which only the server pages have
+	const showMobileSwitch = !isSmall && (siteMode === 'desktop' || (onPhoneLayoutPage && SiteMode.isMobileDevice()))
 
 	const pageLinks: PageLink[] = [
 		selectedServer
@@ -184,7 +185,7 @@ export default function NavBar() {
 		))
 
 	const mobileSwitchItem = showMobileSwitch && (
-		<DropdownMenuItem onClick={() => SiteMode.setSiteMode('auto')}>
+		<DropdownMenuItem onClick={() => SiteMode.Actions.setMode('auto')}>
 			<Icons.Smartphone />
 			{tr.text(APP_Msgs.switchToMobileSite())}
 		</DropdownMenuItem>
@@ -794,7 +795,7 @@ function PhoneMenu(props: {
 					</>
 				)}
 				<DropdownMenuSeparator />
-				<DropdownMenuItem onClick={() => SiteMode.setSiteMode('desktop')}>
+				<DropdownMenuItem onClick={() => SiteMode.Actions.setMode('desktop')}>
 					<Icons.Monitor />
 					{tr.text(APP_Msgs.switchToDesktopSite())}
 				</DropdownMenuItem>

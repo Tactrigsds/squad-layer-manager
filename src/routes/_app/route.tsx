@@ -9,10 +9,12 @@ import Snowfall from '@/components/snowfall'
 import { useCoarsePointer, useIsSmallViewport } from '@/lib/browser'
 import { orUndef } from '@/lib/types'
 import { cn } from '@/lib/utils'
+import * as Zus from '@/lib/zustand'
 import * as ConfigClient from '@/systems/config.client'
 import * as LayerQueriesClient from '@/systems/layer-queries.client'
 import * as PageAccess from '@/systems/page-access.client'
 import * as SettingsClient from '@/systems/settings.client'
+import * as SiteMode from '@/systems/site-mode.client'
 import * as TextEntryFocus from '@/systems/text-entry-focus.client'
 
 export const Route = createFileRoute('/_app')({
@@ -25,12 +27,11 @@ export const Route = createFileRoute('/_app')({
 
 function RouteComponent() {
 	const isOnServerDashboard = useMatch({ from: '/_app/servers/$serverId', shouldThrow: false })
-	const isOnServers = useMatch({ from: '/_app/servers/', shouldThrow: false })
 	const isPhone = useIsSmallViewport()
 	const isTouch = useCoarsePointer()
-	// the phone layout covers the dashboard; every other page opens as the desktop page, by choice. A narrow viewport
-	// with a mouse is a small or zoomed desktop window, which can't switch to the desktop site, so it gets the page as-is
-	const desktopOnly = isPhone && isTouch && !isOnServerDashboard && !isOnServers
+	// A narrow viewport with a mouse is a small or zoomed desktop window, which can't widen its viewport, so it gets
+	// the page as-is
+	const desktopOnly = Zus.useStore(SiteMode.Store, SiteMode.Sel.showDesktopOnlyPortal) && isPhone && isTouch
 	const denied = PageAccess.useCurrentPageDenial()
 	const chromeHidden = TextEntryFocus.usePhoneChromeHidden()
 	return (
