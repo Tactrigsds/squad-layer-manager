@@ -44,7 +44,8 @@ export function BottomSheetFrame(
 				role="dialog"
 				aria-label={typeof title === 'string' ? title : undefined}
 				className={cn(
-					'fd-dlg fixed inset-x-0 bottom-0 flex max-h-[85dvh] flex-col overflow-hidden rounded-b-none border-x-0 border-b-0 pb-[env(safe-area-inset-bottom)] outline-none',
+					// physical: the notch and home indicator sit on a physical side of the screen, whatever the text direction
+					'fd-dlg fixed inset-x-0 bottom-(--keyboard-inset,0px) flex max-h-[calc(85dvh-var(--keyboard-inset,0px))] flex-col overflow-hidden rounded-b-none border-x-0 border-b-0 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] outline-none',
 					className,
 				)}
 				style={{ zIndex }}

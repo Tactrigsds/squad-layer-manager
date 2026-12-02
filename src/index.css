@@ -73,6 +73,9 @@ body[style*='pointer-events: none'] [data-modal-layer-shield]:not(:last-child) {
 	}
 	body {
 		@apply bg-background text-foreground;
+		/* viewport-fit=cover lays the page under a landscape iPhone's notch; the bottom inset is padded where a bar meets the edge */
+		padding-left: env(safe-area-inset-left);
+		padding-right: env(safe-area-inset-right);
 		font-size: var(--fs);
 		line-height: 1.35;
 		font-variant-numeric: tabular-nums;

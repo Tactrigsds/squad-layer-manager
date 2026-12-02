@@ -33,6 +33,8 @@ const ALLOWED: Record<string, string> = {
 	'Sanitizer.allowElement': "react-markdown's `allowElement` option",
 	'Window.setImmediate': 'a bundled node shim that defines setImmediate itself rather than reading the global',
 	'Window.clearImmediate': 'as Window.setImmediate',
+	'StorageAccessHandle.createObjectURL': 'URL.createObjectURL, which BCD files as URL.createObjectURL_static',
+	'StorageAccessHandle.revokeObjectURL': 'as StorageAccessHandle.createObjectURL',
 
 	// guarded: the bundle tests for the feature before using it
 	Highlight: 'subtree-find checks CSS.highlights and Highlight (lib/subtree-find.ts, isSupported)',
@@ -49,6 +51,11 @@ const ALLOWED: Record<string, string> = {
 	'NavigateEvent.canIntercept': 'a navigation-api handler that starts with `e.canIntercept &&`',
 	'Navigation.currentEntry': 'the same handler',
 	'TouchEvent.changedTouches': "read as `'changedTouches' in e ? ... : ...`",
+	'Window.navigation': "overlay-history.client.ts reads it behind `'navigation' in window`",
+	'Document.caretPositionFromPoint': 'codemirror tests `doc.caretPositionFromPoint` and falls back to caretRangeFromPoint',
+	'Document.caretRangeFromPoint': 'the other half of the same fallback',
+	'Window.requestIdleCallback': 'polyfilled in polyfills.client.ts, which main.tsx loads before any app module',
+	'Window.cancelIdleCallback': 'as Window.requestIdleCallback',
 	'Intl.DurationFormat': "messages/format.ts loads formatjs's polyfill before the first render where it is missing",
 
 	// lowered at build time
@@ -73,6 +80,14 @@ const ALLOWED: Record<string, string> = {
 	'css:selector::popover-open': 'as :open',
 	'css:property:text-wrap': 'only chrome 111-113 lack it, and the fallback is ordinary wrapping',
 	'css:property:backdrop-filter': 'safari below 18; the fallback is an opaque backdrop',
+	'css:property:-webkit-touch-callout': 'BCD files it under iOS Safari only, which is the one browser it is for',
+	'css:property:hyphens': 'lightningcss emits -webkit-hyphens beside it for safari',
+	'css:property:content-visibility': 'a rendering hint; without it the rows render in full',
+	'css:property:contain-intrinsic-size': 'sizes the rows that content-visibility skips, so it means nothing without it',
+	'css:property:scrollbar-width': 'cosmetic; the fallback is the platform scrollbar',
+	'css:property:scrollbar-color': 'as scrollbar-width',
+	'css:property:resize': 'the textarea resize grip, which iOS never shows',
+	'css:selector:::selection': 'the selection tint; iOS keeps its own',
 }
 
 function versionAtLeast(version: string, floor: string) {
@@ -93,10 +108,13 @@ function plainSupport(support: SupportStatement | undefined): SimpleSupportState
 	return support.find((s) => !s.prefix && !s.alternative_name) ?? support[0]
 }
 
+// iOS Safari ships the same WebKit as desktop Safari, but BCD records it separately and the two differ
+const FLOORS: Record<string, string> = { ...BROWSER_FLOOR, safari_ios: BROWSER_FLOOR.safari }
+
 function missesFloor(compat: CompatStatement | undefined) {
 	if (!compat) return null
 	const misses: string[] = []
-	for (const [browser, floor] of Object.entries(BROWSER_FLOOR)) {
+	for (const [browser, floor] of Object.entries(FLOORS)) {
 		const added = plainSupport(compat.support[browser as keyof typeof compat.support])?.version_added
 		if (added === false || added === undefined || added === 'preview') {
 			misses.push(`${browser}: never`)
@@ -224,7 +242,8 @@ function scanCss(): Finding[] {
 		root.walkAtRules((at) => record('at-rule', `@${at.name}`, missesFloor(bcd.css['at-rules'][at.name]?.__compat)))
 		root.walkRules((rule) => {
 			for (const selector of rule.selectors) {
-				for (const match of selector.matchAll(/::?-?[a-zA-Z][a-zA-Z-]*/g)) {
+				// an escaped colon is part of a class name, as in tailwind's `.[animation-play-state\:paused]`
+				for (const match of selector.matchAll(/(?<!\\)::?-?[a-zA-Z][a-zA-Z-]*/g)) {
 					const name = match[0].replace(/^::?/, '')
 					record('selector', match[0], missesFloor(bcd.css.selectors[name]?.__compat))
 				}
@@ -234,7 +253,7 @@ function scanCss(): Finding[] {
 	return [...findings.values()]
 }
 
-const floors = Object.entries(BROWSER_FLOOR)
+const floors = Object.entries(FLOORS)
 	.map(([b, v]) => `${b} ${v}`)
 	.join(', ')
 const all = [...scanJs(), ...scanCss()].sort((a, b) => a.feature.localeCompare(b.feature))

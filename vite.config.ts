@@ -243,8 +243,6 @@ function buildDevServerConfig(): UserConfig['server'] {
 		strictPort: true,
 		proxy,
 		headers: {
-			// required for sqlocal
-			'Cross-Origin-Embedder-Policy': 'credentialless',
 			'Cross-Origin-Opener-Policy': 'same-origin',
 		},
 	}

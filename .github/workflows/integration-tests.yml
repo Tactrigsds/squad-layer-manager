@@ -78,12 +78,24 @@ jobs:
                 -v "$PWD/integration-results:/app/integration-results" \
                 slm-test:ci
 
+         # the @webkit and @iphone subsets, which stand in for Safari and iOS (see playwright.config.ts). Runs even
+         # when the suite above failed, so one run reports both engines.
+         - name: Run WebKit e2e tests
+           if: ${{ !cancelled() }}
+           run: |
+              docker run --rm \
+                -e CI=true \
+                -v "$PWD/test-results-webkit:/app/test-results" \
+                slm-test:ci pnpm run test:e2e:webkit:ci
+
          - name: Upload failure artifacts
            if: failure()
            uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
            with:
               name: playwright-results
-              path: test-results
+              path: |
+                 test-results
+                 test-results-webkit
               retention-days: 7
               if-no-files-found: ignore
 

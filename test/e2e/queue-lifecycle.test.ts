@@ -42,7 +42,7 @@ test.afterAll(async () => {
 	await app?.dispose()
 })
 
-test.describe('the queue through its lifecycle', { tag: '@firefox' }, () => {
+test.describe('the queue through its lifecycle', { tag: ['@firefox', '@webkit'] }, () => {
 	test('renders the seeded queue in order, and keeps the game server on its head', async ({ page }) => {
 		await gotoReady(page, app.loginUrl())
 		await expect(Dash.queueLabel(page, 'Queue (3)')).toBeVisible()

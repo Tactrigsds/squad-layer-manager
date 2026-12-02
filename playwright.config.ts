@@ -26,16 +26,21 @@ export default defineConfig({
 	timeout: 60_000,
 	expect: { timeout: 15_000 },
 	use: {
-		// chromium cannot use its sandbox inside a container without extra privileges, and the container
-		// is the isolation boundary here anyway
-		launchOptions: process.env.CI ? { args: ['--no-sandbox'] } : {},
 		trace: 'retain-on-failure',
 		screenshot: 'only-on-failure',
 		// selectors must be role/label-based, so tests double as an accessibility check on the markup
 		testIdAttribute: 'data-test-id',
 	},
 	projects: [
-		{ name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+		{
+			name: 'chromium',
+			use: {
+				...devices['Desktop Chrome'],
+				// chromium cannot use its sandbox inside a container without extra privileges, and the container is the
+				// isolation boundary here anyway. The flag is chromium's own: webkit refuses to start with it.
+				launchOptions: process.env.CI ? { args: ['--no-sandbox'] } : {},
+			},
+		},
 		// Gecko differs from Blink in the places this app leans hardest: pointer-driven drag and drop, portalled
 		// overlays, and above all the layer table, whose every page is a wasm query over 2.7M layers. Running the
 		// whole suite on it costs as much again as chromium and mostly re-tests the server, so this project runs
@@ -56,5 +61,28 @@ export default defineConfig({
 			expect: { timeout: 90_000 },
 			use: { ...devices['Desktop Firefox'] },
 		},
+		// WebKit is the engine of every browser on iOS, and Safari's on macOS. `webkit` runs the tests tagged @webkit on
+		// a desktop viewport, and `iphone` runs the ones tagged @iphone with an iPhone's viewport, touch input and user
+		// agent. Neither is iOS: memory limits, the keyboard and the home-screen app go untested here.
+		//
+		// JavaScriptCore runs the query engine about as fast as blink does, so these keep chromium's timeouts.
+		//
+		// Playwright's WebKit build links against Ubuntu's libraries. Where those are missing, as on NixOS,
+		// `pnpm test:e2e:webkit` runs the browser in Playwright's own image and connects to it.
+		{
+			name: 'webkit',
+			grep: /@webkit/,
+			use: { ...devices['Desktop Safari'], connectOptions: webkitConnectOptions() },
+		},
+		{
+			name: 'iphone',
+			grep: /@iphone/,
+			use: { ...devices['iPhone 15'], connectOptions: webkitConnectOptions() },
+		},
 	],
 })
+
+function webkitConnectOptions() {
+	const wsEndpoint = process.env.PW_WEBKIT_WS_ENDPOINT
+	return wsEndpoint ? { wsEndpoint } : undefined
+}

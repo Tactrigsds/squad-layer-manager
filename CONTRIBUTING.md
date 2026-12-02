@@ -132,6 +132,7 @@ that checkout's isolated database with a freshly seeded one. `pnpm dev --emu-onl
 | `pnpm test:integration` | boots the real app against the squad server emulator, per test file     |
 | `pnpm test:e2e`         | builds the engine + client bundle, then drives that app with playwright |
 | `pnpm test:e2e:firefox` | the `@firefox`-tagged part of the e2e suite, on firefox instead         |
+| `pnpm test:e2e:webkit`  | the `@webkit` and `@iphone` parts of the e2e suite, on webkit           |
 | `pnpm check:compat`     | checks the built client against the browsers we support                 |
 
 Both the integration and e2e suites spawn a real app instance (child process, ephemeral db and ports) against
@@ -142,7 +143,8 @@ rebuilds it only when an engine has been built before, and skips the engine test
 installed, `test:e2e` runs inside the [nix](#nix) dev shell.
 
 `test:e2e:firefox` needs firefox installed once (`pnpm exec playwright install firefox`), and `check:compat`
-needs a client build to read. See [Browser support](docs/developers/architecture.md#browser-support) for what each covers
+needs a client build to read. `test:e2e:webkit` uses an installed webkit (`pnpm exec playwright install webkit`) where
+it can launch, and otherwise needs docker: it runs the browser in Playwright's image, as it must on NixOS. See [Browser support](docs/developers/architecture.md#browser-support) for what each covers
 and where the supported-browser floor is set.
 
 ## The server agent

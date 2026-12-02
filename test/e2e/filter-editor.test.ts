@@ -57,7 +57,7 @@ test.afterAll(async () => {
 	await app?.dispose()
 })
 
-test.describe('the filter editor form', { tag: '@firefox' }, () => {
+test.describe('the filter editor form', { tag: ['@firefox', '@webkit'] }, () => {
 	test('rejects a malformed id with the schema message, and recovers once it is valid', async ({ page }) => {
 		await page.goto(app.loginUrl(app.adminUser, '/filters/new'))
 
@@ -572,7 +572,7 @@ test.describe('the filter text editor', () => {
 	})
 })
 
-test.describe('contributors', { tag: '@firefox' }, () => {
+test.describe('contributors', { tag: ['@firefox', '@webkit'] }, () => {
 	test('a contributor added or removed shows up without a reload', async ({ page }) => {
 		await page.goto(app.loginUrl(app.adminUser, '/filters/contributors'))
 		await page.getByRole('button', { name: 'Show Contributors' }).click({ timeout: 20_000 })

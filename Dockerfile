@@ -33,6 +33,9 @@ ENV NODE_ENV=production
 # Build frontend and backend
 RUN pnpm run build:prod
 
+# fails the build on a platform feature the browser floor (src/browser-support.ts) lacks
+RUN pnpm run check:compat
+
 # Runtime stage - minimal production image
 FROM node:24.22.2-slim AS runtime
 LABEL org.opencontainers.image.description="A tool for managing upcoming layers on a Squad server, and other things also"
@@ -147,9 +150,9 @@ COPY paths.ts tsconfig.json tsconfig.paths.json tsconfig.app.json tsconfig.node.
 COPY vite.config.ts vitest.integration.config.ts playwright.config.ts index.html ./
 
 # Only the headless shell, not the full chromium: `playwright install chromium` fetches both (646MB),
-# and the shell alone (267MB) is what a headless run uses. --with-deps brings in the system libraries
-# it links against.
-RUN pnpm exec playwright install --with-deps chromium-headless-shell
+# and the shell alone (267MB) is what a headless run uses. WebKit runs the webkit and iphone projects.
+# --with-deps brings in the system libraries both link against.
+RUN pnpm exec playwright install --with-deps chromium-headless-shell webkit
 
 # drive the deployed bundle rather than the source: the point of testing in this image is that it is
 # the image

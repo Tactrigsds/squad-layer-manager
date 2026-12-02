@@ -1,5 +1,6 @@
-// Builds what the e2e suite serves, then runs it against the server bundle. Extra args go to playwright. Runs inside
-// the optional nix dev shell when there is one (see nix-shell.mjs).
+// Builds what the e2e suite serves, then runs it against the server bundle. Extra args go to playwright, and the
+// chromium project runs unless they name a --project. Runs inside the optional nix dev shell when there is one (see
+// nix-shell.mjs).
 
 import { spawn } from 'node:child_process'
 
@@ -30,4 +31,6 @@ async function runOrExit(command, commandArgs, env) {
 await runOrExit('pnpm', ['run', 'build:engine'])
 await runOrExit('pnpm', ['exec', 'vite', 'build'], { NODE_ENV: 'production' })
 await runOrExit('pnpm', ['run', 'precompress:dist'])
-process.exit(await run('node', ['scripts/test-server-bundle.mjs', 'playwright', 'test', '--project=chromium', ...process.argv.slice(2)]))
+const args = process.argv.slice(2)
+const projects = args.some((arg) => arg.startsWith('--project')) ? [] : ['--project=chromium']
+process.exit(await run('node', ['scripts/test-server-bundle.mjs', 'playwright', 'test', ...projects, ...args]))

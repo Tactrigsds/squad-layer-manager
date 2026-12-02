@@ -5,9 +5,10 @@ import { gotoReady } from '../harness/ready'
 import { rearrange } from '../harness/rearrange'
 import { expect, sharedAppTest as test } from './fixtures'
 
-// On a phone, each open overlay holds a history entry, so back closes the top overlay rather than leaving the page.
+// A phone's layout and the platform behaviour it brings. The iphone project runs these on WebKit (see
+// playwright.config.ts); the chromium project runs them on a phone-sized viewport with touch input.
 
-test.use({ viewport: { width: 390, height: 800 } })
+test.use({ viewport: { width: 390, height: 800 }, isMobile: true, hasTouch: true })
 
 const overlayDepth = (page: Page) => page.evaluate(() => (history.state?.__slmOverlay?.depth as number | undefined) ?? 0)
 
@@ -19,7 +20,8 @@ async function openPoolConfig(page: Page) {
 	return window
 }
 
-test.describe('back on a phone', () => {
+// On a phone, each open overlay holds a history entry, so back closes the top overlay rather than leaving the page.
+test.describe('back on a phone', { tag: '@iphone' }, () => {
 	test('closes a draggable window and keeps the page', async ({ page }) => {
 		const window = await openPoolConfig(page)
 		const url = page.url()
@@ -88,3 +90,33 @@ test.describe('back on a phone', () => {
 		expect(confirms).toEqual([])
 	})
 })
+
+// A phone suspends a page it hides, and kills it when memory runs short, so the query worker drops its engine as soon
+// as every tab on it is hidden.
+test.describe('a hidden phone tab', { tag: '@iphone' }, () => {
+	test('releases the layer engine, and the next query rebuilds it', async ({ app, page }) => {
+		await rearrange(app, { layerQueue: queue(LAYERS.harjuRaas) })
+		await gotoReady(page, app.loginUrl(), { signals: ['layer-engine'] })
+		const root = page.locator('html')
+		await expect(root).toHaveAttribute('data-layer-engine', 'held')
+
+		await setHidden(page, true)
+		await expect(root).toHaveAttribute('data-layer-engine', 'released')
+
+		await setHidden(page, false)
+		await page.getByRole('button', { name: 'Start Editing' }).click()
+		await page.getByRole('button', { name: 'Add Layers' }).click()
+		const dialog = page.getByRole('dialog', { name: 'Add Layers' })
+		await expect(dialog.getByRole('checkbox').nth(1)).toBeVisible()
+		await expect(root).toHaveAttribute('data-layer-engine', 'held')
+	})
+})
+
+// headless browsers never hide a page, so the page is told it is hidden the way a browser would tell it
+async function setHidden(page: Page, hidden: boolean) {
+	await page.evaluate((hidden) => {
+		Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden })
+		Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (hidden ? 'hidden' : 'visible') })
+		document.dispatchEvent(new Event('visibilitychange'))
+	}, hidden)
+}
