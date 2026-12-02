@@ -60,7 +60,7 @@ const MATCH_LIMIT = 8
 const UNSTACK_HEADROOM_PX = 24
 
 /**
- * Whether a match takes two lines or eight columns, from whether the eight columns fit.
+ * Whether a match takes a compact block or eight columns, from whether the eight columns fit.
  *
  * What they cost is measured rather than assumed: it is the widest layer and faction names on the page that
  * decide it, and those move with the day being shown and with the density setting. The same two rows want
@@ -329,7 +329,7 @@ export function MatchHistoryPanelContent(props: { stores: SquadServerFrame.KeyPr
 interface MatchHistoryRowProps {
 	entry: MH.MatchDetails
 	currentMatchOffset: number
-	// two lines instead of eight columns, where the columns do not fit (see useStackedRows)
+	// a compact block instead of eight columns, where the columns do not fit (see useStackedRows)
 	stacked: boolean
 	stores: SquadServerFrame.KeyProp
 }
@@ -461,7 +461,7 @@ function MatchHistoryRow({ entry, currentMatchOffset, stacked, stores }: MatchHi
 	if (spoilersHidden) {
 		outcomeDisp = (
 			<OutcomeSlot>
-				<SpoilerRedaction stores={stores} className="h-4 col-span-full" />
+				<SpoilerRedaction stores={stores} className="h-4 min-w-[9ch] col-span-full" />
 			</OutcomeSlot>
 		)
 	} else if (entry.status === 'post-game') {
@@ -655,24 +655,32 @@ function MatchHistoryRow({ entry, currentMatchOffset, stacked, stores }: MatchHi
 								</span>
 								<div className="flex-1 min-w-0 flex flex-col gap-1">
 									<div className="flex items-center gap-2 min-w-0">
-										<span className="min-w-0 truncate">
+										<span className="flex-1 min-w-0 truncate">
 											<MapLayerDisplay layer={layer.Layer!} extraLayerStyles={extraLayerStyles} />
 										</span>
-										<span className="flex-1 min-w-2" />
-										{decorationIcons}
-										{violationDisplayElt}
+										<span className="shrink-0 flex items-center">
+											{decorationIcons}
+											{violationDisplayElt}
+											{setBy}
+										</span>
 										<span className="shrink-0 text-xs">{timeDisp}</span>
 									</div>
-									<div className="flex items-center gap-1.5 min-w-0">
-										<span className="min-w-0 truncate">{leftTeam}</span>
-										<span className="shrink-0 text-pri">{tr.text(MH_Msgs.versus())}</span>
-										<span className="min-w-0 truncate">{rightTeam}</span>
-										<span className="flex-1 min-w-2" />
-										<span className="shrink-0 flex items-center gap-1.5">
+									{/* the teams and the result each wrap as a unit, so a narrow panel puts the result on its own line
+									    rather than clipping the faction names */}
+									<div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 min-w-0">
+										<span className="flex flex-wrap items-center gap-x-1.5 min-w-0 max-w-full">
+											<span className="flex items-center gap-x-1.5 min-w-0 max-w-full">
+												<span className="min-w-0 truncate">{leftTeam}</span>
+												<span className="shrink-0 text-pri">{tr.text(MH_Msgs.versus())}</span>
+											</span>
+											<span className="min-w-0 max-w-full truncate">{rightTeam}</span>
+										</span>
+										{/* the column layout lines outcomes up across rows and reserves the K/D badge's room; a lone
+										    result needs neither */}
+										<span className="ms-auto flex items-center gap-2 [&_[data-mh-outcome]]:flex [&_[data-mh-outcome]]:gap-x-[0.5ch] [&_[data-kd-placeholder]]:hidden">
 											{statusBadge}
 											{outcomeDisp}
 											{matchKd}
-											{setBy}
 										</span>
 									</div>
 								</div>
@@ -771,6 +779,7 @@ function OutcomeSlot(props: { label?: string; children?: React.ReactNode }) {
 	return (
 		<span
 			data-tour="mh-outcome"
+			data-mh-outcome
 			aria-label={props.label}
 			className="inline-grid shrink-0 grid-cols-[minmax(3ch,auto)_minmax(1ch,auto)_minmax(1ch,auto)_minmax(1ch,auto)_minmax(3ch,auto)] items-center gap-x-[1ch] font-mono whitespace-nowrap"
 		>
@@ -860,7 +869,7 @@ const KD_BADGE_CLASS = 'inline-flex items-center gap-px h-4 px-1 rounded-sm font
 // takes a badge's room in a match with no K/D to show, so the outcome and badge pair is one width in every row
 function KdPlaceholder() {
 	return (
-		<span aria-hidden className={cn(KD_BADGE_CLASS, 'invisible')}>
+		<span aria-hidden data-kd-placeholder className={cn(KD_BADGE_CLASS, 'invisible')}>
 			<Icons.ChevronLeft />
 			<span className="min-w-[4ch]" />
 			<Icons.ChevronRight />
