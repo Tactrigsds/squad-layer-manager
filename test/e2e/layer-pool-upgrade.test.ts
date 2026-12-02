@@ -126,7 +126,8 @@ test.describe('a new layer pool under open tabs', { tag: '@firefox' }, () => {
 
 	// A cache in front of the app, such as a CDN, can keep answering with the table from before the swap. The worker's
 	// first request is sent before the page has named its layer data, so that request can get the stale table.
-	test('refetches a table that pairs with other layer data', async ({ browser }) => {
+	// the test above seeds OPFS from the page, which Playwright's WebKit refuses
+	test('refetches a table that pairs with other layer data', { tag: '@webkit' }, async ({ browser }) => {
 		const sha256 = (bytes: Buffer) => crypto.createHash('sha256').update(bytes).digest('hex')
 		const staleTable = fs.readFileSync(path.join(SHIPPED_ARTIFACTS, LayerArtifacts.tableFileName(OLD_VERSION, { compressed: true })))
 		const staleLayerData = fs.readFileSync(path.join(SHIPPED_ARTIFACTS, LayerArtifacts.layerDataFileName(OLD_VERSION)), 'utf8')

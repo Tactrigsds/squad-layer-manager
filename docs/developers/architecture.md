@@ -1010,6 +1010,7 @@ tightly-coupled code mostly pins the implementation in place, so it costs refact
 | `pnpm test:integration` | Boots the **real app** as a child process (ephemeral db and ports) against the emulator, one app per test file. |
 | `pnpm test:e2e`         | Builds the engine and client bundle, then drives that app with Playwright, on chromium.                         |
 | `pnpm test:e2e:firefox` | The `@firefox`-tagged subset of the same suite, on gecko. See [Browser support](#browser-support).              |
+| `pnpm test:e2e:webkit`  | The `@webkit` and `@iphone` subsets, on webkit. See [Browser support](#browser-support).                        |
 
 Neither heavy suite needs an external service, because the emulator stands in for one.
 
@@ -1033,12 +1034,13 @@ below which the emitted stylesheet does not work at all. Two things read it.
 **`build.target`** in `vite.config.ts`, so syntax the floor cannot parse is lowered rather than shipped.
 
 **`pnpm check:compat`**, which reads the _built_ client and reports platform features missing from a browser we claim to
-support. It reads `dist/` rather than `src/` because most of the shipped code is dependencies (radix, dnd-kit,
-codemirror, react), and that is where most misses are. A source-level lint would never see any of it. The javascript is
-minified by then, so it matches three ways: free identifiers (a name with no binding in any enclosing scope, which is
-what separates the real `Highlight` from rxjs's own `Observable`), `A.b` where `A` is one of those, and member names
-distinctive enough that only one interface in all of MDN's data declares them. The css is parsed properly, so
-properties, at-rules and selectors are exact.
+support. iOS Safari is held to the desktop Safari floor, because MDN records the two separately. The Docker build runs
+the check after building the client, so an unexplained hit fails CI. It reads `dist/` rather than `src/` because most of
+the shipped code is dependencies (radix, dnd-kit, codemirror, react), and that is where most misses are. A source-level
+lint would never see any of it. The javascript is minified by then, so it matches three ways: free identifiers (a name
+with no binding in any enclosing scope, which is what separates the real `Highlight` from rxjs's own `Observable`),
+`A.b` where `A` is one of those, and member names distinctive enough that only one interface in all of MDN's data
+declares them. The css is parsed properly, so properties, at-rules and selectors are exact.
 
 A hit is not necessarily a defect. A library that feature-detects before calling looks identical to one that does not,
 and a minified member name can collide with an unrelated one. Every hit is therefore either fixed or listed in `ALLOWED`
@@ -1047,10 +1049,9 @@ list cannot go stale.
 
 ### Firefox
 
-Firefox is the only non-chromium engine the suite runs. The `firefox` project in `playwright.config.ts` runs the tests
-tagged `@firefox`: the ones that lean on pointer-driven drag and drop, portalled overlays, and the layer table. Its
-timeouts are several times chromium's, because gecko runs the query engine several times slower than blink does, on
-identical wasm.
+The `firefox` project in `playwright.config.ts` runs the tests tagged `@firefox`: the ones that lean on pointer-driven
+drag and drop, portalled overlays, and the layer table. Its timeouts are several times chromium's, because gecko runs
+the query engine several times slower than blink does, on identical wasm.
 
 The first explanation for that gap was wrong.
 
@@ -1068,3 +1069,36 @@ look at.
 The only behavioural difference found so far is in drag and drop, where dnd-kit needs the pointer to rest over a drop
 target for a few animation frames before a release commits it. Chromium tolerates a move-then-release. Firefox does not,
 at any timeout. `test/harness/drag.ts` holds the pointer over the target for those frames, and every drag in the suite goes through it.
+
+### WebKit and iOS
+
+Every browser on iOS runs on WebKit. Two projects in `playwright.config.ts` run on it. `webkit` runs the tests tagged
+`@webkit` on a desktop viewport: the `@firefox` set, less one test that seeds OPFS from the page, which Playwright's
+WebKit refuses. `iphone` runs the tests tagged `@iphone` (test/e2e/phone.test.ts) with an iPhone's viewport, touch input
+and user agent. JavaScriptCore runs the query engine about as fast as blink does, so both keep chromium's timeouts. CI
+runs both in the test image after the main suite.
+
+Playwright's WebKit build links against Ubuntu's libraries, which a nix shell does not supply. Where it cannot launch,
+`pnpm test:e2e:webkit` runs `playwright run-server` in Playwright's own image on the host network and points the tests
+at it through `PW_WEBKIT_WS_ENDPOINT`.
+
+Neither project is iOS. The keyboard, the home-screen app, Discord sign-in from it and the memory limit that gets a
+background page killed are untested, and need a real device.
+
+Safari before 26 has no `FileSystemFileHandle.createWritable`, so the layer artifact is never written to OPFS there and
+every page load downloads it. `check:compat` misses this: another interface declares a member of the same name, so
+the name alone does not identify it.
+
+### Idle tabs and the layer engine
+
+A phone suspends a hidden page and kills it when memory runs short. The layer engine holds 19 MiB of wasm memory for
+the 2.5M-row pool, and a wasm memory never shrinks while its instance lives, so the query worker drops the instance
+while nobody is using it. Measured in chromium, that is two thirds of what the worker holds: its JS heap, mostly the
+layer data, is another 10 MiB, and a dashboard page's own heap is about 60 MiB.
+
+Each tab reports to the query worker whether it is active. A tab hidden for five minutes, or visible and untouched for
+ten, is idle, and on a touch-first device a hidden tab is idle at once. A second after every connected tab is idle, the
+worker drops its engine. The drop is a scheduler barrier, so it never lands under a running query. The next query
+rebuilds the engine from the OPFS copy of the artifact, or downloads it where there is none. The worker keeps its layer
+data and filters, so a rebuild needs nothing from the tabs. `data-layer-engine` on `<html>` reads `held` or
+`released`.

@@ -350,7 +350,7 @@ test.describe('applied filters', () => {
 	})
 })
 
-test.describe('the filter menu', { tag: '@firefox' }, () => {
+test.describe('the filter menu', { tag: ['@firefox', '@webkit'] }, () => {
 	test('holds the filter menu to one layer at a time, and keeps the queried columns consistent', async ({ page }) => {
 		await gotoReady(page, app.loginUrl())
 		await expect(Dash.queueLabel(page, 'Queue (2)')).toBeVisible()
@@ -684,7 +684,7 @@ test.describe('pool membership and force-write', () => {
 		await expect(poolControl).toHaveAttribute('aria-checked', 'false')
 	})
 
-	test('adds a chosen out-of-pool layer to the head of the queue', { tag: '@firefox' }, async ({ page }) => {
+	test('adds a chosen out-of-pool layer to the head of the queue', { tag: ['@firefox', '@webkit'] }, async ({ page }) => {
 		await gotoReady(page, app.loginUrl())
 		await expect(Dash.queueLabel(page, 'Queue (2)')).toBeVisible()
 

@@ -73,7 +73,7 @@ test.describe('a dashboard-only user', () => {
 		expect(text.headers()['content-type']).toMatch(/^text\/plain/)
 	})
 
-	test('is withheld the server console', { tag: '@firefox' }, async ({ page }) => {
+	test('is withheld the server console', { tag: ['@firefox', '@webkit'] }, async ({ page }) => {
 		await gotoReady(page, app.loginUrl(VIEWER))
 		// they really are on the dashboard: the denial below is about the console, not a broken session
 		await expect(page.getByRole('heading', { name: 'Match History' })).toBeVisible()
@@ -89,7 +89,7 @@ test.describe('a dashboard-only user', () => {
 	})
 })
 
-test.describe('a console-reader user', { tag: '@firefox' }, () => {
+test.describe('a console-reader user', { tag: ['@firefox', '@webkit'] }, () => {
 	test('is granted the console by the permission alone', async ({ page }) => {
 		await gotoReady(page, app.loginUrl(READER))
 		await expect(page.getByRole('heading', { name: 'Match History' })).toBeVisible()

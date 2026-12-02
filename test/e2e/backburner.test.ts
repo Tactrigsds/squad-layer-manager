@@ -39,7 +39,7 @@ test.afterAll(async () => {
 	await app?.dispose()
 })
 
-test.describe('requests from chat and the edit dialog', { tag: '@firefox' }, () => {
+test.describe('requests from chat and the edit dialog', { tag: ['@firefox', '@webkit'] }, () => {
 	test.beforeAll(async () => {
 		await rearrange(app, {
 			layerQueue: queue(LAYERS.gorodokRaas),
@@ -144,7 +144,7 @@ test.describe('requests from chat and the edit dialog', { tag: '@firefox' }, () 
 	})
 })
 
-test.describe('dragging requests onto the queue', { tag: '@firefox' }, () => {
+test.describe('dragging requests onto the queue', { tag: ['@firefox', '@webkit'] }, () => {
 	test.beforeAll(async () => {
 		await rearrange(app, {
 			layerQueue: queue(LAYERS.gorodokRaas),
@@ -234,7 +234,7 @@ test.describe('dragging requests onto the queue', { tag: '@firefox' }, () => {
 	})
 })
 
-test.describe('pinned templates and moving queue items out', { tag: '@firefox' }, () => {
+test.describe('pinned templates and moving queue items out', { tag: ['@firefox', '@webkit'] }, () => {
 	test.beforeAll(async () => {
 		await rearrange(app, {
 			layerQueue: queue(LAYERS.gorodokRaas),
