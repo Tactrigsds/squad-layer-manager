@@ -229,6 +229,7 @@ function FramelessPlayerDetails({ playerId }: { playerId: string }) {
 					<h3 className="me-auto">{tr.text(CHAT_Msgs.activityTitle())}</h3>
 					<WrapLinesToggle wrap={wrapLines} onToggle={() => setWrapLines((v) => !v)} variant="ghost" className="h-6 w-6" />
 					<ActivityExpandToggle expanded={activityExpanded} onToggle={() => setActivityExpanded((v) => !v)} />
+					<PlayerHistoryLink query={eventsQuery} />
 					{/* no selectedOnly: this window has no teams panel selection to restrict against */}
 					<EventFilterSelect variant="ghost" value={feed} onValueChange={setFeed} />
 				</div>
@@ -340,15 +341,14 @@ function FramedPlayerDetails({ playerId, stores }: { playerId: string; stores: N
 	const filteredEvents = CHAT.groupBursts(allEvents.filter((e) => CHAT.showEventInFeed(e, filterState)))
 	// the player's events on this server through the same filter, newest first, so a selection of recent rows has its
 	// ends on the first pages of the history results
-	const linkToRows = HistoryClient.useRowsLink(() => ({
-		query: {
-			...HQ.DEFAULT_QUERY,
-			type: 'events',
-			servers: [serverId],
-			players: [playerId],
-			feed: filterState === 'DEFAULT' ? undefined : filterState,
-		},
-	}))
+	const historyQuery: HQ.Query = {
+		...HQ.DEFAULT_QUERY,
+		type: 'events',
+		servers: [serverId],
+		players: [playerId],
+		feed: filterState === 'DEFAULT' ? undefined : filterState,
+	}
+	const linkToRows = HistoryClient.useRowsLink(() => ({ query: historyQuery }))
 	const feedCtx = useRenderCtx(stores, allEvents, { linkToRows, selectionText: useEventsSelectionText(filteredEvents) })
 	useFollowGroupColors()
 	const { scrollAreaRef, contentRef, content, showScrollButton, isAtTop, scrollToBottom, scrollBy } = useTailingScroll()
@@ -556,6 +556,7 @@ function FramedPlayerDetails({ playerId, stores }: { playerId: string; stores: N
 					<h3 className="me-auto">{tr.text(CHAT_Msgs.activityTitle())}</h3>
 					<WrapLinesToggle wrap={wrapLines} onToggle={() => setWrapLines((v) => !v)} variant="ghost" className="h-6 w-6" />
 					<ActivityExpandToggle expanded={activityExpanded} onToggle={() => setActivityExpanded((v) => !v)} />
+					<PlayerHistoryLink query={historyQuery} />
 					<EventFilterSelect
 						variant="ghost"
 						value={filterState}
@@ -892,6 +893,25 @@ function ActivityExpandToggle({ expanded, onToggle }: { expanded: boolean; onTog
 		>
 			{expanded ? <Icons.Minimize2 className="h-3.5 w-3.5" /> : <Icons.Maximize2 className="h-3.5 w-3.5" />}
 		</button>
+	)
+}
+
+// Hidden for a user who may not open the history page.
+function PlayerHistoryLink({ query }: { query: HQ.Query }) {
+	const denied = RbacClient.useAccess('history.query') !== null
+	if (denied) return null
+	const label = tr.text(CHAT_Msgs.openPlayerHistory())
+	return (
+		<a
+			href={HistoryClient.historyUrl(query)}
+			target="_blank"
+			rel="noopener noreferrer"
+			aria-label={label}
+			title={label}
+			className="inline-flex items-center rounded p-1 text-muted-foreground hover:text-foreground transition-colors shrink-0"
+		>
+			<Icons.History className="h-3.5 w-3.5" />
+		</a>
 	)
 }
 
