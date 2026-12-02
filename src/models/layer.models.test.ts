@@ -353,6 +353,13 @@ describe('world partitioning layers', () => {
 		expect(L.fromStoredLayerText(legacy, components)).toBe(id)
 	})
 
+	it('reads an id stored under a _WP name as the base layer, once no layer has the _WP name', () => {
+		const withoutWp: typeof base = { ...base, mapLayers: base.mapLayers.filter((config) => !config.Layer.endsWith('_WP')) }
+		const stored = L.fromStoredLayerText('Yehorivka_RAAS_v1_WP:AFU+CombinedArms:RGF+CombinedArms', withoutWp)!
+		expect(L.isDenseLayerId(stored)).toBe(true)
+		expect(L.toLayerText(stored, withoutWp)).toBe('Yehorivka_RAAS_v1:AFU+CombinedArms:RGF+CombinedArms')
+	})
+
 	it('still resolves the base layer to itself', () => {
 		expect(L.toLayer(idOf('Yehorivka_AAS_v1'), components).Layer).toBe('Yehorivka_AAS_v1')
 	})
