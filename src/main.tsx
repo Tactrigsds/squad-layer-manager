@@ -1,4 +1,5 @@
 import './index.css'
+import './polyfills.client'
 
 import * as TSR from '@tanstack/react-router'
 import { enableMapSet } from 'immer'

@@ -35,6 +35,11 @@ names the mod and links its Steam Workshop page.
 Until a mod is in the catalog, its layers can still be queued as raw input. See
 [layer_selection.md, Mod support](features/layer_selection.md#mod-support).
 
+## Which browsers does SLM support?
+
+SLM supports Chrome and Edge 111 or later, Firefox 128 or later, and Safari 16.4 or later on a Mac, iPhone or iPad.
+Every browser on an iPhone or iPad runs on Safari's engine, so Safari's version decides there.
+
 ## Can SLM be installed as an app?
 
 Yes. SLM can be installed as a [Progressive Web App (PWA)](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/What_is_a_progressive_web_app):

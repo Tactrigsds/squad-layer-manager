@@ -450,7 +450,7 @@ export namespace Actions {
 	}
 
 	export async function copyText(key: StateKey, format: RFMT.Format) {
-		await Clipboard.copy(await exportText(key, format), tr.text(ROT_Msgs.rotationNoun()))
+		await Clipboard.copy(exportText(key, format), tr.text(ROT_Msgs.rotationNoun()))
 	}
 
 	export async function downloadText(key: StateKey, format: RFMT.Format) {

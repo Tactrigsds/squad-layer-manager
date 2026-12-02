@@ -48,7 +48,8 @@ export function MenuSheet(props: {
 			<DialogPrimitive.Portal>
 				<DialogPrimitive.Overlay className="fixed inset-0 bg-black/60" style={{ zIndex }} />
 				<DialogPrimitive.Content
-					className="fd-dlg fixed inset-x-0 bottom-0 flex max-h-[88vh] flex-col overflow-hidden rounded-b-none border-x-0 border-b-0 outline-none"
+					// physical: the notch and home indicator sit on a physical side of the screen, whatever the text direction
+					className="fd-dlg fixed inset-x-0 bottom-0 flex max-h-[88vh] flex-col overflow-hidden rounded-b-none border-x-0 border-b-0 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] outline-none"
 					style={{ zIndex }}
 					aria-describedby={undefined}
 					onOpenAutoFocus={(e) => e.preventDefault()}

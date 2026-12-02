@@ -125,11 +125,49 @@ connectStatus$
 // on either side keeps it alive. partysocket has no liveness detection, so the dead socket only surfaces as a close
 // event around the moment the tab is refocused, and its first reconnect attempt then waits minReconnectionDelay (1-5s).
 // On refocus we force an immediate reconnect (resets partysocket's retry backoff to 0), so recovery is near-instant.
+//
+// A suspended page cannot answer the server's pings either (ws-session.server.ts), so after a long enough suspension
+// the server has already closed the socket. iOS can resume the page with that socket still reading as OPEN, and no
+// close event arrives until the OS gives up on it. After such a resume a cheap call goes out, and a socket that
+// delivers nothing before the probe window closes is treated as dead.
+const SUSPECT_AFTER_HIDDEN_MS = 60_000
+const RESUME_PROBE_MS = 3_000
 let becameVisibleAt = document.hidden ? 0 : Date.now()
-document.addEventListener('visibilitychange', () => {
-	if (document.hidden) return
+let hiddenAt = document.hidden ? Date.now() : null
+let lastMessageAt = 0
+websocket.addEventListener('message', () => {
+	lastMessageAt = Date.now()
+})
+function onResume() {
+	const hiddenFor = hiddenAt === null ? 0 : Date.now() - hiddenAt
+	hiddenAt = null
 	becameVisibleAt = Date.now()
-	if (!transportOpen()) websocket.reconnect()
+	if (!transportOpen()) {
+		websocket.reconnect()
+		return
+	}
+	if (hiddenFor < SUSPECT_AFTER_HIDDEN_MS) return
+	const resumedAt = becameVisibleAt
+	const probe = new AbortController()
+	_orpcClient.users.getLoggedInUser(undefined, { signal: probe.signal }).catch(() => {})
+	setTimeout(() => {
+		probe.abort()
+		if (becameVisibleAt !== resumedAt || document.hidden || !transportOpen()) return
+		if (lastMessageAt >= resumedAt) return
+		console.warn(`WebSocket silent for ${RESUME_PROBE_MS}ms after ${Math.round(hiddenFor / 1000)}s hidden, reconnecting`)
+		websocket.reconnect()
+	}, RESUME_PROBE_MS)
+}
+document.addEventListener('visibilitychange', () => {
+	if (document.hidden) hiddenAt ??= Date.now()
+	else onResume()
+})
+// a page restored from the back/forward cache was hidden for as long as it sat there
+window.addEventListener('pagehide', () => {
+	hiddenAt ??= Date.now()
+})
+window.addEventListener('pageshow', (event) => {
+	if (event.persisted) onResume()
 })
 
 // A disconnect discovered at or just after refocus is the expected idle-drop, and it recovers on its own within a

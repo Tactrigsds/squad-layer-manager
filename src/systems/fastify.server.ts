@@ -53,7 +53,6 @@ import * as WsSessionSys from '@/systems/ws-session.server'
 
 // frame-ancestors keeps another site from framing SLM to trick a signed-in admin into clicking its controls
 const BASE_HEADERS = {
-	'Cross-Origin-Embedder-Policy': 'credentialless',
 	'Cross-Origin-Opener-Policy': 'same-origin',
 	'Cross-Origin-Resource-Policy': 'cross-origin',
 	'Content-Security-Policy': "frame-ancestors 'none'",
