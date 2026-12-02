@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import * as React from 'react'
 
 import type * as ListHostPrt from '@/frame-partials/list-host.partial'
+import * as Browser from '@/lib/browser'
 import * as Gen from '@/lib/generator-utils'
 import * as Obj from '@/lib/object-utils'
 import * as RSel from '@/lib/reselect'
@@ -590,10 +591,7 @@ function getSeqId() {
 let worker!: Worker | MessagePort
 
 // one listener routes every reply to the request that sent it
-const responseHandlers = new Map<
-	number,
-	(response: Exclude<WorkerTypes.FromWorker, { type: 'worker-log' | 'layer-download-started' }>) => void
->()
+const responseHandlers = new Map<number, (response: Extract<WorkerTypes.FromWorker, WorkerTypes.Sequenced>) => void>()
 
 // Posts the request on subscribe. Unsubscribing before the last reply cancels the request in the worker. A
 // queryLayers request emits each packet and completes on the end packet; any other request emits its one payload.
@@ -646,12 +644,39 @@ function onWorkerMessage(event: MessageEvent<WorkerTypes.FromWorker>) {
 		LOG.showLogEvent(message.payload)
 		return
 	}
+	if (message.type === 'engine-state') {
+		// read by the e2e harness, which has no other way to see into the worker
+		document.documentElement.dataset.layerEngine = message.held ? 'held' : 'released'
+		return
+	}
+	if (message.type === 'layer-data-stale') {
+		RPC.reloadForSkew('The layer data this page loaded is not what the server serves', RPC_Msgs.layerPoolUpdated())
+		return
+	}
 	if (message.type === 'layer-download-started') {
 		const store = Store.getState()
 		if (store.status === 'initializing') store.setStatus('downloading-layers')
 		return
 	}
 	responseHandlers.get(message.seqId)?.(message)
+}
+
+// How long a tab goes without being looked at or touched before the worker may drop its engine for it (see
+// WorkerTypes.ActivityUpdate). A phone or tablet suspends a page it has hidden, and kills it outright when memory runs
+// short, so a hidden page there is idle at once.
+const HIDDEN_IDLE_MS = 5 * 60_000
+const UNTOUCHED_IDLE_MS = 10 * 60_000
+
+function tabActive$(): Rx.Observable<boolean> {
+	const hiddenIdleMs = window.matchMedia('(pointer: coarse)').matches ? 0 : HIDDEN_IDLE_MS
+	return Rx.merge(Rx.fromEvent(document, 'visibilitychange'), Browser.userIsActive$).pipe(
+		Rx.startWith(null),
+		Rx.switchMap(() => {
+			const idleMs = document.hidden ? hiddenIdleMs : UNTOUCHED_IDLE_MS
+			return Rx.concat(Rx.of(true), Rx.timer(idleMs).pipe(Rx.map(() => false)))
+		}),
+		Rx.distinctUntilChanged(),
+	)
 }
 
 let setup$: Promise<void> | null = null
@@ -686,6 +711,7 @@ async function setup() {
 
 	// listening before any await so a download already in flight in the shared worker still surfaces its status
 	worker.addEventListener('message', onWorkerMessage as (event: Event) => void)
+	tabActive$().subscribe((active) => worker.postMessage({ type: 'activity', active } satisfies WorkerTypes.ToWorker))
 
 	const [config, filters, layerData] = await Promise.all([
 		ConfigClient.fetchConfig(),

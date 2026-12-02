@@ -4,7 +4,6 @@ import { TaskScheduler } from '@/lib/task-scheduler'
 import * as CS from '@/models/context-shared.models'
 import type * as F from '@/models/filter.models'
 import * as LC from '@/models/layer-columns.models'
-import type * as LE from '@/models/layer-engine.models'
 import type * as LQY from '@/models/layer-queries.models'
 import * as L from '@/models/layer.models'
 import type * as LOG from '@/models/logs.models'
@@ -13,9 +12,14 @@ import { LayerEngine } from '@/systems/layer-engine.shared'
 import { queries, type QueryLayersResponsePart, queryLayersStreamed } from '@/systems/layer-queries.shared'
 import * as LoggerClient from '@/systems/logger.client'
 
-export type ToWorker = (RequestInner & Sequenced & Prioritized) | CancelRequest | DisconnectRequest
+export type ToWorker = (RequestInner & Sequenced & Prioritized) | CancelRequest | DisconnectRequest | ActivityUpdate
 
-export type FromWorker = ((ResponseInner | { type: 'worker-error'; error: string }) & Sequenced) | SignalLoadingLayersStarted | WorkerLog
+export type FromWorker =
+	| ((ResponseInner | { type: 'worker-error'; error: string }) & Sequenced)
+	| SignalLoadingLayersStarted
+	| SignalLayerDataStale
+	| SignalEngineState
+	| WorkerLog
 
 export type RequestInner = OtherQueryRequest | QueryLayersRequest | InitRequest | FilterUpdateRequest | GenerationUpdateRequest
 export type ResponseInner = OtherQueryResponse | QueryLayersResponse | InitResponse | FilterUpdateResponse | GenerationUpdateResponse
@@ -102,8 +106,26 @@ export type DisconnectRequest = {
 	type: 'disconnect'
 }
 
+// A tab is idle while it is hidden or untouched (see layer-queries.client.ts). Once every connected tab is idle the
+// worker drops its engine, and the next query rebuilds it.
+export type ActivityUpdate = {
+	type: 'activity'
+	active: boolean
+}
+
 export type SignalLoadingLayersStarted = {
 	type: 'layer-download-started'
+}
+
+// the engine was being rebuilt, and the server no longer serves the layer data the tabs loaded
+export type SignalLayerDataStale = {
+	type: 'layer-data-stale'
+}
+
+// sent to every tab whenever the worker builds or releases its engine
+export type SignalEngineState = {
+	type: 'engine-state'
+	held: boolean
 }
 
 export type WorkerLog = {
@@ -120,7 +142,10 @@ export type Prioritized = {
 }
 
 type State = {
-	ctx: LE.Ctx & CS.Log & LC.Ctx.Generation
+	ctx: CS.Ctx & LC.Ctx & CS.Log & LC.Ctx.Generation
+	// null once released, until the next query rebuilds it
+	engine: LayerEngine | null
+	cacheLayerArtifact: boolean
 	filters: Map<string, F.FilterEntity>
 	// what the engine and L's layer data were built from, so a later init can tell whether it is asking for the same
 	layerDataHash: string | null
@@ -131,7 +156,7 @@ let state: State | undefined
 
 const isShared = 'onconnect' in self
 const ports = new Set<MessagePort>()
-function broadcast(msg: SignalLoadingLayersStarted | WorkerLog) {
+function broadcast(msg: SignalLoadingLayersStarted | SignalLayerDataStale | SignalEngineState | WorkerLog) {
 	if (!isShared) return postMessage(msg)
 	for (const port of ports) port.postMessage(msg)
 }
@@ -148,11 +173,49 @@ function isBarrier(type: RequestInner['type']) {
 	return type === 'init' || type === 'filter-update' || type === 'generation-update'
 }
 
+// A wasm memory never shrinks, so dropping the instance is the only way to hand its pages back. The grace period
+// covers switching between two tabs, where the one being left reports idle before the other reports active.
+const ENGINE_RELEASE_GRACE_MS = 1_000
+const activePorts = new Set<number>()
+let releaseTimer: ReturnType<typeof setTimeout> | undefined
+
+function setPortActive(portId: number, active: boolean) {
+	if (active) activePorts.add(portId)
+	else activePorts.delete(portId)
+	armEngineRelease()
+}
+
+function armEngineRelease() {
+	clearTimeout(releaseTimer)
+	releaseTimer = undefined
+	if (activePorts.size > 0 || !state?.engine) return
+	releaseTimer = setTimeout(() => {
+		releaseTimer = undefined
+		// a barrier, so the engine is never dropped under a query that is running or was sent before the tabs went idle
+		scheduler.enqueue({
+			id: 'release-engine',
+			priority: 0,
+			barrier: true,
+			run: async () => {
+				if (activePorts.size > 0 || !state?.engine) return
+				state.engine = null
+				log.info('released the layer engine: every tab is idle')
+				broadcast({ type: 'engine-state', held: false })
+			},
+		})
+	}, ENGINE_RELEASE_GRACE_MS)
+}
+
 function makeMessageHandler(portId: number, reply: (msg: FromWorker) => void, release: () => void) {
+	setPortActive(portId, true)
 	return (e: MessageEvent<ToWorker>) => {
 		const msg = e.data
 		if (msg.type === 'disconnect') {
 			release()
+			return
+		}
+		if (msg.type === 'activity') {
+			setPortActive(portId, msg.active)
 			return
 		}
 		const taskId = `${portId}:${msg.seqId}`
@@ -176,7 +239,12 @@ async function handleRequest(msg: RequestInner & Sequenced, signal: AbortSignal,
 	try {
 		if (msg.type === 'init') {
 			const result = await init(msg.input, state)
-			if (result.code === 'ok') state = result.state
+			if (result.code === 'ok') {
+				state = result.state
+				broadcast({ type: 'engine-state', held: state.engine !== null })
+				// the tab that sent init can already be idle, as a page loaded in a background tab is
+				armEngineRelease()
+			}
 			post({ type: 'init', payload: { code: result.code } })
 			return
 		}
@@ -194,6 +262,7 @@ async function handleRequest(msg: RequestInner & Sequenced, signal: AbortSignal,
 
 		const queryCtx = {
 			...state.ctx,
+			engine: await ensureEngine(state),
 			filters: state.filters,
 		}
 		if (msg.type === 'queryLayers') {
@@ -213,6 +282,29 @@ async function handleRequest(msg: RequestInner & Sequenced, signal: AbortSignal,
 		const errorMessage = error instanceof Error ? error.message : String(error)
 		reply({ type: 'worker-error', error: errorMessage, seqId: msg.seqId })
 	}
+}
+
+async function ensureEngine(s: State): Promise<LayerEngine> {
+	if (s.engine) return s.engine
+	const artifact = await fetchLayerArtifact(null, s.layerDataHash)
+	if (!pairsWith(artifact, s.layerDataHash)) {
+		broadcast({ type: 'layer-data-stale' })
+		throw new Error('the server no longer serves the layer data this worker was initialized with')
+	}
+	if (artifact.code !== 'fetched') throw new Error(`an unconditional layer artifact request answered ${artifact.code}`)
+	if (s.cacheLayerArtifact && !artifact.fromCache) await cacheArtifact(artifact)
+	const [engine, artifactHash] = await createEngine(artifact, s.layerDataHash)
+	s.engine = engine
+	s.artifactHash = artifactHash
+	log.info('layer engine rebuilt: %s layers in %s MiB', engine.rowCount, mib(engine.memoryBytes))
+	broadcast({ type: 'engine-state', held: true })
+	// a query from an idle tab rebuilds the engine, and nothing else would release it again
+	armEngineRelease()
+	return engine
+}
+
+function mib(bytes: number) {
+	return Math.round(bytes / 2 ** 20)
 }
 
 function yieldToEventLoop() {
@@ -252,7 +344,12 @@ async function init(
 	if (input.layerData) L.setLayerData(input.layerData)
 	if (input.cacheLayerArtifact && !artifact.fromCache) await cacheArtifact(artifact)
 	const [engine, artifactHash] = await createEngine(artifact, input.layerDataHash)
-	log.info('layer engine ready: %s layers%s', engine.rowCount, prev ? ' (rebuilt for a new layer pool)' : '')
+	log.info(
+		'layer engine ready: %s layers in %s MiB%s',
+		engine.rowCount,
+		mib(engine.memoryBytes),
+		prev ? ' (rebuilt for a new layer pool)' : '',
+	)
 
 	return {
 		code: 'ok',
@@ -262,8 +359,9 @@ async function init(
 				effectiveColsConfig: LC.getEffectiveColumnConfig(),
 				generationConfig: input.generationConfig,
 				log,
-				engine,
 			},
+			engine,
+			cacheLayerArtifact: input.cacheLayerArtifact,
 			filters: input.filters,
 			layerDataHash: input.layerDataHash,
 			artifactHash,
@@ -286,6 +384,7 @@ if (isShared) {
 		const release = () => {
 			if (!ports.delete(port)) return
 			port.close()
+			setPortActive(portId, false)
 			const prefix = `${portId}:`
 			scheduler.cancelWhere((id) => id.startsWith(prefix))
 		}
