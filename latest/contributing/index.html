@@ -108,14 +108,19 @@ that checkout&#x27;s isolated database with a freshly seeded one. <code>pnpm dev
 
 
 
-<div class="docs-table"><table><thead><tr><th>command</th><th>what it runs</th></tr></thead><tbody><tr><td><code>pnpm test</code></td><td>unit tests (vitest)</td></tr><tr><td><code>pnpm test:integration</code></td><td>boots the real app against the squad server emulator, per test file</td></tr><tr><td><code>pnpm test:e2e</code></td><td>builds the engine + client bundle, then drives that app with playwright</td></tr><tr><td><code>pnpm test:e2e:firefox</code></td><td>the <code>@firefox</code>-tagged part of the e2e suite, on firefox instead</td></tr><tr><td><code>pnpm check:compat</code></td><td>checks the built client against the browsers we support</td></tr></tbody></table></div>
+
+
+
+
+<div class="docs-table"><table><thead><tr><th>command</th><th>what it runs</th></tr></thead><tbody><tr><td><code>pnpm test</code></td><td>unit tests (vitest)</td></tr><tr><td><code>pnpm test:integration</code></td><td>boots the real app against the squad server emulator, per test file</td></tr><tr><td><code>pnpm test:e2e</code></td><td>builds the engine + client bundle, then drives that app with playwright</td></tr><tr><td><code>pnpm test:e2e:firefox</code></td><td>the <code>@firefox</code>-tagged part of the e2e suite, on firefox instead</td></tr><tr><td><code>pnpm test:e2e:webkit</code></td><td>the <code>@webkit</code> and <code>@iphone</code> parts of the e2e suite, on webkit</td></tr><tr><td><code>pnpm check:compat</code></td><td>checks the built client against the browsers we support</td></tr></tbody></table></div>
 <p>Both the integration and e2e suites spawn a real app instance (child process, ephemeral db and ports) against
 an emulated squad server. They need no external services, but they are much slower than the unit tests.</p>
 <p><code>test:e2e</code> and <code>test:integration</code> rebuild the engine when <code>layer-engine/</code> has changed since the last build. <code>pnpm test</code>
 rebuilds it only when an engine has been built before, and skips the engine tests otherwise. On linux with <code>nix</code>
 installed, <code>test:e2e</code> runs inside the <a href="#nix">nix</a> dev shell.</p>
 <p><code>test:e2e:firefox</code> needs firefox installed once (<code>pnpm exec playwright install firefox</code>), and <code>check:compat</code>
-needs a client build to read. See <a href="/squad-layer-manager/latest/architecture/#browser-support">Browser support</a> for what each covers
+needs a client build to read. <code>test:e2e:webkit</code> uses an installed webkit (<code>pnpm exec playwright install webkit</code>) where
+it can launch, and otherwise needs docker: it runs the browser in Playwright&#x27;s image, as it must on NixOS. See <a href="/squad-layer-manager/latest/architecture/#browser-support">Browser support</a> for what each covers
 and where the supported-browser floor is set.</p>
 <h2 id="the-server-agent" class="docs-heading">The server agent<a href="#the-server-agent" class="docs-heading-link" aria-label="Link to this section" data-pagefind-ignore=""><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-link size-3.5" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg></a><a href="https://github.com/Tactrigsds/squad-layer-manager/blob/main/CONTRIBUTING.md#the-server-agent" class="docs-heading-src" aria-label="View the source of this section" data-pagefind-ignore=""><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-code size-3.5" aria-hidden="true"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>source</a></h2>
 <p>The server agent (<a href="https://github.com/Tactrigsds/squad-layer-manager/blob/main/server-agent/agent">server-agent/agent</a>) is a standalone rust binary, separate from the app and
