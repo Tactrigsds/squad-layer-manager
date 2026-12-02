@@ -12,6 +12,11 @@ export type DragItem =
 			id: string
 	  }
 	| {
+			// a node of the history page's advanced query tree, by path and tree revision (see dragId in history-advanced-editor)
+			type: 'history-node'
+			id: string
+	  }
+	| {
 			type: 'layer-item'
 			id: LL.ItemId
 	  }

@@ -347,6 +347,7 @@ export type EditableNode =
 	| EditableMatchLayerNode
 	| EditableSubqueryNode
 	| EditablePlayerGroupNode
+	| MatchIdsNode
 
 export function isBlockNode<T extends { type: string }>(node: T): node is Extract<T, { type: F.BlockType }> {
 	return F.isBlockType(node.type)
@@ -376,6 +377,7 @@ export function isLocallyValidNode(node: EditableNode): boolean {
 	if (node.type === 'match-layer') return F.FilterNodeSchema.safeParse(node.filter).success
 	if (node.type === 'subquery') return true
 	if (node.type === 'player-group') return PlayerGroupNodeSchema.safeParse(node).success
+	if (node.type === 'match-ids') return true
 	assertNever(node)
 }
 

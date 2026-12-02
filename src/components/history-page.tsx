@@ -60,6 +60,7 @@ export default function HistoryPage(props: HistoryPageProps) {
 	const draft = Zus.useStore(props.stores.history, (s) => s.draft)
 	const canRun = Zus.useStore(props.stores.history, HistoryFrame.Sel.canRun)
 	const wrapLines = Zus.useStore(props.stores.history, (s) => s.wrapLines)
+	const seed = Zus.useStore(props.stores.history, (s) => s.seed)
 	const [savedAs, setSavedAs] = React.useState<SavedAs | null>(null)
 
 	const run = () => {
@@ -87,7 +88,6 @@ export default function HistoryPage(props: HistoryPageProps) {
 		props.onRun({ ...HistoryFrame.Sel.builtQuery(state), type })
 	}
 	if (switchingTo !== null && (props.executed.type === switchingTo || draft.type !== switchingTo)) setSwitchingTo(null)
-	const executedKey = React.useMemo(() => JSON.stringify(props.executed), [props.executed])
 	// a type switched while the draft could not run stays pending until Run catches the page up, so the
 	// results never answer a type other than the one the tabs name
 	const resultsPending = !canRun || props.executed.type !== draft.type
@@ -153,11 +153,11 @@ export default function HistoryPage(props: HistoryPageProps) {
 						)}
 						<RawMenu query={props.executed} selection={props.selection} />
 						<CopyLinkButton />
-						{draft.mode === 'advanced' && <span className="w-20">{runButton}</span>}
+						{draft.mode === 'advanced' && <span className="shrink-0">{runButton}</span>}
 					</div>
 					{draft.mode === 'advanced' && (
 						<>
-							<div key={executedKey}>
+							<div key={seed}>
 								<HistoryQueryBounds draft={draft} set={set} />
 							</div>
 							<HistoryAdvancedEditor stores={props.stores} />
@@ -191,8 +191,8 @@ export default function HistoryPage(props: HistoryPageProps) {
 							{modeToggle}
 							<span className="min-w-0 flex-1">{runButton}</span>
 						</div>
-						{/* keyed on the executed query so uncontrolled inputs remount when a new query loads via the url */}
-						<div key={executedKey} className="min-h-0 flex-1 overflow-y-auto pe-1">
+						{/* keyed on the draft's seed so uncontrolled inputs remount when a new query loads via the url */}
+						<div key={seed} className="min-h-0 flex-1 overflow-y-auto pe-1">
 							<HistoryQueryBar draft={draft} set={set} />
 						</div>
 					</RailResizer>
