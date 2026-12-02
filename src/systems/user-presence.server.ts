@@ -109,6 +109,13 @@ function countEditingClients(state: UP.State): EditorCounts {
 	return counts
 }
 
+// whether any client, including an interrupted one not yet dropped, holds an editing session on this server's queue or
+// layer requests. The last one to leave discards the draft it was editing.
+export function hasDraftEditors(serverId: string): boolean {
+	const counts = countEditingClients(globalUserPresence.session.state)
+	return counts.queue.has(serverId) || counts['layer-requests'].has(serverId)
+}
+
 // the same accounting for filter drafts, which are keyed by filter rather than by server
 function countFilterEditingClients(state: UP.State): Map<string, number> {
 	const counts = new Map<string, number>()
