@@ -21,6 +21,7 @@ import * as LayerEngine from '@/systems/layer-engine.server'
 import * as MatchLayers from '@/systems/match-layers.server'
 import * as PluginsSys from '@/systems/plugins.server'
 import * as SquadServer from '@/systems/squad-server.server'
+import * as UserPresence from '@/systems/user-presence.server'
 
 /**
  * A unix socket for operating the running app from inside its own container, where there is no session to
@@ -79,7 +80,9 @@ async function queueSettled(ctx: NonNullable<ReturnType<typeof managedServerCtx>
 		ctx.server.eventState.isFirstConnection !== null &&
 		ctx.layerQueue.mapSetsAwaitingSync === 0 &&
 		!queue.requestingGeneratedQueueItem &&
-		!queue.saving
+		!queue.saving &&
+		// the last editor to leave discards the draft, which would wipe an edit begun now
+		!UserPresence.hasDraftEditors(ctx.serverId)
 	)
 }
 
@@ -156,9 +159,10 @@ async function handle(req: Request): Promise<Response> {
 			return { code: 'ok', players: teams.players.length }
 		}
 		// answers once a server's queue has caught up with what its event pipeline has reported: the pipeline has taken
-		// up its first rcon connection, every MAP_SET it published has been reconciled with the queue head, and no
-		// generated layer or save is pending. Until then the queue can still change under an edit, as it does when the
-		// app adopts the next layer the server held when the app connected. Rcon need not be up now.
+		// up its first rcon connection, every MAP_SET it published has been reconciled with the queue head, no
+		// generated layer or save is pending, and no client is editing the queue or its layer requests. Until then the
+		// queue can still change under an edit, as it does when the app adopts the next layer the server held when the
+		// app connected. Rcon need not be up now.
 		case 'queue-settled': {
 			const serverId = typeof req.args?.serverId === 'string' ? req.args.serverId : ''
 			const ctx = managedServerCtx(serverId)
