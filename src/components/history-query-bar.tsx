@@ -3,9 +3,11 @@ import * as Icons from 'lucide-react'
 import React from 'react'
 
 import { BmFlagMultiSelect } from '@/components/bm-flag-picker'
+import type { ComboBoxOption } from '@/components/combo-box/combo-box'
 import ComboBox from '@/components/combo-box/combo-box'
 import ComboBoxMulti from '@/components/combo-box/combo-box-multi'
 import { LOADING } from '@/components/combo-box/constants'
+import type { ComboBoxGroupingDef } from '@/components/combo-box/options'
 import EventFilterSelect from '@/components/event-filter-select'
 import { StringEqConfig } from '@/components/filter-card'
 import { LayerFilterPicker } from '@/components/history-advanced-editor'
@@ -13,14 +15,6 @@ import * as ETO from '@/components/history/event-type-options'
 import * as QF from '@/components/history/query-fields'
 import PlayerGroupPicker from '@/components/player-group-picker'
 import { Button } from '@/components/ui/button'
-import {
-	DropdownMenu,
-	DropdownMenuContent,
-	DropdownMenuItem,
-	DropdownMenuLabel,
-	DropdownMenuSeparator,
-	DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import * as TZ from '@/lib/time-zones'
@@ -28,6 +22,7 @@ import { assertNever } from '@/lib/type-guards'
 import { useDebouncedCommit } from '@/lib/use-debounced-commit'
 import { cn } from '@/lib/utils'
 import * as Zus from '@/lib/zustand'
+import * as F_Msgs from '@/messages/filter.messages'
 import * as HistoryMsgs from '@/messages/history.messages'
 import * as UI_Msgs from '@/messages/ui.messages'
 import * as DSTR from '@/models/destruction.models'
@@ -497,35 +492,43 @@ function UserPicker(props: { values: string[]; onSelect: (values: string[]) => v
 
 // -------- fields --------
 
+const FIELD_GROUPING = 'group'
+
 function AddFilterMenu(props: { draft: HQ.Query; shown: readonly QF.FieldKey[]; env: QF.FieldEnv; onPick: (key: QF.FieldKey) => void }) {
 	const groups = QF.addableGroups(props.draft, props.shown, props.env)
 	if (groups.length === 0) return null
+	const groupings: ComboBoxGroupingDef[] = [
+		{
+			key: FIELD_GROUPING,
+			label: tr.text(F_Msgs.subjectGroupingLabel()),
+			groups: groups.map((group) => ({ key: group.group, label: groupLabel(group.group) })),
+			control: 'tabs',
+		},
+	]
+	const options: ComboBoxOption<string>[] = groups.flatMap((group) =>
+		group.fields.map((field) => ({ value: field.key, label: fieldLabel(field.key), groups: { [FIELD_GROUPING]: group.group } })),
+	)
 	return (
-		<DropdownMenu>
-			<DropdownMenuTrigger asChild>
-				<Button variant="outline" size="sm" className="h-7 w-full border-dashed text-xs font-normal text-muted-foreground">
-					<Icons.Plus className="me-1 h-3 w-3" />
-					{tr.text(HistoryMsgs.addFilter())}
-				</Button>
-			</DropdownMenuTrigger>
-			<DropdownMenuContent align="start" className="max-h-96 overflow-y-auto">
-				{groups.map((group, i) => (
-					<React.Fragment key={group.group}>
-						{i > 0 && <DropdownMenuSeparator />}
-						<DropdownMenuLabel className="text-2xs uppercase text-muted-foreground">{groupLabel(group.group)}</DropdownMenuLabel>
-						{group.fields.map((field) => (
-							<DropdownMenuItem key={field.key} onClick={() => props.onPick(field.key)}>
-								{fieldLabel(field.key)}
-							</DropdownMenuItem>
-						))}
-					</React.Fragment>
-				))}
-			</DropdownMenuContent>
-		</DropdownMenu>
+		<ComboBox
+			title={tr.text(HistoryMsgs.addFilter())}
+			value={undefined}
+			options={options}
+			sort={false}
+			groupings={groupings}
+			renderGroupPrefix={false}
+			onSelect={(key) => {
+				if (key) props.onPick(key as QF.FieldKey)
+			}}
+		>
+			<Button variant="outline" size="sm" className="h-7 w-full border-dashed text-xs text-muted-foreground">
+				<Icons.Plus className="me-1 h-3 w-3" />
+				{tr.text(HistoryMsgs.addFilter())}
+			</Button>
+		</ComboBox>
 	)
 }
 
-// A newly added field does not open its own editor: the dropdown that added it holds focus for the length of
+// A newly added field does not open its own editor: the menu that added it holds focus for the length of
 // its exit animation and dismisses any popover opened before that, so auto-opening means racing a duration
 // this component cannot see. The row reads "Any" until it is clicked, which says the same thing.
 // The control itself sits in the row rather than behind a summary that opens a popover. The combo-boxes are

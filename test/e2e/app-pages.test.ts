@@ -5,7 +5,7 @@ import * as TZ from '@/lib/time-zones'
 
 import type { AppFixture } from '../harness/app-fixture'
 import * as Dash from '../harness/dashboard'
-import { dragFrom } from '../harness/drag'
+import { centerOf, dragFrom } from '../harness/drag'
 import { indexedEventsFor, indexedKillsFor, searchableChatMatches } from '../harness/inspect'
 import { gotoReady } from '../harness/ready'
 import { adminClient, rearrange } from '../harness/rearrange'
@@ -653,12 +653,6 @@ async function seedKill(app: AppFixture): Promise<{ attacker: string; victim: st
 const historyUrl = (app: AppFixture, search: string) => `${app.loginUrl(app.adminUser, '/history')}&${search}`
 const resultTab = (page: Page, name: 'Events' | 'Players' | 'Matches') => page.getByRole('button', { name, exact: true })
 
-async function centerOf(locator: Locator) {
-	const box = await locator.boundingBox()
-	if (!box) throw new Error('element is not visible')
-	return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
-}
-
 const readClipboard = (page: Page) => page.evaluate(() => navigator.clipboard.readText())
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
@@ -758,7 +752,7 @@ test.describe('history page', () => {
 
 		await page.getByRole('button', { name: 'Advanced' }).click()
 		await page.getByRole('button', { name: 'Add to this group' }).first().click()
-		await page.getByRole('menuitem', { name: 'Comparison' }).click()
+		await page.getByRole('option', { name: 'Event type' }).click()
 
 		await expect(page.getByText('Unfinished filter')).toBeVisible()
 		await expect(page.getByRole('region', { name: 'Event results' })).toBeHidden()
@@ -776,6 +770,50 @@ test.describe('history page', () => {
 		await page.getByRole('button', { name: 'Run', exact: true }).click()
 		await expect(page).toHaveURL(/type=players/)
 		await expect(page.getByRole('table', { name: 'Player results' })).toBeVisible({ timeout: 20_000 })
+	})
+
+	// Reordering the results navigates, and the draft follows the url without being replaced by it: a mode switched
+	// but not yet run survives.
+	test('reordering the results keeps an unrun switch to advanced mode', async ({ app, page }) => {
+		await gotoReady(page, historyUrl(app, 'type=events'))
+		await expect(page.getByText(/^\d+ results?$/)).toBeVisible()
+		await page.getByRole('button', { name: 'Advanced' }).click()
+		await expect(page.getByRole('button', { name: 'Builder', exact: true })).toBeVisible()
+
+		await page.getByRole('button', { name: 'Newest first' }).click()
+		await expect(page).toHaveURL(/order=oldest/)
+		await expect(page.getByRole('button', { name: 'Oldest first' })).toBeVisible()
+		await expect(page.getByRole('button', { name: 'Builder', exact: true })).toBeVisible()
+		await expect(page.getByRole('button', { name: 'Basic' })).toBeVisible()
+	})
+
+	// The text mode and the builder edit one tree, and a drag moves a node across blocks by its path, which shifts
+	// under it as the node leaves its old block.
+	test('the advanced text mode and builder edit one tree, and a dragged node moves into another block', async ({ app, page }) => {
+		await gotoReady(page, historyUrl(app, 'type=events'))
+		await page.getByRole('button', { name: 'Advanced' }).click()
+
+		await page.getByRole('button', { name: 'Text', exact: true }).click()
+		const editor = page.locator('.cm-content')
+		await expect(editor).toBeEditable({ timeout: 20_000 })
+		await editor.fill(
+			[
+				'type: and',
+				'children:',
+				'  - { type: eq, neg: false, args: [ { type: column, column: event.type }, { type: value, value: PLAYER_DIED } ] }',
+				'  - { type: or, children: [] }',
+			].join('\n'),
+		)
+		await page.getByRole('button', { name: 'Builder', exact: true }).click()
+
+		const comparison = page.locator('[data-history-node="0"]')
+		await expect(comparison).toContainText('Event type = PLAYER_DIED')
+		const orBlock = page.locator('[data-history-node="1"]')
+		await dragFrom(page, comparison.locator('> button'), () => centerOf(orBlock.getByRole('button', { name: 'Insert condition here' })))
+
+		await expect(page.locator('[data-history-node="0/0"]')).toContainText('Event type = PLAYER_DIED')
+		await page.getByRole('button', { name: 'Text', exact: true }).click()
+		await expect(editor).toContainText(/type: and\s*children:\s*- type: or\s*children:\s*- type: eq/)
 	})
 
 	// Inside an open picker the chord picks the highlighted option and closes, and must not also run the page behind

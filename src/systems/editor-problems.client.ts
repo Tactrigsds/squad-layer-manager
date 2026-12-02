@@ -11,6 +11,7 @@ export const ERRORS_FRACTION = { min: 0.15, max: 0.75, default: 0.35 }
 
 export const STORAGE_KEYS = {
 	filter: 'slm:filterEditor:errorsFraction',
+	history: 'slm:historyQueryEditor:errorsFraction',
 	rotation: 'slm:rotationEditor:errorsFraction',
 	settings: 'slm:settingsYamlEditor:errorsFraction',
 } as const

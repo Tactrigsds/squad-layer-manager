@@ -1,13 +1,12 @@
 import { Link } from '@tanstack/react-router'
 import * as Im from 'immer'
 import * as Icons from 'lucide-react'
-import { Braces, Columns3, ExternalLink, Minus, Plus, RotateCcw, TextCursorInput } from 'lucide-react'
+import { Braces, Columns3, ExternalLink, Minus, RotateCcw, TextCursorInput } from 'lucide-react'
 import React from 'react'
 
 import * as EditFrame from '@/frames/filter-editor.frame.ts'
 import type * as SquadServerFrame from '@/frames/squad-server.frame.ts'
 import * as Arr from '@/lib/array-utils'
-import * as Obj from '@/lib/object-utils'
 import type { Clearable, Focusable } from '@/lib/react'
 import { eltToFocusable } from '@/lib/react'
 import { assertNever } from '@/lib/type-guards.ts'
@@ -16,7 +15,6 @@ import { useDebouncedCommit } from '@/lib/use-debounced-commit'
 import { cn } from '@/lib/utils.ts'
 import * as Zus from '@/lib/zustand.ts'
 import * as F_Msgs from '@/messages/filter.messages'
-import * as I18n from '@/messages/i18n'
 import * as LC_Msgs from '@/messages/layer-columns.messages'
 import * as UI_Msgs from '@/messages/ui.messages'
 import type * as DND from '@/models/dndkit.models.ts'
@@ -39,6 +37,25 @@ import { enumGroupings, enumOptionGroups } from './enum-options.helpers.ts'
 import { FilterEntityLabel } from './filter-entity-select.tsx'
 import type { FilterTextEditorHandle } from './filter-text-editor.types'
 import { NodePortal, StoredParentNode } from './node-map.tsx'
+import { INVALID_PART_CLASS, INVALID_PICKER_CLASS, OPERATOR_SELECT_CLASS, useEscapeClosesNode } from './node-tree.helpers.ts'
+import {
+	AddNodeButton,
+	BlockWord,
+	ColumnWord,
+	CompactOpCluster,
+	DoneButton,
+	DuplicateButton,
+	Incomplete,
+	InsertGap,
+	InsertGapOpen,
+	NodeRow,
+	NodeSummaryButton,
+	OpWord,
+	RemoveButton,
+	SummaryText,
+	ValueChip,
+	ValueRun,
+} from './node-tree.tsx'
 import { RichText } from './rich-text.tsx'
 import SelectLayersDialog from './select-layers-dialog.tsx'
 import ShortLayerName from './short-layer-name.tsx'
@@ -52,21 +69,10 @@ import { UndoRedoButtons } from './undo-redo-buttons'
 
 const FilterTextEditor = React.lazy(() => import('./filter-text-editor'))
 
-const depthColors = [
-	{ border: 'border-danger dark:border-danger', background: 'bg-danger dark:bg-red-700' },
-	{ border: 'border-ok dark:border-ok', background: 'bg-ok dark:bg-ok' },
-	{ border: 'border-info dark:border-info', background: 'bg-blue-500 dark:bg-info' },
-	{ border: 'border-warn dark:border-warn', background: 'bg-yellow-500 dark:bg-yellow-700' },
-] satisfies { border: string; background: string }[]
-
 export type FilterCardProps = {
 	stores: EditFrame.KeyProp
 }
 
-// standard compact display for the operator (comparison-type) select: its options are short symbols
-// (=, [..], not in), so it gets tight padding, a collapsed chevron gap, and a smaller chevron. px-1 is
-// important so container padding rules (e.g. the filter menu grid) can't stretch it back out.
-const operatorSelectClass = 'px-1! gap-0.5 [&_svg]:ms-0 [&_svg]:size-3'
 // `builderOnly` drops the text mode and the toolbar, for a filter edited as one field of a larger form.
 // `header` is laid out beside the toolbar, so the editor below it gets the full width.
 export default function FilterCard(
@@ -123,19 +129,7 @@ export default function FilterCard(
 		Zus.useShallow((s) => [EditFrame.Sel.undoEntry(s)?.kind ?? null, EditFrame.Sel.redoEntry(s)?.kind ?? null] as const),
 	)
 
-	// Escape returns the open node to its compact form. It listens on the document because clicking a
-	// compact row destroys the button that was focused, leaving focus on the body; a popover or dialog
-	// gets the key first, so the first press dismisses that and the second closes the editor.
-	React.useEffect(() => {
-		if (!editingNodeId) return
-		const onKeyDown = (e: KeyboardEvent) => {
-			if (e.key !== 'Escape' || e.defaultPrevented) return
-			if ((e.target as Element | null)?.closest('[data-radix-popper-content-wrapper],[role="dialog"]')) return
-			EditFrame.Actions.setNodeEditing(props.stores, null)
-		}
-		document.addEventListener('keydown', onKeyDown)
-		return () => document.removeEventListener('keydown', onKeyDown)
-	}, [editingNodeId, props.stores])
+	useEscapeClosesNode(!!editingNodeId, () => EditFrame.Actions.setNodeEditing(props.stores, null))
 	const rootNodeId = Zus.useStore(props.stores.filterEditor, EditFrame.Sel.rootId)
 	const allNodeIds = Zus.useStore(
 		props.stores.filterEditor,
@@ -442,19 +436,7 @@ function AddNodeComboBox(props: {
 
 function InlineAddButton(props: { actions: EditFrame.BlockNodeActions; compact?: boolean }) {
 	return (
-		<AddNodeComboBox
-			actions={props.actions}
-			trigger={
-				<Button
-					className={cn('min-h-0', props.compact && 'size-6 [&_svg]:size-3.5')}
-					size="icon"
-					variant="outline"
-					aria-label={tr.text(F_Msgs.addCondition())}
-				>
-					<Plus />
-				</Button>
-			}
-		/>
+		<AddNodeComboBox actions={props.actions} trigger={<AddNodeButton compact={props.compact} label={tr.text(F_Msgs.addCondition())} />} />
 	)
 }
 
@@ -472,9 +454,7 @@ function BlockNodeControlPanel(props: NodeProps) {
 			{!isRootNode && (
 				<>
 					<DuplicateButton onClick={actions.common.duplicate} />
-					<Button size="icon" variant="ghost" aria-label={tr.text(F_Msgs.removeNode())} onClick={deleteNode}>
-						<Minus color="hsl(var(--destructive))" />
-					</Button>
+					<RemoveButton onClick={deleteNode} />
 				</>
 			)}
 		</>
@@ -530,50 +510,27 @@ function ChildNodeSeparator(props: {
 
 	if (expanded) {
 		return (
-			<div className="flex min-w-0 items-center py-1">
+			<InsertGapOpen>
 				<AddNodeComboBox
 					actions={EditFrame.getNodeActions(props.stores, props.parentId).block}
 					index={props.index}
 					autoOpen
 					onOpenChange={(open) => !open && setExpanded(false)}
-					trigger={
-						<Button size="icon" variant="outline" className="size-6 [&_svg]:size-3.5" aria-label={tr.text(F_Msgs.insertCondition())}>
-							<Plus />
-						</Button>
-					}
+					trigger={<AddNodeButton compact label={tr.text(F_Msgs.insertCondition())} />}
 				/>
-			</div>
+			</InsertGapOpen>
 		)
 	}
 
-	const dragging = !!activeItem
 	return (
-		<div className="relative h-3 w-full min-w-0">
-			<button
-				type="button"
-				ref={dropProps.ref}
-				aria-label={tr.text(F_Msgs.insertCondition())}
-				onClick={() => setExpanded(true)}
-				data-is-over={isDropTarget && isValid}
-				className={cn(
-					'group absolute inset-x-0 top-1/2 flex -translate-y-1/2 items-center gap-1',
-					// while dragging the target grows over the rows either side rather than pushing them apart,
-					// which would move the row the pointer is already aiming at.
-					dragging ? 'h-7' : 'h-3',
-				)}
-			>
-				<Plus className={cn('size-3 shrink-0 text-muted-foreground opacity-0', !dragging && 'group-hover:opacity-100')} />
-				<span
-					className={cn(
-						Obj.deref('background', depthColors)[depth % depthColors.length],
-						'h-1.5 w-full min-w-0 rounded-full transition-opacity',
-						// dim while dragging so every landing spot is visible, solid once this one is the target
-						dragging ? 'opacity-30' : 'opacity-0 group-hover:opacity-60',
-						'group-data-[is-over=true]:opacity-100',
-					)}
-				/>
-			</button>
-		</div>
+		<InsertGap
+			depth={depth}
+			label={tr.text(F_Msgs.insertCondition())}
+			onClick={() => setExpanded(true)}
+			dropRef={dropProps.ref}
+			dragging={!!activeItem}
+			isOver={isDropTarget && isValid}
+		/>
 	)
 }
 
@@ -587,8 +544,6 @@ const NodeWrapper = ({
 }: {
 	children: React.ReactNode
 	className?: string
-	// a leaf node's compact row is barely taller than the full grip is wide, so leaf nodes take a narrow grip in
-	// both their compact and editing forms, which keeps the row from shifting as it opens
 	narrowGrip?: boolean
 	depth: number
 	nodeId: string
@@ -597,42 +552,24 @@ const NodeWrapper = ({
 	const dragItem: DND.DragItem = { type: 'filter-node', id: nodeId }
 	const dragProps = DndKit.useDraggable(dragItem, { feedback: 'default' })
 	const invalid = Zus.useStore(stores.filterEditor, EditFrame.Sel.nodeErrors(nodeId)).length > 0
-	const draggingPlaceholder = <span className="w-[20px] mx-auto">...</span>
 	return (
 		// data-filter-node-id is how EditFrame.Actions.revealNode finds the node
-		<div
+		<NodeRow
 			ref={dragProps.ref}
-			className={cn(
-				'bg-background flex space-x-1 min-h-[20px] min-w-[40px] data-[is-dragging=true]:outline-solid rounded-md',
-				invalid && 'bg-destructive/10 ring-1 ring-inset ring-destructive/60',
-			)}
-			data-is-dragging={dragProps.isDragging}
-			data-filter-node-id={nodeId}
-			data-node-invalid={invalid || undefined}
+			gripRef={dragProps.handleRef}
+			depth={depth}
+			narrowGrip={narrowGrip}
+			invalid={invalid}
+			className={className}
+			header={<NodeComment nodeId={nodeId} stores={stores} />}
+			rowProps={{
+				'data-is-dragging': dragProps.isDragging,
+				'data-filter-node-id': nodeId,
+				'data-node-invalid': invalid || undefined,
+			}}
 		>
-			{false ? (
-				draggingPlaceholder
-			) : (
-				<>
-					<button
-						type="button"
-						ref={dragProps.handleRef}
-						className={cn(
-							Obj.deref('background', depthColors)[depth % depthColors.length],
-							'cursor-grab rounded',
-							narrowGrip && 'w-3 [&_svg]:size-3',
-							depth === 0 && 'hidden',
-						)}
-					>
-						<Icons.GripVertical />
-					</button>
-					<div className="flex min-w-0 flex-1 flex-col">
-						<NodeComment nodeId={nodeId} stores={stores} />
-						<div className={cn('min-w-0', className)}>{children}</div>
-					</div>
-				</>
-			)}
-		</div>
+			{children}
+		</NodeRow>
 	)
 }
 
@@ -724,23 +661,6 @@ function CommentButton(props: NodeProps) {
 	)
 }
 
-// on a block this copies the whole subtree, and the copy lands directly below the original
-function DuplicateButton(props: { onClick: () => void }) {
-	const label = tr.text(F_Msgs.duplicateNode())
-	return (
-		<Tooltip help>
-			<TooltipTrigger asChild>
-				<Button size="icon" variant="ghost" aria-label={label} onClick={props.onClick}>
-					<Icons.Copy color="hsl(var(--muted-foreground))" />
-				</Button>
-			</TooltipTrigger>
-			<TooltipContent>
-				<p>{label}</p>
-			</TooltipContent>
-		</Tooltip>
-	)
-}
-
 // -------- the compact node view --------
 
 // A node reads as one line until it is the node being edited. Values carry the emphasis: a filter is read
@@ -758,49 +678,6 @@ function valueText(value: F.Value) {
 	return value === null ? tr.text(F_Msgs.nullValue()) : String(value)
 }
 
-// Each part carries the space that follows it. A flex gap is not whitespace, so a row laid out with one
-// reads as "Gamemode=RAAS" when it is copied or read aloud; the trailing space at the end of a row
-// collapses in inline flow, so nothing shows for it.
-function ValueChip(props: { children: React.ReactNode; invalid?: boolean }) {
-	return (
-		<span
-			data-invalid={props.invalid || undefined}
-			className={cn('rounded-sm bg-muted px-1 py-px font-mono text-xs text-foreground', props.invalid && INVALID_PART_CLASS)}
-		>
-			{props.children}
-		</span>
-	)
-}
-
-// the red treatment of a column, value or filter that an error names, in the compact view and in the pickers
-const INVALID_PART_CLASS =
-	'bg-destructive/15 text-destructive outline-1 outline-destructive/60 underline decoration-wavy decoration-destructive underline-offset-3'
-const INVALID_PICKER_CLASS = 'border-destructive ring-1 ring-destructive/60'
-
-function OpWord(props: { children: React.ReactNode }) {
-	return <span className="text-muted-foreground">{props.children}</span>
-}
-
-function ColumnWord(props: { children: React.ReactNode; invalid?: boolean }) {
-	return (
-		<span
-			data-invalid={props.invalid || undefined}
-			className={cn('font-medium', props.invalid && cn('rounded-sm px-1', INVALID_PART_CLASS))}
-		>
-			{props.children}
-		</span>
-	)
-}
-
-function Incomplete() {
-	return <span className="italic text-muted-foreground">{tr.text(F_Msgs.incompleteNode())}</span>
-}
-
-const trSummary = tr.withTags({
-	op: (chunks) => <OpWord>{chunks}</OpWord>,
-	value: (chunks) => <ValueChip>{chunks}</ValueChip>,
-})
-
 type Marks = EditFrame.NodeMarks | undefined
 
 function valueMarked(value: F.Value, marks: Marks) {
@@ -810,11 +687,6 @@ function valueMarked(value: F.Value, marks: Marks) {
 // a team column is stored without its side, and its errors name the sided column it lowered to
 function teamColumnMarked(column: F.TeamColumn, marks: Marks) {
 	return !!marks && (marks.columns.has(F.resolveTeamColumn(column, 1)) || marks.columns.has(F.resolveTeamColumn(column, 2)))
-}
-
-// the items of a summary's run of values, separated the way the locale separates a list read aloud as one unit
-function ValueRun(props: { items: React.ReactNode[] }) {
-	return I18n.nodeList(props.items, tr.locale, { type: 'unit', style: 'narrow' })
 }
 
 function SubjectSummary(props: { arg: F.EditableScalarArg | undefined; cfg: ColConfig; marks: Marks }) {
@@ -902,19 +774,21 @@ function CompSummary(props: { node: F.EditableCompNode; cfg: ColConfig; marks: M
 	const subject = node.args[0] as F.EditableScalarArg | undefined
 	// `id` is reachable only through the "select layers" node
 	if (subject?.type === 'column' && subject.column === 'id') {
-		return trSummary.richText(F_Msgs.layerSetSummary(node.neg, <LayerSetSummary arg={node.args[1]} marks={marks} />))
+		return <SummaryText msg={F_Msgs.layerSetSummary(node.neg, <LayerSetSummary arg={node.args[1]} marks={marks} />)} />
 	}
 	const readable = F_Msgs.compTypeReadableNames[node.type]
 	const op = node.neg ? readable.negated : readable.plain
 	const subjectElt = <SubjectSummary arg={subject} cfg={props.cfg} marks={marks} />
 	if (node.type === 'inrange') {
-		return trSummary.richText(
-			F_Msgs.rangeSummary(
-				subjectElt,
-				op,
-				<ScalarSummary arg={node.args[1]} cfg={props.cfg} marks={marks} />,
-				<ScalarSummary arg={node.args[2]} cfg={props.cfg} marks={marks} />,
-			),
+		return (
+			<SummaryText
+				msg={F_Msgs.rangeSummary(
+					subjectElt,
+					op,
+					<ScalarSummary arg={node.args[1]} cfg={props.cfg} marks={marks} />,
+					<ScalarSummary arg={node.args[2]} cfg={props.cfg} marks={marks} />,
+				)}
+			/>
 		)
 	}
 	const operand =
@@ -923,7 +797,7 @@ function CompSummary(props: { node: F.EditableCompNode; cfg: ColConfig; marks: M
 		) : (
 			<ScalarSummary arg={node.args[1]} cfg={props.cfg} marks={marks} />
 		)
-	return trSummary.richText(F_Msgs.compSummary(subjectElt, op, operand))
+	return <SummaryText msg={F_Msgs.compSummary(subjectElt, op, operand)} />
 }
 
 // the dimensions are flattened into one run of values: which column a faction or a unit came from is
@@ -944,13 +818,15 @@ function TeamSpecSummary(props: { spec: F.MatchupTeamSpec; marks: Marks }) {
 
 function MatchupSummary(props: { node: F.EditableMatchupNode; marks: Marks }) {
 	const node = props.node
-	return trSummary.richText(
-		F_Msgs.matchupSummary(
-			node.type === 'disallow-matchups',
-			node.locked,
-			<TeamSpecSummary spec={node.teams[0]} marks={props.marks} />,
-			<TeamSpecSummary spec={node.teams[1]} marks={props.marks} />,
-		),
+	return (
+		<SummaryText
+			msg={F_Msgs.matchupSummary(
+				node.type === 'disallow-matchups',
+				node.locked,
+				<TeamSpecSummary spec={node.teams[0]} marks={props.marks} />,
+				<TeamSpecSummary spec={node.teams[1]} marks={props.marks} />,
+			)}
+		/>
 	)
 }
 
@@ -958,58 +834,35 @@ function ApplyFilterSummary(props: { node: F.EditableApplyFilterNode; marks: Mar
 	const filters = FilterEntityClient.useFilterEntities()
 	const entity = props.node.filterId ? filters.get(props.node.filterId) : undefined
 	const invalid = !!props.marks?.filter
-	return trSummary.richText(
-		F_Msgs.applyFilterSummary(
-			F_Msgs.applyFilterTypeNames[props.node.type],
-			entity ? (
-				<span data-invalid={invalid || undefined} className={cn('inline-flex', invalid && cn('rounded-sm px-1', INVALID_PART_CLASS))}>
-					<FilterEntityLabel filter={entity} className="inline-flex" hideProblems />
-				</span>
-			) : props.node.filterId ? (
-				<ValueChip invalid={invalid}>{props.node.filterId}</ValueChip>
-			) : (
-				<Incomplete />
-			),
-		),
+	return (
+		<SummaryText
+			msg={F_Msgs.applyFilterSummary(
+				F_Msgs.applyFilterTypeNames[props.node.type],
+				entity ? (
+					<span
+						data-invalid={invalid || undefined}
+						className={cn('inline-flex', invalid && cn('rounded-sm px-1', INVALID_PART_CLASS))}
+					>
+						<FilterEntityLabel filter={entity} className="inline-flex" hideProblems />
+					</span>
+				) : props.node.filterId ? (
+					<ValueChip invalid={invalid}>{props.node.filterId}</ValueChip>
+				) : (
+					<Incomplete />
+				),
+			)}
+		/>
 	)
 }
 
 // A node as one line of text. `marks` gives the parts its errors name the red treatment.
 export function NodeSummary(props: { node: F.ShallowEditableFilterNode; cfg?: ColConfig; marks?: EditFrame.NodeMarks }) {
 	const node = props.node
-	if (F.isBlockType(node.type)) return <span className="font-semibold">{tr.text(F_Msgs.blockTypeShortNames[node.type])}</span>
+	if (F.isBlockType(node.type)) return <BlockWord>{tr.text(F_Msgs.blockTypeShortNames[node.type])}</BlockWord>
 	if (F.isCompNode(node)) return <CompSummary node={node as F.EditableCompNode} cfg={props.cfg} marks={props.marks} />
 	if (F.isMatchupNode(node)) return <MatchupSummary node={node as F.EditableMatchupNode} marks={props.marks} />
 	if (F.isApplyFilterNode(node)) return <ApplyFilterSummary node={node as F.EditableApplyFilterNode} marks={props.marks} />
 	return null
-}
-
-// the compact row itself. Its own text is its accessible name, so it carries no label of its own.
-function NodeSummaryButton(props: { onClick: () => void; children: React.ReactNode }) {
-	return (
-		<button
-			type="button"
-			data-node-summary=""
-			onClick={props.onClick}
-			className="min-w-0 rounded-sm px-1 text-start text-sm leading-6 hover:bg-accent"
-		>
-			{props.children}
-		</button>
-	)
-}
-
-// move/copy/delete stay reachable on a compact row, but stay out of the way until it is pointed at: the
-// point of the row is that it can be read. They keep their box either way, so nothing shifts.
-function CompactOpCluster(props: { children: React.ReactNode }) {
-	return (
-		<div
-			// the buttons are what a row's height actually is, so they shrink with it. Overriding them here
-			// rather than threading a size through each one keeps the compact sizing in one place.
-			className="flex items-center opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100 [&_button]:size-6 [&_svg]:size-3.5"
-		>
-			{props.children}
-		</div>
-	)
 }
 
 // why a node cannot be applied, behind an icon so the row keeps its height
@@ -1042,14 +895,6 @@ function NodeErrorMark(props: NodeProps) {
 	)
 }
 
-function DoneButton(props: { onClick: () => void }) {
-	return (
-		<Button size="sm" variant="outline" onClick={props.onClick}>
-			{tr.text(F_Msgs.doneEditing())}
-		</Button>
-	)
-}
-
 export function LeafFilterNode(props: NodeProps) {
 	const editedFilterId = Zus.useStore(props.stores.filterEditor, (state) => state.editedFilterId)
 	const node = Zus.useStore(props.stores.filterEditor, EditFrame.Sel.node(props.nodeId))
@@ -1065,16 +910,7 @@ export function LeafFilterNode(props: NodeProps) {
 		<>
 			<CommentButton nodeId={props.nodeId} stores={props.stores} />
 			<DuplicateButton onClick={actions.common.duplicate} />
-			<Button
-				size="icon"
-				variant="ghost"
-				aria-label={tr.text(F_Msgs.removeNode())}
-				onClick={() => {
-					actions.common.delete()
-				}}
-			>
-				<Minus color="hsl(var(--destructive))" />
-			</Button>
+			<RemoveButton onClick={actions.common.delete} />
 		</>
 	)
 
@@ -1220,7 +1056,7 @@ function SelectLayersNodeConfig(props: { nodeId: string; stores: EditFrame.KeyPr
 		<div className="flex min-w-0 items-start gap-1">
 			<ComboBox
 				allowEmpty={false}
-				className={cn(operatorSelectClass, 'shrink-0')}
+				className={cn(OPERATOR_SELECT_CLASS, 'shrink-0')}
 				title={tr.text(F_Msgs.modePicker())}
 				value={props.node.neg ? 'notin' : 'in'}
 				options={[
@@ -1516,7 +1352,7 @@ export function Comparison(props: {
 	const codeBox = (
 		<ComboBox
 			allowEmpty={false}
-			className={cn(operatorSelectClass, componentStyles, props.operatorClassName)}
+			className={cn(OPERATOR_SELECT_CLASS, componentStyles, props.operatorClassName)}
 			title={tr.text(F_Msgs.operatorPicker())}
 			value={F.compOpSelectionKey(node)}
 			options={opOptions.map((o) => ({

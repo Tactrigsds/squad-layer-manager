@@ -12,8 +12,9 @@ import { tr } from '@/systems/messages.client'
 import * as SettingsClient from '@/systems/settings.client'
 
 // The whole query lives in the url's search params: running a query navigates, and loading a saved or
-// recent one is nothing but a navigation. The frame holds only the in-progress draft. `sel` rides alongside
-// the query without being part of it (see HQ.SearchExtras).
+// recent one is nothing but a navigation. The frame holds only the in-progress draft, and follows the url
+// (see HistoryFrame.Actions.followExecuted). `sel` rides alongside the query without being part of it
+// (see HQ.SearchExtras).
 export const Route = createFileRoute('/_app/history')({
 	component: RouteComponent,
 	validateSearch: (search): HQ.Search => HQ.parseSearch(search),
@@ -47,13 +48,15 @@ function RouteComponent() {
 	// the page loads further results in place, so a url's cursor only means something to a text request
 	const { query: rest, sel } = HQ.splitSearch(search)
 	// Keyed by its json so a selection change leaves the query's identity, and so the frame's draft and the
-	// results, alone. Re-serialized because the router hands back null-prototype objects, which the frame
-	// manager's deep-equal over instance keys chokes on.
+	// results, alone. Re-serialized because the router hands back null-prototype objects, which the frame's
+	// deep-equal over queries chokes on.
 	const queryJson = JSON.stringify(rest)
 	const query = React.useMemo(() => JSON.parse(queryJson) as HQ.Query, [queryJson])
-	const input = React.useMemo(() => ({ initial: query }), [query])
+	// the frame is seeded from the url it opened on, and follows the url from there
+	const [input] = React.useState(() => ({ initial: query }))
 	const frameKey = useFrameLifecycle(HistoryFrame.frame, { input })
 	useFrameTeardownOnUnmount(frameKey)
+	React.useLayoutEffect(() => HistoryFrame.Actions.followExecuted({ history: frameKey }, query), [frameKey, query])
 	if (redirecting) return null
 	return (
 		<HistoryPage

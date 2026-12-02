@@ -210,19 +210,45 @@ export const outcomeTeam2 = def('Team 2')
 export const outcomeDraw = def('Draw')
 
 export const addNode = def('Add to this group')
-export const addComparison = def('Comparison')
-export const addGroup = def('Group')
 export const addLayerFilter = def('Layer filter')
 export const addSubquery = def('Sub-query')
-export const subqueryMatches = def('in matches where')
-export const subqueryPlayers = def('involving players who match')
+// the advanced editor's add menu, sectioned by what a node compares
+export const nodeGroupNames: Record<NodeGroup, TString> = {
+	structure: t('Structure'),
+	general: t('General'),
+	player: t('Player'),
+	event: t('Event'),
+	chat: t('Chat'),
+	match: t('Match'),
+	layer: t('Layer'),
+	vote: t('Vote'),
+}
+export type NodeGroup = 'structure' | 'general' | 'player' | 'event' | 'chat' | 'match' | 'layer' | 'vote'
+export const nodeKindPicker = def('Node type')
+// a sub-query reads as the start of a sentence its filter finishes
+export const subqueryModes: Record<'matches' | 'no-matches' | 'players' | 'no-players', TString> = {
+	matches: t('in a match where'),
+	'no-matches': t('in no match where'),
+	players: t('involving a player who matches'),
+	'no-players': t('involving no player who matches'),
+}
+export const subqueryModePicker = def('Sub-query')
+export const layerFilterModes: Record<'passes' | 'fails', TString> = {
+	passes: t('layer passes'),
+	fails: t('layer fails'),
+}
+export const layerFilterModePicker = def('Layer filter')
 export const addPlayerGroup = def('Player group')
-export const playerInGroups = def('naming a player in')
-export const layerInFilter = def('layer passes')
-export const notLabel = def('NOT')
-export const removeNode = def('Remove')
+// a player-group node, which reads as the start of a sentence its groups finish
+export const playerGroupModes: Record<'in' | 'notin', TString> = {
+	in: t('naming a player in'),
+	notin: t('naming no player in'),
+}
+export const playerGroupModePicker = def('Player group')
 export const selectColumn = def('column')
 export const selectFilter = def('pick a filter')
+// heads the advanced query's text mode
+export const queryHeading = def('Query')
 
 // -------- the advanced editor's columns --------
 
