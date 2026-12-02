@@ -329,8 +329,9 @@ export const changed$: Rx.Observable<void> = Rx.defer(() =>
 	Rx.share(),
 )
 
-// stable string over the parts that drive rbac (group perms, per-id groups, admin sets); admin lists are small
-function fingerprint(l: SM.AdminList): string {
+// stable string over the parts that drive rbac and player groupings (group perms, per-id groups, admin sets); admin
+// lists are small
+export function fingerprint(l: SM.AdminList): string {
 	const idPart = (t: SM.AdminList['eos']) => {
 		const players = [...OneToMany.iter(t.players)]
 			.map(([id, g]) => `${id}=${g}`)

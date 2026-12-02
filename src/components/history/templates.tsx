@@ -81,16 +81,21 @@ function CopyId(props: { title: string; id: string; label?: string }) {
 	)
 }
 
-// chevron, the row's own columns, then the events count: PLAYER_ROW_COLUMNS counts all three groups
+// chevron, the row's own columns, then the events count: PLAYER_ROW_COLUMNS counts all three groups, without the
+// group column a query naming a grouping adds
 export const PLAYER_ROW_COLUMNS = 8
 
-export function PlayerRow(props: { row: HQ.PlayerRow; timeZone: string }) {
-	const { row } = props
+// the row's group under the query's grouping, with the color the roster gives it. `undefined` when the query names
+// no grouping, and null when the player is in none of its groups.
+export type RowGroup = { name: string; color: string } | null
+
+export function PlayerRow(props: { row: HQ.PlayerRow; timeZone: string; group?: RowGroup }) {
+	const { row, group } = props
 	return (
 		<ExpandableRow
 			rowKey={`player:${row.playerId}`}
 			count={row.events}
-			columns={PLAYER_ROW_COLUMNS}
+			columns={PLAYER_ROW_COLUMNS + (group === undefined ? 0 : 1)}
 			menu={{ kind: 'player', playerId: row.playerId }}
 		>
 			<td className={CELL}>
@@ -109,6 +114,16 @@ export function PlayerRow(props: { row: HQ.PlayerRow; timeZone: string }) {
 					{row.username ?? row.playerId}
 				</button>
 			</td>
+			{group !== undefined && (
+				<td className={CELL}>
+					{group && (
+						<span className="inline-flex items-center gap-1.5">
+							<span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: group.color }} />
+							{group.name}
+						</span>
+					)}
+				</td>
+			)}
 			<td className={ID_CELL}>{row.steamId && <CopyId title={I18n.ambient.text(SM_Msgs.copyIdHint('steam'))} id={row.steamId} />}</td>
 			<td className={ID_CELL}>
 				<CopyId title={I18n.ambient.text(SM_Msgs.copyIdHint('eos'))} id={row.playerId} />

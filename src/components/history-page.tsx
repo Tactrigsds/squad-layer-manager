@@ -505,6 +505,7 @@ function PlayersResults(props: { query: HQ.Query; onRun: (query: HQ.Query) => vo
 						<tr className="border-b border-border">
 							<th className={`${HEADER_CELL} w-6`} />
 							<th className={HEADER_CELL}>{tr.text(HistoryMsgs.colPlayer())}</th>
+							{props.query.grouping !== undefined && <th className={HEADER_CELL}>{tr.text(HistoryMsgs.colGroup())}</th>}
 							<th className={HEADER_CELL}>{tr.text(HistoryMsgs.colSteamId())}</th>
 							<th className={HEADER_CELL}>{tr.text(HistoryMsgs.colEosId())}</th>
 							{sortHeader('matches', tr.text(HistoryMsgs.colMatches()))}
@@ -605,6 +606,7 @@ function describeQuery(query: HQ.Query): string {
 	const parts: string[] = [query.type]
 	if (query.servers?.length) parts.push(MsgFmt.formatList(query.servers, { type: 'disjunction' }))
 	if (query.players?.length) parts.push(MsgFmt.formatList(query.players, { type: 'disjunction' }))
+	if (query.grouping && query.groups?.length) parts.push(MsgFmt.formatList(query.groups, { type: 'disjunction' }))
 	if (query.chat) parts.push(`"${query.chat}"`)
 	if (query.types && query.types.length > 0) parts.push(MsgFmt.formatList(query.types, { type: 'disjunction' }))
 	for (const part of [query.map, query.gamemode, query.faction]) {

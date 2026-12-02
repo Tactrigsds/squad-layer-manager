@@ -16,6 +16,8 @@ export type BmPlayer = {
 	steamId?: string
 	flagIds: string[]
 	hoursPlayed: number
+	// when BM last saw the player on a server, which `filter[after]` on the player list compares against
+	lastSeen: number
 }
 
 // `token` is the bearer token the request carried
@@ -60,6 +62,8 @@ export class BmServer {
 	personalTokens = new Map<string, string>()
 	// tokens BM answers with a 401, as it does a revoked or expired one
 	revokedTokens = new Set<string>()
+	// what every response reports as the token's limit. The stub enforces none.
+	rateLimitPerMinute = 300
 
 	#server: http.Server
 	#nextPlayerId = 1000
@@ -86,13 +90,14 @@ export class BmServer {
 
 	// registers a player so the app's eos -> bm id lookup resolves; unregistered players simply
 	// don't match, which is also what BM does for an unknown account
-	addPlayer(p: { eosId: string; steamId?: string; flagIds?: string[]; hoursPlayed?: number }): BmPlayer {
+	addPlayer(p: { eosId: string; steamId?: string; flagIds?: string[]; hoursPlayed?: number; lastSeen?: number }): BmPlayer {
 		const player: BmPlayer = {
 			bmPlayerId: String(this.#nextPlayerId++),
 			eosId: p.eosId,
 			steamId: p.steamId,
 			flagIds: p.flagIds ?? [],
 			hoursPlayed: p.hoursPlayed ?? 10,
+			lastSeen: p.lastSeen ?? Date.now(),
 		}
 		this.players.set(player.bmPlayerId, player)
 		return player
@@ -127,7 +132,11 @@ export class BmServer {
 		this.requestLog.push({ method, path: url, body, token })
 
 		const send = (status: number, payload: unknown) => {
-			res.writeHead(status, { 'content-type': 'application/json' })
+			res.writeHead(status, {
+				'content-type': 'application/json',
+				'x-rate-limit-limit': String(this.rateLimitPerMinute),
+				'x-rate-limit-remaining': String(this.rateLimitPerMinute),
+			})
 			res.end(JSON.stringify(payload))
 		}
 
@@ -207,6 +216,61 @@ export class BmServer {
 				})),
 				links: { next: null },
 			})
+		}
+
+		// GET /players?filter[playerFlags]=<ids> -- the holders of any of the flags, with their identifiers and, under
+		// include=flagPlayer, every flag they hold. A page at a time by bm player id, linking the next page as BM does
+		if (method === 'GET' && (url === '/players' || url.startsWith('/players?'))) {
+			const params = new URL(url, 'http://bm-stub').searchParams
+			const flagIds = (params.get('filter[playerFlags]') ?? '').split(',').filter(Boolean)
+			const size = Math.min(Number(params.get('page[size]') ?? 10), 100)
+			const after = params.get('page[key]')
+			const seenAfter = params.get('filter[after]')
+			const withFlags = (params.get('include') ?? '').split(',').includes('flagPlayer')
+			const holders = [...this.players.values()]
+				.filter((p) => flagIds.length === 0 || p.flagIds.some((id) => flagIds.includes(id)))
+				.filter((p) => seenAfter === null || p.lastSeen > Date.parse(seenAfter))
+				.sort((a, b) => Number(a.bmPlayerId) - Number(b.bmPlayerId))
+				.filter((p) => after === null || Number(p.bmPlayerId) > Number(after))
+			const page = holders.slice(0, size)
+			const included: unknown[] = []
+			for (const player of page) {
+				if (withFlags) {
+					for (const flagId of player.flagIds) {
+						included.push({
+							type: 'flagPlayer',
+							id: `fp-${player.bmPlayerId}-${flagId}`,
+							attributes: { removedAt: null },
+							relationships: {
+								player: { data: { type: 'player', id: player.bmPlayerId } },
+								playerFlag: { data: { type: 'playerFlag', id: flagId } },
+								organization: { data: { type: 'organization', id: this.orgId } },
+							},
+						})
+					}
+				}
+				included.push({
+					type: 'identifier',
+					id: `eos-${player.bmPlayerId}`,
+					attributes: { type: 'eosID', identifier: player.eosId },
+					relationships: { player: { data: { type: 'player', id: player.bmPlayerId } } },
+				})
+				if (player.steamId) {
+					included.push({
+						type: 'identifier',
+						id: `steam-${player.bmPlayerId}`,
+						attributes: { type: 'steamID', identifier: player.steamId },
+						relationships: { player: { data: { type: 'player', id: player.bmPlayerId } } },
+					})
+				}
+			}
+			let next: string | null = null
+			if (holders.length > size) {
+				params.set('page[key]', page[page.length - 1].bmPlayerId)
+				params.set('page[rel]', 'next')
+				next = `http://bm-stub/players?${params.toString()}`
+			}
+			return send(200, { data: page.map((p) => ({ type: 'player', id: p.bmPlayerId })), included, links: { next } })
 		}
 
 		// GET /players/{id} -- player detail with flags and identifiers included

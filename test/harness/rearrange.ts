@@ -32,7 +32,7 @@ export type RearrangeOptions = {
 
 // one admin client per app, left open: see the teardown note in orpc-client.ts
 const adminClients = new WeakMap<AppFixture, Promise<TestOrpcClient>>()
-function adminClient(app: AppFixture): Promise<TestOrpcClient> {
+export function adminClient(app: AppFixture): Promise<TestOrpcClient> {
 	let client = adminClients.get(app)
 	if (!client) adminClients.set(app, (client = createOrpcClient(app)))
 	return client

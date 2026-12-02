@@ -95,7 +95,9 @@ Times can be shown in any time zone, and a saved query or a shared link keeps it
 ### Players and matches
 
 The _Players_ and _Matches_ tabs group the events a query finds by player or by match. A query can find regulars by
-their match count, every player who was warned in the last week, or every one-sided match on a map.
+their match count, every player who was warned in the last week, or every one-sided match on a map. The _Players_ tab
+can also be narrowed to the players in chosen groups of a [grouping mode](player_management.md), or to the players
+holding a BattleMetrics flag.
 
 ![players grouped with their events, one expanded](../images/features/history_players.png)
 

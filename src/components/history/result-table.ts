@@ -27,10 +27,11 @@ function table<R>(columns: Column<R>[], rows: R[]): Table {
 
 const text = (msg: Parameters<typeof I18n.ambient.text>[0]) => I18n.ambient.text(msg)
 
-export function playersTable(rows: HQ.PlayerRow[], opts: TableOpts): Table {
+export function playersTable(rows: HQ.PlayerRow[], opts: TableOpts & { grouped: boolean }): Table {
 	return table<HQ.PlayerRow>(
 		[
 			{ header: text(HistoryMsgs.colPlayer()), value: (r) => r.username ?? r.playerId },
+			...(opts.grouped ? [{ header: text(HistoryMsgs.colGroup()), value: (r: HQ.PlayerRow) => r.group ?? '' }] : []),
 			{ header: text(HistoryMsgs.colSteamId()), value: (r) => r.steamId ?? '' },
 			{ header: text(HistoryMsgs.colEosId()), value: (r) => r.playerId },
 			{ header: text(HistoryMsgs.colMatches()), numeric: true, value: (r) => String(r.matches) },

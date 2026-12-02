@@ -15,10 +15,12 @@ import * as Env from '@/server/env'
 import { initModule } from '@/server/logger'
 import * as WorkerThreads from '@/server/worker-threads'
 import * as Announcements from '@/systems/announcements.server'
+import * as Battlemetrics from '@/systems/battlemetrics.server'
 import * as CleanupSys from '@/systems/cleanup.server'
 import * as EventArchive from '@/systems/event-archive.server'
 import * as LayerEngine from '@/systems/layer-engine.server'
 import * as MatchLayers from '@/systems/match-layers.server'
+import * as PlayerGroups from '@/systems/player-groups.server'
 import * as PluginsSys from '@/systems/plugins.server'
 import * as SquadServer from '@/systems/squad-server.server'
 import * as UserPresence from '@/systems/user-presence.server'
@@ -121,6 +123,14 @@ async function handle(req: Request): Promise<Response> {
 			const ctx = DB.withDb({ ...CS.init(), log, signal: CleanupSys.shutdownSignal })
 			const res = await MatchLayers.reconcileMatchLayers(ctx)
 			return { code: 'ok', ...(res ?? { skipped: 'already reconciled against this layer artifact' }) }
+		}
+		// syncs the battlemetrics flag mirror now rather than at its next tick, a full sync unless `sync` is 'recent', and
+		// answers once the player group index reflects it and every other change made so far
+		case 'index-player-groups': {
+			const ctx = DB.withDb({ ...CS.init(), log, signal: CleanupSys.shutdownSignal })
+			const res = await Battlemetrics.syncFlags(ctx, { kind: req.args?.sync === 'recent' ? 'recent' : 'full' })
+			await PlayerGroups.settled()
+			return { code: 'ok', flagSync: res.kind, flaggedPlayers: res.players, addedFlags: res.addedFlags, removedFlags: res.removedFlags }
 		}
 		// warns web users and in-game admins, e.g. ahead of a restart
 		case 'announce': {

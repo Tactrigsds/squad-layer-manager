@@ -37,6 +37,8 @@ const SQL = Sql.forModule(module)
 const orpcBase = getOrpcBase(module)
 
 const Tokens = Schema.battlemetricsUserTokens
+const Flags = Schema.bmPlayerFlags
+const Syncs = Schema.bmFlagSyncs
 
 namespace Q {
 	const tokenUserP = SQL.params({ userId: Tokens.userId })
@@ -80,6 +82,68 @@ namespace Q {
 		SQL.insert(Tokens)
 			.values({ userId: tokenP.userId, token: tokenP.token, updatedAt: tokenP.updatedAt })
 			.onConflictDoUpdate({ target: Tokens.userId, set: { token: tokenP.token, updatedAt: tokenP.updatedAt } }),
+	)
+
+	const playerP = SQL.params({ eosId: Schema.players.eosId })
+	export const playerExists = SQL.def(
+		'playerExists',
+		playerP,
+		SQL.select({ eosId: Schema.players.eosId }).from(Schema.players).where(E.eq(Schema.players.eosId, playerP.eosId)),
+	)
+	const flagsOfPlayerP = SQL.params({ playerId: Flags.playerId })
+	export const flagsOfPlayer = SQL.def(
+		'flagsOfPlayer',
+		flagsOfPlayerP,
+		SQL.select({ flagId: Flags.flagId }).from(Flags).where(E.eq(Flags.playerId, flagsOfPlayerP.playerId)),
+	)
+	const flagsOfPlayersP = SQL.params({ ids: SQL.list(Flags.playerId) })
+	export const flagsOfPlayers = SQL.def(
+		'flagsOfPlayers',
+		flagsOfPlayersP,
+		SQL.select({ playerId: Flags.playerId, flagId: Flags.flagId }).from(Flags).where(SQL.inJson(Flags.playerId, flagsOfPlayersP.ids)),
+	)
+	// the whole mirror, which a full sync compares against: one row per flag a player holds
+	export const allPlayerFlags = SQL.def(
+		'allPlayerFlags',
+		SQL.params({}),
+		SQL.select({ playerId: Flags.playerId, flagId: Flags.flagId }).from(Flags),
+		{ scans: ['bmPlayerFlags'] },
+	)
+	const playerFlagP = SQL.params({ flagId: Flags.flagId, playerId: Flags.playerId })
+	export const insertPlayerFlag = SQL.def(
+		'insertPlayerFlag',
+		playerFlagP,
+		SQL.insert(Flags).values({ flagId: playerFlagP.flagId, playerId: playerFlagP.playerId }).onConflictDoNothing(),
+	)
+	export const deletePlayerFlag = SQL.def(
+		'deletePlayerFlag',
+		playerFlagP,
+		SQL.delete(Flags).where(E.and(E.eq(Flags.flagId, playerFlagP.flagId), E.eq(Flags.playerId, playerFlagP.playerId))),
+	)
+	const flagRowsP = SQL.params({ flagId: Flags.flagId })
+	export const deleteFlagRows = SQL.def('deleteFlagRows', flagRowsP, SQL.delete(Flags).where(E.eq(Flags.flagId, flagRowsP.flagId)))
+	export const flagSyncs = SQL.def('flagSyncs', SQL.params({}), SQL.select().from(Syncs), { scans: ['bmFlagSyncs'] })
+	const flagSyncP = SQL.params({ kind: Syncs.kind, startedAt: Syncs.startedAt, flagIds: Syncs.flagIds })
+	export const upsertFlagSync = SQL.def(
+		'upsertFlagSync',
+		flagSyncP,
+		SQL.insert(Syncs)
+			.values({ kind: flagSyncP.kind, startedAt: flagSyncP.startedAt, flagIds: flagSyncP.flagIds })
+			.onConflictDoUpdate({ target: Syncs.kind, set: { startedAt: flagSyncP.startedAt, flagIds: flagSyncP.flagIds } }),
+	)
+	const eosIdsP = SQL.params({ ids: SQL.list(Schema.players.eosId) })
+	export const playersByEosIds = SQL.def(
+		'playersByEosIds',
+		eosIdsP,
+		SQL.select({ eosId: Schema.players.eosId }).from(Schema.players).where(SQL.inJson(Schema.players.eosId, eosIdsP.ids)),
+	)
+	const steamIdsP = SQL.params({ ids: SQL.list(Schema.players.steamId) })
+	export const playersBySteamIds = SQL.def(
+		'playersBySteamIds',
+		steamIdsP,
+		SQL.select({ eosId: Schema.players.eosId, steamId: Schema.players.steamId })
+			.from(Schema.players)
+			.where(SQL.inJson(Schema.players.steamId, steamIdsP.ids)),
 	)
 }
 
@@ -139,9 +203,21 @@ export async function setup(ctx: C.Db) {
 
 	const evictSub = Rx.interval(CACHE_EVICTION_INTERVAL_MS).subscribe(() => evictExpiredCacheEntries())
 
+	// the first sync waits out boot, which loads the settings it reads and spends budget on the rosters
+	const flagSyncSub = Rx.timer(FLAG_SYNC_FIRST_DELAY_MS, FLAG_SYNC_INTERVAL_MS)
+		.pipe(
+			Instr.durableSub('bm-flag-sync', { module, root: true, taskScheduling: 'exhaust' }, async (_, signal) => {
+				await syncFlags(DB.withDb({ ...CS.init(), signal })).catch((err) => {
+					log.warn({ err }, 'battlemetrics flag sync failed')
+				})
+			}),
+		)
+		.subscribe()
+
 	CleanupSys.register(() => {
 		persistSub.unsubscribe()
 		evictSub.unsubscribe()
+		flagSyncSub.unsubscribe()
 		try {
 			persistCache()
 		} catch (err) {
@@ -238,6 +314,7 @@ type PlayerCacheEntry = { value: BM.PlayerFlagsAndProfile; bmPlayerId: string; e
 const playerFlagsAndProfileCache = new FixedSizeMap<string, PlayerCacheEntry>(500)
 
 let orgFlagsCache: BM.PlayerFlag[] | null = null
+const orgFlags$ = new IsolatedSubject<BM.PlayerFlag[]>()
 let orgFlagsFetchPromise: Promise<BM.PlayerFlag[]> | null = null
 
 function isServable(entry: PlayerCacheEntry, now: number) {
@@ -310,19 +387,28 @@ export type { PublicPlayerBmData } from '@/models/battlemetrics.models'
 
 // -------- rate-limit queue --------
 
+// BM reports each token's per-minute limit on every response (X-Rate-Limit-Limit), and it differs between accounts. A
+// limiter assumes BM's standard limit until its token's first response says otherwise. The per-second burst limit is
+// not reported.
 const RATE_LIMITS = {
 	perSecond: 10,
-	perMinute: 60,
+	defaultPerMinute: 60,
+	// the share of a token's limit SLM spends. The rest is left to other tools sharing the token.
+	budgetShare: 0.8,
 	// held back from background requests, so a burst of polling never leaves an admin waiting out the minute
-	interactiveReservePerMinute: 15,
+	interactiveReserveShare: 0.125,
+	// held back from idle requests on top of the interactive reserve, so a flag sync never delays a poll
+	backgroundReserveShare: 0.25,
 	backoffDefaultMs: 30_000,
 } as const
 
 // Which requests go first when the budget runs short: an interactive one has a user waiting on it, a background one
-// is a poll. Mutable, so a background fetch that a user comes to wait on can be promoted while it is queued.
-export type Lane = { interactive: boolean }
+// is a poll, and an idle one is a flag sync, which only spends budget nothing else wants. Mutable, so a background
+// fetch that a user comes to wait on can be promoted while it is queued.
+export type Lane = { interactive: boolean; idle?: boolean }
 const BACKGROUND: Readonly<Lane> = { interactive: false }
 const INTERACTIVE: Readonly<Lane> = { interactive: true }
+const IDLE: Readonly<Lane> = { interactive: false, idle: true }
 
 // BM limits each token separately, so the org token and every personal token get their own budget
 type RateLimiter = {
@@ -330,10 +416,20 @@ type RateLimiter = {
 	queue: Array<{ lane: Lane; resolve: () => void }>
 	drainTimer: ReturnType<typeof setTimeout> | null
 	backoffUntil: number
+	// the token's per-minute limit, as BM last reported it
+	limitPerMinute: number
 }
 
 function createRateLimiter(): RateLimiter {
-	return { timestamps: [], queue: [], drainTimer: null, backoffUntil: 0 }
+	return { timestamps: [], queue: [], drainTimer: null, backoffUntil: 0, limitPerMinute: RATE_LIMITS.defaultPerMinute }
+}
+
+function noteReportedLimit(limiter: RateLimiter, res: Response) {
+	const reported = Number(res.headers.get('X-Rate-Limit-Limit'))
+	if (!Number.isInteger(reported) || reported <= 0 || reported === limiter.limitPerMinute) return
+	log.info('BattleMetrics reports a limit of %d requests a minute for this token', reported)
+	limiter.limitPerMinute = reported
+	scheduleDrain(limiter)
 }
 
 const orgRateLimiter = createRateLimiter()
@@ -365,18 +461,23 @@ function countInWindow(limiter: RateLimiter, now: number, windowMs: number): num
 	return count
 }
 
-function perMinuteFor(lane: Lane) {
-	return lane.interactive ? RATE_LIMITS.perMinute : RATE_LIMITS.perMinute - RATE_LIMITS.interactiveReservePerMinute
+function perMinuteFor(limiter: RateLimiter, lane: Lane) {
+	const budget = Math.floor(limiter.limitPerMinute * RATE_LIMITS.budgetShare)
+	if (lane.interactive) return budget
+	const background = budget - Math.ceil(budget * RATE_LIMITS.interactiveReserveShare)
+	return lane.idle ? background - Math.ceil(budget * RATE_LIMITS.backgroundReserveShare) : background
 }
 
 function canDispatch(limiter: RateLimiter, now: number, lane: Lane): boolean {
 	if (now < limiter.backoffUntil) return false
-	return countInWindow(limiter, now, 1_000) < RATE_LIMITS.perSecond && countInWindow(limiter, now, 60_000) < perMinuteFor(lane)
+	return countInWindow(limiter, now, 1_000) < RATE_LIMITS.perSecond && countInWindow(limiter, now, 60_000) < perMinuteFor(limiter, lane)
 }
 
 function nextInQueue(limiter: RateLimiter): number {
-	const idx = limiter.queue.findIndex((e) => e.lane.interactive)
-	return idx === -1 ? 0 : idx
+	const interactive = limiter.queue.findIndex((e) => e.lane.interactive)
+	if (interactive !== -1) return interactive
+	const background = limiter.queue.findIndex((e) => !e.lane.idle)
+	return background === -1 ? 0 : background
 }
 
 // (Re)arms the drain for when the request at the head of the queue may next go out. Re-armed rather than left alone
@@ -390,7 +491,7 @@ function scheduleDrain(limiter: RateLimiter) {
 
 	const now = Date.now()
 	pruneTimestamps(limiter, now)
-	const perMinute = perMinuteFor(limiter.queue[nextInQueue(limiter)].lane)
+	const perMinute = perMinuteFor(limiter, limiter.queue[nextInQueue(limiter)].lane)
 
 	let delayMs = 0
 	if (now < limiter.backoffUntil) {
@@ -430,6 +531,7 @@ function drainQueue(limiter: RateLimiter) {
 function promote(limiter: RateLimiter, lane: Lane) {
 	if (lane.interactive) return
 	lane.interactive = true
+	lane.idle = false
 	if (limiter.queue.some((e) => e.lane === lane)) drainQueue(limiter)
 }
 
@@ -578,6 +680,7 @@ async function bmFetch<T = null>(
 					throw lastError
 				}
 
+				noteReportedLimit(limiter, res)
 				if (res.status === 429) {
 					triggerBackoff(limiter, res)
 					lastError = new Error(`BattleMetrics API rate limited: 429 Too Many Requests`)
@@ -655,27 +758,36 @@ const OrgFlagsResponse = z.object({
 	),
 })
 
-export const getOrgFlags = Instr.spanOp('getOrgFlags', { module }, async (ctx: CS.Ctx & CS.AbortSignal): Promise<BM.PlayerFlag[]> => {
-	if (!isEnabled()) return []
-	if (orgFlagsCache) return orgFlagsCache
+// The org's flags as last fetched. Each flag sync fetches them again (`refresh`), so a flag created, edited or deleted on
+// BattleMetrics reaches SLM within one sync interval. A change is pushed to clients over watchOrgFlags.
+export const getOrgFlags = Instr.spanOp(
+	'getOrgFlags',
+	{ module },
+	async (ctx: CS.Ctx & CS.AbortSignal, opts?: { refresh?: boolean }): Promise<BM.PlayerFlag[]> => {
+		if (!isEnabled()) return []
+		if (orgFlagsCache && !opts?.refresh) return orgFlagsCache
 
-	if (!orgFlagsFetchPromise) {
-		// the fetch is shared between callers, so tie it to process shutdown rather than any single caller's signal
-		orgFlagsFetchPromise = (async () => {
-			const [data] = await bmFetch({ ...ctx, signal: CleanupSys.shutdownSignal }, 'GET', `/player-flags?page[size]=100`, {
-				responseSchema: OrgFlagsResponse,
+		if (!orgFlagsFetchPromise) {
+			// the fetch is shared between callers, so tie it to process shutdown rather than any single caller's signal
+			orgFlagsFetchPromise = (async () => {
+				const [data] = await bmFetch({ ...ctx, signal: CleanupSys.shutdownSignal }, 'GET', `/player-flags?page[size]=100`, {
+					responseSchema: OrgFlagsResponse,
+					lane: orgFlagsCache ? IDLE : INTERACTIVE,
+				})
+				return data.data.map((f) => ({ id: f.id, ...f.attributes }))
+			})().finally(() => {
+				orgFlagsFetchPromise = null
 			})
-			return data.data.map((f) => ({ id: f.id, ...f.attributes }))
-		})().catch((err) => {
-			orgFlagsFetchPromise = null
-			throw err
-		})
-	}
+		}
 
-	const flags = await Prom.raceAbort(orgFlagsFetchPromise, ctx.signal)
-	orgFlagsCache = flags
-	return flags
-})
+		const flags = await Prom.raceAbort(orgFlagsFetchPromise, ctx.signal)
+		if (orgFlagsCache && Obj.deepEqual(orgFlagsCache, flags)) return orgFlagsCache
+		const changed = orgFlagsCache !== null
+		orgFlagsCache = flags
+		if (changed) orgFlags$.next(flags)
+		return flags
+	},
+)
 
 export const addPlayerFlags = Instr.spanOp(
 	'addPlayerFlags',
@@ -872,6 +984,7 @@ function storePlayer(value: BM.PlayerFlagsAndProfile) {
 	const prev = playerFlagsAndProfileCache.get(playerId)
 	const unchanged = prev !== undefined && isServable(prev, Date.now()) && Obj.deepEqual(prev.value, value)
 	setCachedPlayer(playerId, value.bmPlayerId, value)
+	writePlayerFlags(DB.withDb(CS.init()), playerId, value.flagIds)
 	if (!unchanged) playerUpdate$.next({ playerId, data: value })
 }
 
@@ -1024,6 +1137,228 @@ export const fetchSinglePlayerBmData = Instr.spanOp(
 	},
 )
 
+// -------- the flag mirror --------
+//
+// bmPlayerFlags mirrors the org's flags on every player SLM knows, for history filters and the group index. Each writer
+// replaces a player's whole flag set:
+// - every fresh profile read (storePlayer)
+// - a full sync: every player holding any org flag, read through BM's player list with each player's flags included,
+//   100 players per request. It runs first and daily after that, and is the only writer that clears a player who is
+//   not online and holds no flag any more.
+// - a recent sync every few minutes: the same read narrowed to the players BM has seen since the last sync. A player
+//   whose last flag was removed drops out of its results rather than coming back flagless, so the recent sync leaves
+//   them to the other two writers. A flag created since the full sync recorded the org's flags has its holders read
+//   on their own, whenever they were last seen, and a flag deleted since is dropped from every player without a read.
+// Syncs run on the idle lane, so they spend only budget nothing else wants. BM refuses `filter[lastSeen]` beside
+// `filter[playerFlags]`, so the recent sync narrows with `filter[after]`.
+
+const FLAG_SYNC_FIRST_DELAY_MS = 30 * 1000
+const FLAG_SYNC_INTERVAL_MS = 2 * 60 * 1000
+const FULL_FLAG_SYNC_AFTER_MS = 24 * 60 * 60 * 1000
+// how far each recent sync reaches back before the last one started, so a player seen while it read is not missed
+const RECENT_FLAG_SYNC_OVERLAP_MS = 60 * 1000
+const FLAG_SYNC_PAGE_SIZE = 100
+// ids per lookup against players, to keep each json list small
+const RESOLVE_CHUNK = 500
+
+export type FlagSyncKind = 'full' | 'recent'
+
+// For each running flag sync, the players a profile read wrote flags for since it started. The sync's pages may predate
+// that read, so the sync leaves those players as the read wrote them.
+const flagSyncsTouched = new Set<Set<string>>()
+
+function replacePlayerFlags(ctx: C.Db, eosId: string, held: readonly string[], next: readonly string[]) {
+	for (const flagId of held) {
+		if (!next.includes(flagId)) DB.run(ctx, Q.deletePlayerFlag({ flagId, playerId: eosId }))
+	}
+	for (const flagId of next) {
+		if (!held.includes(flagId)) DB.run(ctx, Q.insertPlayerFlag({ flagId, playerId: eosId }))
+	}
+}
+
+function writePlayerFlags(ctx: C.Db, eosId: string, flagIds: readonly string[]) {
+	DB.transaction(ctx, {}, (ctx) => {
+		// a profile can be read before the roster event that records the player has been written
+		if (!DB.get(ctx, Q.playerExists({ eosId }))) return
+		const held = DB.all(ctx, Q.flagsOfPlayer({ playerId: eosId })).map((r) => r.flagId)
+		replacePlayerFlags(ctx, eosId, held, flagIds)
+	})
+	for (const touched of flagSyncsTouched) touched.add(eosId)
+}
+
+// A `links.next` url as the path bmFetch takes. BM gives an absolute url on its own host.
+function nextPagePath(next: string | null | undefined): string | null {
+	if (!next) return null
+	const url = new URL(next)
+	return url.pathname + url.search
+}
+
+const STEAM_ID_RE = /^\d{17}$/
+
+// one BM player, as the player list describes them
+type FlagHolder = { eosIds: string[]; steamIds: bigint[]; flagIds: string[] }
+
+// Every player holding any of `flagIds`, with the org flags they hold now. `since` narrows it to the players BM has
+// seen since then.
+async function readFlagHolders(ctx: CS.Ctx & CS.AbortSignal, flagIds: string[], orgFlagIds: string[], since?: Date): Promise<FlagHolder[]> {
+	if (flagIds.length === 0) return []
+	const orgFlags = new Set(orgFlagIds)
+	const holders = new Map<string, FlagHolder>()
+	const holder = (bmPlayerId: string) => {
+		let found = holders.get(bmPlayerId)
+		if (!found) holders.set(bmPlayerId, (found = { eosIds: [], steamIds: [], flagIds: [] }))
+		return found
+	}
+	let path: string | null =
+		`/players?filter[playerFlags]=${flagIds.map(encodeURIComponent).join(',')}` +
+		(since ? `&filter[after]=${since.toISOString()}` : '') +
+		`&include=identifier,flagPlayer&filter[identifiers]=eosID,steamID&fields[identifier]=type,identifier` +
+		`&fields[flagPlayer]=removedAt&page[size]=${FLAG_SYNC_PAGE_SIZE}`
+	while (path) {
+		const [page]: readonly [z.infer<typeof BM.PlayerListResponse>, Response] = await bmFetch(ctx, 'GET', path, {
+			responseSchema: BM.PlayerListResponse,
+			lane: IDLE,
+		})
+		for (const player of page.data) holder(player.id)
+		for (const inc of page.included ?? []) {
+			if (inc.type === 'identifier') {
+				const bmPlayerId = inc.relationships?.player.data.id
+				if (!bmPlayerId) continue
+				const { type, identifier } = inc.attributes
+				if (type === 'eosID') holder(bmPlayerId).eosIds.push(identifier.toLowerCase())
+				else if (type === 'steamID' && STEAM_ID_RE.test(identifier)) holder(bmPlayerId).steamIds.push(BigInt(identifier))
+			} else if (inc.type === 'flagPlayer') {
+				// the list includes every flag a player has ever had, removed ones among them
+				const bmPlayerId = inc.relationships?.player?.data.id
+				const flagId = inc.relationships?.playerFlag.data.id
+				if (!bmPlayerId || !flagId || inc.attributes?.removedAt || !orgFlags.has(flagId)) continue
+				const flags = holder(bmPlayerId).flagIds
+				if (!flags.includes(flagId)) flags.push(flagId)
+			}
+		}
+		path = page.data.length < FLAG_SYNC_PAGE_SIZE ? null : nextPagePath(page.links?.next)
+	}
+	return [...holders.values()]
+}
+
+// The flags each player SLM knows holds, from what BM reported. A BM player can stand for more than one of SLM's,
+// one per identifier it has.
+function flagsBySlmPlayer(ctx: C.Db, holders: FlagHolder[]): Map<string, string[]> {
+	const eosIds = new Set<string>()
+	const steamIds = new Set<bigint>()
+	for (const holder of holders) {
+		for (const id of holder.eosIds) eosIds.add(id)
+		for (const id of holder.steamIds) steamIds.add(id)
+	}
+	const known = new Set<string>()
+	const eosList = [...eosIds]
+	for (let i = 0; i < eosList.length; i += RESOLVE_CHUNK) {
+		for (const r of DB.all(ctx, Q.playersByEosIds({ ids: eosList.slice(i, i + RESOLVE_CHUNK) }))) known.add(r.eosId)
+	}
+	const bySteamId = new Map<bigint, string[]>()
+	const steamList = [...steamIds]
+	for (let i = 0; i < steamList.length; i += RESOLVE_CHUNK) {
+		for (const r of DB.all(ctx, Q.playersBySteamIds({ ids: steamList.slice(i, i + RESOLVE_CHUNK) }))) {
+			if (r.steamId === null) continue
+			const players = bySteamId.get(r.steamId)
+			if (players) players.push(r.eosId)
+			else bySteamId.set(r.steamId, [r.eosId])
+		}
+	}
+	const out = new Map<string, string[]>()
+	for (const holder of holders) {
+		const players = new Set(holder.eosIds.filter((id) => known.has(id)))
+		for (const steamId of holder.steamIds) for (const eosId of bySteamId.get(steamId) ?? []) players.add(eosId)
+		for (const eosId of players) {
+			const flags = out.get(eosId)
+			if (!flags) out.set(eosId, [...holder.flagIds])
+			else for (const flagId of holder.flagIds) if (!flags.includes(flagId)) flags.push(flagId)
+		}
+	}
+	return out
+}
+
+function groupFlagRows(rows: { playerId: string; flagId: string }[]): Map<string, string[]> {
+	const out = new Map<string, string[]>()
+	for (const row of rows) {
+		const flags = out.get(row.playerId)
+		if (flags) flags.push(row.flagId)
+		else out.set(row.playerId, [row.flagId])
+	}
+	return out
+}
+
+// Replaces the flag sets of the players a read reported. `everyone` says the read covered every flagged player, so a
+// player missing from it holds no flag.
+function applyFlagHolders(ctx: C.Db, holders: FlagHolder[], touched: Set<string>, everyone: boolean): number {
+	const next = flagsBySlmPlayer(ctx, holders)
+	const nextIds = [...next.keys()]
+	const heldRows = everyone
+		? DB.all(ctx, Q.allPlayerFlags({}))
+		: Array.from({ length: Math.ceil(nextIds.length / RESOLVE_CHUNK) }, (_, i) =>
+				DB.all(ctx, Q.flagsOfPlayers({ ids: nextIds.slice(i * RESOLVE_CHUNK, (i + 1) * RESOLVE_CHUNK) })),
+			).flat()
+	const held = groupFlagRows(heldRows)
+	const players = everyone ? new Set([...held.keys(), ...nextIds]) : nextIds
+	for (const eosId of players) {
+		if (touched.has(eosId)) continue
+		replacePlayerFlags(ctx, eosId, held.get(eosId) ?? [], next.get(eosId) ?? [])
+	}
+	return next.size
+}
+
+export type FlagSyncResult = { kind: FlagSyncKind | 'none'; players: number; addedFlags: number; removedFlags: number }
+
+/** Brings the flag mirror up to date with BM: a full sync when one is due or `kind` asks for one, else a recent sync. */
+export const syncFlags = Instr.spanOp(
+	'syncFlags',
+	{ module },
+	async (ctx: C.Db & CS.AbortSignal, opts?: { kind?: FlagSyncKind }): Promise<FlagSyncResult> => {
+		if (!isEnabled()) return { kind: 'none', players: 0, addedFlags: 0, removedFlags: 0 }
+		const flagIds = (await getOrgFlags(ctx, { refresh: true })).map((f) => f.id)
+		const syncs = new Map(DB.all(ctx, Q.flagSyncs({})).map((row) => [row.kind, row]))
+		const full = syncs.get('full')
+		const recent = syncs.get('recent')
+		const startedAt = new Date()
+		const fullDue = !full || startedAt.getTime() - full.startedAt.getTime() >= FULL_FLAG_SYNC_AFTER_MS || opts?.kind === 'full'
+
+		const touched = new Set<string>()
+		flagSyncsTouched.add(touched)
+		try {
+			if (fullDue) {
+				const holders = await readFlagHolders(ctx, flagIds, flagIds)
+				return DB.transaction(ctx, {}, (ctx) => {
+					const players = applyFlagHolders(ctx, holders, touched, true)
+					DB.run(ctx, Q.upsertFlagSync({ kind: 'full', startedAt, flagIds }))
+					log.info('full battlemetrics flag sync: %d known players hold a flag', players)
+					return { code: 'ok' as const, kind: 'full' as const, players, addedFlags: 0, removedFlags: 0 }
+				})
+			}
+
+			const added = flagIds.filter((id) => !full!.flagIds.includes(id))
+			const removed = full!.flagIds.filter((id) => !flagIds.includes(id))
+			const lastStart = Math.max(full!.startedAt.getTime(), recent?.startedAt.getTime() ?? 0)
+			const holders = [
+				...(await readFlagHolders(ctx, added, flagIds)),
+				...(await readFlagHolders(ctx, flagIds, flagIds, new Date(lastStart - RECENT_FLAG_SYNC_OVERLAP_MS))),
+			]
+			return DB.transaction(ctx, {}, (ctx) => {
+				for (const flagId of removed) DB.run(ctx, Q.deleteFlagRows({ flagId }))
+				const players = applyFlagHolders(ctx, holders, touched, false)
+				// the full sync's record of the org's flags now holds the new ones' holders and none of the deleted ones'
+				if (added.length > 0 || removed.length > 0) {
+					DB.run(ctx, Q.upsertFlagSync({ kind: 'full', startedAt: full!.startedAt, flagIds }))
+					log.info('the org has %d new and %d deleted battlemetrics flags', added.length, removed.length)
+				}
+				DB.run(ctx, Q.upsertFlagSync({ kind: 'recent', startedAt, flagIds }))
+				return { code: 'ok' as const, kind: 'recent' as const, players, addedFlags: added.length, removedFlags: removed.length }
+			})
+		} finally {
+			flagSyncsTouched.delete(touched)
+		}
+	},
+)
+
 // -------- interval-based bulk polling --------
 
 // the pollers run for the life of the server and ask isEnabled on every tick, so the integration can be switched
@@ -1113,6 +1448,12 @@ export const router = {
 
 	listOrgFlags: orpcBase.handler(async ({ context: ctx }) => {
 		return getOrgFlags(ctx)
+	}),
+
+	// the org's flags as last fetched, then again each time a refresh finds them changed
+	watchOrgFlags: orpcBase.meta({ logLevel: 'trace' }).handler(async function* ({ signal }) {
+		const current$ = Rx.defer(() => (orgFlagsCache ? Rx.of(orgFlagsCache) : Rx.EMPTY))
+		yield* Rx.Ext.toAsyncGenerator(Rx.merge(current$, orgFlags$).pipe(Rx.Ext.withAbortSignal(signal!)))
 	}),
 
 	// whether the caller has a personal token saved. The token itself never leaves the server.

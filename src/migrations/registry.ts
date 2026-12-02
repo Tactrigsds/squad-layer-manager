@@ -99,6 +99,7 @@ import * as m0144 from './0144_plugin_setting_comments'
 import * as m0145 from './0145_servers_teamswaps_nullable'
 import * as m0146 from './0146_app_event_vote_dimension'
 import * as m0147 from './0147_help_public_chat'
+import * as m0148 from './0148_player_group_index'
 
 export const tsMigrations: TsMigration[] = [
 	{ name: '0062_filter_nodes_operator_model', up: m0062.up },
@@ -185,4 +186,5 @@ export const tsMigrations: TsMigration[] = [
 	{ name: '0145_servers_teamswaps_nullable', up: m0145.up },
 	{ name: '0146_app_event_vote_dimension', up: m0146.up },
 	{ name: '0147_help_public_chat', up: m0147.up },
+	{ name: '0148_player_group_index', up: m0148.up },
 ]

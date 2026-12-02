@@ -172,6 +172,60 @@ export const playerUsernames = sqliteTable(
 	}),
 )
 
+// The org's battlemetrics flags on each known player, mirrored from BM (battlemetrics.server.ts). Inserting or
+// deleting a row marks the player stale in playerGroupsStale (migration 0148). WITHOUT ROWID.
+export const bmPlayerFlags = sqliteTable(
+	'bmPlayerFlags',
+	{
+		flagId: text('flagId').notNull(),
+		playerId: text('playerId')
+			.notNull()
+			.references(() => players.eosId, { onDelete: 'cascade' }),
+	},
+	(table) => ({
+		pk: primaryKey({ columns: [table.flagId, table.playerId] }),
+		bmPlayerFlagsPlayerIndex: index('bmPlayerFlagsPlayerIndex').on(table.playerId),
+	}),
+)
+
+// the last sync of each kind that read flag holders from BM (see battlemetrics.server.ts): when it started, and which
+// org flags it read
+export const bmFlagSyncs = sqliteTable('bmFlagSyncs', {
+	kind: text('kind', { enum: ['full', 'recent'] })
+		.notNull()
+		.primaryKey(),
+	startedAt: timestamp('startedAt').notNull(),
+	flagIds: json('flagIds').$type<string[]>().notNull(),
+})
+
+// The group each player resolves to under each configured grouping, computed by player-groups.server.ts. A player
+// matching no rule of a grouping has no row for it. WITHOUT ROWID.
+export const playerGroups = sqliteTable(
+	'playerGroups',
+	{
+		groupingId: text('groupingId').notNull(),
+		groupName: text('groupName').notNull(),
+		playerId: text('playerId')
+			.notNull()
+			.references(() => players.eosId, { onDelete: 'cascade' }),
+	},
+	(table) => ({
+		pk: primaryKey({ columns: [table.groupingId, table.groupName, table.playerId] }),
+		playerGroupsPlayerIndex: index('playerGroupsPlayerIndex').on(table.playerId, table.groupingId),
+	}),
+)
+
+// One row: a hash of the inputs held outside the database that playerGroups was last computed against
+export const playerGroupsInputs = sqliteTable('playerGroupsInputs', {
+	inputsKey: text('inputsKey').notNull().primaryKey(),
+})
+
+// Players whose playerGroups rows need recomputing. Written by triggers on players and bmPlayerFlags (migration
+// 0148), and by player-groups.server.ts when an input held outside the database changes. WITHOUT ROWID.
+export const playerGroupsStale = sqliteTable('playerGroupsStale', {
+	playerId: text('playerId').notNull().primaryKey(),
+})
+
 // active-kick timeouts. A row is active while cancelled=false and expiresAt > now; enforced globally on
 // every SLM-managed server (players with an active timeout are kicked on connect / roster reset).
 export const timeouts = sqliteTable(
