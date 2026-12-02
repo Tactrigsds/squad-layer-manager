@@ -101,6 +101,10 @@ and end, and the joins and leaves during the round.</p>
 <p><strong>Changed:</strong> In game, <code>/help</code> from an in-game admin replies with a link to the commands page and the names of the command sections, instead of listing the quick reference commands. Other players get the commands they can run, five per page. <code>/help 2</code> shows the second page. <code>/help &lt;section&gt;</code> still lists a section&#x27;s commands.</p>
 </li>
 <li>
+<p><strong>Changed:</strong> The history page&#x27;s advanced query builder works like the filter editor. Each condition reads as one line until it is clicked open, conditions can be dragged into a new place, and the query can be edited as YAML in the Text tab.</p>
+<p>The add menu lists every column by category. A condition can be inserted between two others or duplicated, and Escape returns an open condition to its one-line form. Event types, servers, other lists and the basic builder&#x27;s <em>+ Filter</em> menu can all be searched.</p>
+</li>
+<li>
 <p><strong>Changed:</strong> On a phone showing the mobile site, a page other than the server pages first shows a screen saying it is only available on desktop, with a <em>Continue to desktop page</em> button. After continuing, that phone opens the page directly in the desktop layout. <em>Switch to desktop site</em> still shows every page in the desktop layout.</p>
 </li>
 <li>
@@ -120,6 +124,9 @@ and end, and the joins and leaves during the round.</p>
 </li>
 <li>
 <p><strong>Fixed:</strong> The activity feed and history show every warn sent on your server, including warns sent by other admin tools. Some of those warns were missing before.</p>
+</li>
+<li>
+<p><strong>Fixed:</strong> Changing the order or sort of history results keeps the query being built. It used to discard any change that had not been run, including a switch to advanced mode.</p>
 </li>
 <li>
 <p><strong>Fixed:</strong> SLM works better on iPhone and iPad, and in Safari.</p>
@@ -205,6 +212,9 @@ likely to reload SLM in the background. The next layer query takes a moment long
 <p><strong>Fixed:</strong> The activity feed no longer puts some joining players on Team 1 when they joined Team 2.</p>
 <p>A connect line now reads &quot;assigned to&quot; the team Squad placed the player on. Players often switch sides in their first
 few minutes, and the feed records the switch as its own line.</p>
+</li>
+<li>
+<p><strong>Fixed:</strong> The history page&#x27;s Run button shows its whole label in advanced mode.</p>
 </li>
 <li>
 <p><strong>Fixed:</strong> A layer that is not tied to a match shows its teams in the layer&#x27;s own order, without (1)/(2) or (A)/(B) markers. That covers layers picked into a filter, the layer history window, and activity feed lines about queue edits, votes and fulfilled requests. Feed lines about a next layer set on the server mark its teams with the sides of the match it is set for, instead of sides that were sometimes wrong.</p>
