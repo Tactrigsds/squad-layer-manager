@@ -65,18 +65,22 @@ export default defineConfig({
 		// a desktop viewport, and `iphone` runs the ones tagged @iphone with an iPhone's viewport, touch input and user
 		// agent. Neither is iOS: memory limits, the keyboard and the home-screen app go untested here.
 		//
-		// JavaScriptCore runs the query engine about as fast as blink does, so these keep chromium's timeouts.
+		// JavaScriptCore runs the query engine about as fast as blink does, so assertions keep chromium's timeout. The test
+		// timeout is three times chromium's. On CI, WebKit takes 1.5-5s per click or hover to pass Playwright's stability
+		// check, which waits on animation frames, so a long journey such as collaboration's tags and notes takes ~85s.
 		//
 		// Playwright's WebKit build links against Ubuntu's libraries. Where those are missing, as on NixOS,
 		// `pnpm test:e2e:webkit` runs the browser in Playwright's own image and connects to it.
 		{
 			name: 'webkit',
 			grep: /@webkit/,
+			timeout: 180_000,
 			use: { ...devices['Desktop Safari'], connectOptions: webkitConnectOptions() },
 		},
 		{
 			name: 'iphone',
 			grep: /@iphone/,
+			timeout: 180_000,
 			use: { ...devices['iPhone 15'], connectOptions: webkitConnectOptions() },
 		},
 	],
