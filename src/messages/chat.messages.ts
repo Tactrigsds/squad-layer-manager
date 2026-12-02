@@ -25,6 +25,8 @@ export const expandActivity = def('Expand server activity')
 
 export const collapseActivity = def('Show player details')
 
+export const openPlayerHistory = def("Open the player's history on the History page")
+
 export const viewingHistoricalMatch = def((layer: Rendered, startTime?: string) =>
 	rt('Viewing historical match {layer}{hasTime, select, yes { {startTime}} other {}}', {
 		layer,
