@@ -17,6 +17,15 @@ notes and profile beside the actions taken against them. With no token, SLM hide
 <li>Enter the token under <em>Integrations</em>.</li>
 <li>Set <em>Organization ID</em> to your organization&#x27;s BattleMetrics ID. SLM shows only the flags that belong to it.</li>
 </ol>
+<p>SLM keeps a copy of which recorded players hold each of your organization&#x27;s flags, so players who are not online can
+be found by flag on the history page and sorted into groups by flag. SLM reads every flagged player once a day, 100
+players per request. Every two minutes SLM also reads the flags of the players BattleMetrics has seen since the last
+read, and checks your organization&#x27;s list of flags. A flag created or deleted on BattleMetrics reaches SLM within two
+minutes, with every player who holds it. Until the first daily read finishes, only the players seen online since the
+upgrade are known to hold a flag.</p>
+<p>BattleMetrics limits how many requests a token may make each minute, and the limit differs between accounts. SLM
+reads the limit from BattleMetrics&#x27; responses and spends at most 80% of it, leaving the rest to other tools that use
+the same token. Flag reads spend only the part of that budget that nothing else in SLM is using.</p>
 <h2 id="the-join-button" class="docs-heading">The join button<a href="#the-join-button" class="docs-heading-link" aria-label="Link to this section" data-pagefind-ignore=""><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-link size-3.5" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg></a><a href="https://github.com/Tactrigsds/squad-layer-manager/blob/main/docs/guide/configuring/integrations.md#the-join-button" class="docs-heading-src" aria-label="View the source of this section" data-pagefind-ignore=""><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-code size-3.5" aria-hidden="true"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>source</a></h2>
 <p>The join button on the server dashboard opens the server in Squad. Configure the Squad Browser, Steam or both for the
 button to appear.</p>

@@ -16,6 +16,12 @@
 </ul>
 </li>
 <li>
+<p><strong>Added:</strong> Use the new <em>Group</em> and <em>BM flag</em> fields on the history page to show only the players in chosen groups of a grouping mode, or only the players holding a BattleMetrics flag.</p>
+<p>Both fields are on the <em>Players</em> tab by default, and the tab shows each player&#x27;s group once a grouping mode is chosen.
+On the <em>Events</em> and <em>Matches</em> tabs, use the same fields to find the events and matches that name such a player.
+Players are matched by the groups and flags they have now, not by those they had at the time of an event.</p>
+</li>
+<li>
 <p><strong>Added:</strong> The history page can search votes by kind (layer or simple), outcome, voters (public or internal), and the text of a choice or of the winner. Add them from the Vote group under &quot;+ Filter&quot;, or as columns in the advanced editor.</p>
 <p>Votes recorded before this update can be searched by kind and outcome only.</p>
 </li>
@@ -231,6 +237,9 @@ few minutes, and the feed records the switch as its own line.</p>
 </li>
 <li>
 <p><strong>Added:</strong> Plugin API 0.22.3 lets a plugin link to a rotation from outside SLM, such as in a Discord message. <code>pageUrl</code> in <code>slm/systems/rotation</code> returns the rotation page&#x27;s address, built from <code>ORIGIN</code>. Plugins built for 0.22.2 keep working.</p>
+</li>
+<li>
+<p><strong>Changed:</strong> SLM now spends up to 80% of the per-minute limit BattleMetrics reports for your token, instead of a fixed 60 requests a minute. Other tools that use the same token share the remaining 20%.</p>
 </li>
 <li>
 <p><strong>Changed:</strong> The help command now accepts public chat as well as admin chat. The upgrade opens it to public chat where its allowed chats were admin chat only. To keep it admin-only, turn public chat back off for the help command on the settings page after upgrading.</p>
