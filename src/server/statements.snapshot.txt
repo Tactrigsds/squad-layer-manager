@@ -28,11 +28,41 @@ app-events:unindexedEvents
 backups:lastEventOfType
   select "time" from "appEvents" where "appEvents"."type" = ? order by "appEvents"."time" desc limit ?
 
+battlemetrics:allPlayerFlags
+  select "playerId", "flagId" from "bmPlayerFlags"
+
 battlemetrics:allTokens
   select "userId", "token" from "battlemetricsUserTokens"
 
+battlemetrics:deleteFlagRows
+  delete from "bmPlayerFlags" where "bmPlayerFlags"."flagId" = ?
+
+battlemetrics:deletePlayerFlag
+  delete from "bmPlayerFlags" where ("bmPlayerFlags"."flagId" = ? and "bmPlayerFlags"."playerId" = ?)
+
 battlemetrics:deleteToken
   delete from "battlemetricsUserTokens" where "battlemetricsUserTokens"."userId" = ? returning "userId"
+
+battlemetrics:flagSyncs
+  select "kind", "startedAt", "flagIds" from "bmFlagSyncs"
+
+battlemetrics:flagsOfPlayer
+  select "flagId" from "bmPlayerFlags" where "bmPlayerFlags"."playerId" = ?
+
+battlemetrics:flagsOfPlayers
+  select "playerId", "flagId" from "bmPlayerFlags" where "bmPlayerFlags"."playerId" in (select value from json_each(?))
+
+battlemetrics:insertPlayerFlag
+  insert into "bmPlayerFlags" ("flagId", "playerId") values (?, ?) on conflict do nothing
+
+battlemetrics:playerExists
+  select "eosId" from "players" where "players"."eosId" = ?
+
+battlemetrics:playersByEosIds
+  select "eosId" from "players" where "players"."eosId" in (select value from json_each(?))
+
+battlemetrics:playersBySteamIds
+  select "eosId", "steamId" from "players" where "players"."steamId" in (select value from json_each(?))
 
 battlemetrics:tokenOfSteamId
   select "battlemetricsUserTokens"."userId", "battlemetricsUserTokens"."token" from "linkedSteamAccounts" inner join "battlemetricsUserTokens" on "battlemetricsUserTokens"."userId" = "linkedSteamAccounts"."discordId" where "linkedSteamAccounts"."steam64Id" = ?
@@ -42,6 +72,9 @@ battlemetrics:tokenOfUser
 
 battlemetrics:tokenUpdatedAt
   select "updatedAt" from "battlemetricsUserTokens" where "battlemetricsUserTokens"."userId" = ?
+
+battlemetrics:upsertFlagSync
+  insert into "bmFlagSyncs" ("kind", "startedAt", "flagIds") values (?, ?, ?) on conflict ("bmFlagSyncs"."kind") do update set "startedAt" = ?, "flagIds" = ?
 
 battlemetrics:upsertToken
   insert into "battlemetricsUserTokens" ("userId", "token", "updatedAt") values (?, ?, ?) on conflict ("battlemetricsUserTokens"."userId") do update set "token" = ?, "updatedAt" = ?
@@ -162,6 +195,9 @@ filter-entity:usersByIds
 
 history-query-shared:damageSourcesNamed
   select "id" from "damageSources" where "damageSources"."name" in (select value from json_each(?))
+
+history-query-shared:groupsOfPlayers
+  select "playerId", "groupName" from "playerGroups" where ("playerGroups"."groupingId" = ? and "playerGroups"."playerId" in (select value from json_each(?)))
 
 history-query-shared:matchesByIds
   select "id", "serverId", "ordinal", "layerId", "rawLayerCommandText", "lqItemId", "startTime", "endTime", "createdAt", "outcome", "team1Tickets", "team2Tickets", "layerMap", "layerGamemode", "layerVersion", "layerTeam1Faction", "layerTeam1Unit", "layerTeam2Faction", "layerTeam2Unit", "setByType", "setByUserId", "setByPluginId", "setByRequesters", "team1Kills", "team1Wounds", "team1Deaths", "team2Kills", "team2Wounds", "team2Deaths" from "matchHistory" where "matchHistory"."id" in (select value from json_each(?))
@@ -300,6 +336,42 @@ persistedCache:upsertRow
 
 player-discord-roles:allLinks
   select "steam64Id", "discordId" from "linkedSteamAccounts"
+
+player-groups:clearInputsKey
+  delete from "playerGroupsInputs"
+
+player-groups:clearStale
+  delete from "playerGroupsStale" where "playerGroupsStale"."playerId" in (select value from json_each(?))
+
+player-groups:deleteGroupsOf
+  delete from "playerGroups" where "playerGroups"."playerId" in (select value from json_each(?))
+
+player-groups:flagsOfPlayers
+  select "playerId", "flagId" from "bmPlayerFlags" where "bmPlayerFlags"."playerId" in (select value from json_each(?))
+
+player-groups:inputsKey
+  select "inputsKey" from "playerGroupsInputs"
+
+player-groups:insertGroup
+  insert into "playerGroups" ("groupingId", "groupName", "playerId") values (?, ?, ?) on conflict do nothing
+
+player-groups:markStale
+  insert into "playerGroupsStale" ("playerId") values (?) on conflict do nothing
+
+player-groups:playerIdsAfter
+  select "eosId" from "players" where "players"."eosId" > ? order by "players"."eosId" asc limit ?
+
+player-groups:playersByIds
+  select "eosId", "steamId", "username", "usernameNoTag" from "players" where "players"."eosId" in (select value from json_each(?))
+
+player-groups:playersBySteamIds
+  select "eosId" from "players" where "players"."steamId" in (select value from json_each(?))
+
+player-groups:staleBatch
+  select "playerId" from "playerGroupsStale" limit ?
+
+player-groups:writeInputsKey
+  insert into "playerGroupsInputs" ("inputsKey") values (?)
 
 player-usernames:usernamesOf
   select "username", "time" from "playerUsernames" where "playerUsernames"."playerId" = ? order by "playerUsernames"."time" desc limit ?

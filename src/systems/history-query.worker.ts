@@ -27,6 +27,8 @@ import {
 	eventBoundsCond,
 	type EventTable,
 	GAME_PARTICIPANT,
+	holdsFlagCond,
+	inGroupsCond,
 	inJsonSet,
 	matchBoundsCond,
 	matchTime,
@@ -271,6 +273,9 @@ export async function queryPlayerRows(
 		art: ResolvedArtifacts
 		bounds: Bounds
 		groupPlayerIds?: string[]
+		rowGroup?: { grouping: string; groups: string[] }
+		rowFlags?: string[]
+		displayGrouping?: string
 		minMatches?: number
 		sort: { column: HQ.PlayerSortColumn; dir: 'asc' | 'desc' }
 		limit: number
@@ -279,6 +284,8 @@ export async function queryPlayerRows(
 ): Promise<{ rows: HQ.PlayerRow[]; total: number }> {
 	const cond = E.and(
 		opts.groupPlayerIds ? inJsonSet(pei.playerId, opts.groupPlayerIds) : undefined,
+		opts.rowGroup ? inGroupsCond(pei.playerId, opts.rowGroup.grouping, opts.rowGroup.groups) : undefined,
+		opts.rowFlags ? holdsFlagCond(pei.playerId, opts.rowFlags) : undefined,
 		eventBoundsCond(opts.bounds, pei),
 		compileEventCond(opts.node, opts.art, pei),
 	)
@@ -309,8 +316,12 @@ export async function queryPlayerRows(
 	if (rows.length === 0) return { rows: [], total }
 	await yieldToCancel(ctx)
 
-	const nameRows = DB.all(ctx, Q.playerNamesByEosIds({ ids: rows.map((r) => r.playerId) }))
+	const rowIds = rows.map((r) => r.playerId)
+	const nameRows = DB.all(ctx, Q.playerNamesByEosIds({ ids: rowIds }))
 	const names = new Map(nameRows.map((r) => [r.eosId, r]))
+	const groups = opts.displayGrouping
+		? new Map(DB.all(ctx, Q.groupsOfPlayers({ groupingId: opts.displayGrouping, ids: rowIds })).map((r) => [r.playerId, r.groupName]))
+		: undefined
 	const events = eventCountsFor(
 		ctx,
 		opts,
@@ -331,6 +342,7 @@ export async function queryPlayerRows(
 			chatMessages: r.chatMessages ?? 0,
 			lastSeen: r.lastSeen,
 			events: events[r.playerId] ?? 0,
+			...(groups ? { group: groups.get(r.playerId) ?? null } : {}),
 		})),
 	}
 }
@@ -524,7 +536,9 @@ export type EngineRequest =
 			node: HQ.Node
 			bounds: Bounds
 			// which player rows to show, as opposed to which events count (see HQ.groupPlayerRefs)
-			group: { players?: string[]; name?: string }
+			group: HQ.PlayerRowFilter
+			// the grouping whose group each row is labelled with
+			displayGrouping?: string
 			minMatches?: number
 			sort: { column: HQ.PlayerSortColumn; dir: 'asc' | 'desc' }
 			limit: number
@@ -592,6 +606,9 @@ export async function runEngineRequest(ctx: C.Db & CS.Log & CS.AbortSignal, req:
 				art,
 				bounds: req.bounds,
 				groupPlayerIds,
+				rowGroup: req.group.group,
+				rowFlags: req.group.bmFlags,
+				displayGrouping: req.displayGrouping,
 				minMatches: req.minMatches,
 				sort: req.sort,
 				limit: req.limit,

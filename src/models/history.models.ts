@@ -78,6 +78,7 @@ export const DYNAMIC_ENUM_SOURCES = [
 	'units',
 	'vehicles',
 	'targetTypes',
+	'bmFlags',
 ] as const
 export type DynamicEnumSource = (typeof DYNAMIC_ENUM_SOURCES)[number]
 
@@ -123,6 +124,8 @@ export const COLUMN_DEFS = {
 	// does VEHICLE_DESTROYED, whose victims are the crew aboard.
 	'event.attacker': { key: 'event.attacker', domain: { kind: 'player' } },
 	'event.victim': { key: 'event.victim', domain: { kind: 'player' } },
+	// An event naming a player who holds one of these battlemetrics flags now, by flag id. Per-event like `player`.
+	'player.bmFlag': { key: 'player.bmFlag', domain: { kind: 'dynamic-enum', source: 'bmFlags' } },
 	// What a VEHICLE_DESTROYED or DEPLOYABLE_DESTROYED destroyed, or a VEHICLE_DAMAGED or FOB_RADIO_DAMAGED hit, three ways: the exact
 	// blueprint, the canonical vehicle every camo and faction copy of it shares (the layer filters' Vehicle_*
 	// vocabulary), and its class (a vehicle type, or a DSTR.DeployableType). Only those events have one, so these read
@@ -244,6 +247,7 @@ export function columnCompOptions(key: string): F.CompOpSelectOption[] {
 	const def = getColumnDef(key)
 	const all = F.compOpSelectOptions(columnValueDomain(key))
 	if (!def) return all
+	if (key === 'player.bmFlag') return all.filter((o) => o.type === 'eq' || o.type === 'in')
 	switch (def.domain.kind) {
 		case 'text':
 			return all.filter((o) => o.type === 'eq')
@@ -264,8 +268,17 @@ export type SubqueryNode = { type: 'subquery'; neg: boolean; target: SubqueryTar
 // layer engine) into the matches it selects, so the engine -- wherever it runs -- never needs the engine's
 // artifact. Never produced by the editor.
 export type MatchIdsNode = { type: 'match-ids'; neg: boolean; matchIds: number[]; comment?: string }
+// An event naming a player whom a configured grouping puts in any of `groups` now, as the group index holds it
+// (player-groups.server.ts). Per-event like `player`.
+export type PlayerGroupNode = { type: 'player-group'; neg: boolean; grouping: string; groups: string[]; comment?: string }
 
-export type Node = { type: F.BlockType; children: Node[]; comment?: string } | F.CompNode | MatchLayerNode | SubqueryNode | MatchIdsNode
+export type Node =
+	| { type: F.BlockType; children: Node[]; comment?: string }
+	| F.CompNode
+	| MatchLayerNode
+	| SubqueryNode
+	| MatchIdsNode
+	| PlayerGroupNode
 
 const NegSchema = z.boolean().prefault(false)
 const CommentSchema = F.NodeCommentSchema.optional()
@@ -292,6 +305,14 @@ export const MatchIdsNodeSchema = z.object({
 	comment: CommentSchema,
 })
 
+export const PlayerGroupNodeSchema = z.object({
+	type: z.literal('player-group'),
+	neg: NegSchema,
+	grouping: z.string().min(1),
+	groups: z.array(z.string()).min(1),
+	comment: CommentSchema,
+})
+
 const blockSchema = <T extends F.BlockType>(type: T) =>
 	z.object({ type: z.literal(type), children: z.lazy(() => z.array(NodeSchema)), comment: CommentSchema })
 
@@ -305,6 +326,7 @@ export const NodeSchema: z.ZodType<Node> = z.lazy(() =>
 		MatchLayerNodeSchema,
 		SubqueryNodeSchema,
 		MatchIdsNodeSchema,
+		PlayerGroupNodeSchema,
 		blockSchema('and'),
 		blockSchema('or'),
 		blockSchema('nor'),
@@ -317,12 +339,14 @@ export const NodeSchema: z.ZodType<Node> = z.lazy(() =>
 
 export type EditableMatchLayerNode = { type: 'match-layer'; neg: boolean; filter: F.EditableFilterNode; comment?: string }
 export type EditableSubqueryNode = { type: 'subquery'; neg: boolean; target: SubqueryTarget; filter: EditableNode; comment?: string }
+export type EditablePlayerGroupNode = { type: 'player-group'; neg: boolean; grouping?: string; groups: string[]; comment?: string }
 
 export type EditableNode =
 	| { type: F.BlockType; children: EditableNode[]; comment?: string }
 	| F.EditableCompNode
 	| EditableMatchLayerNode
 	| EditableSubqueryNode
+	| EditablePlayerGroupNode
 
 export function isBlockNode<T extends { type: string }>(node: T): node is Extract<T, { type: F.BlockType }> {
 	return F.isBlockType(node.type)
@@ -337,6 +361,7 @@ export function isValidNode(node: EditableNode | Node): node is Node {
 	if (node.type === 'match-layer') return F.FilterNodeSchema.safeParse(node.filter).success
 	if (node.type === 'subquery') return isValidNode(node.filter)
 	if (node.type === 'match-ids') return true
+	if (node.type === 'player-group') return PlayerGroupNodeSchema.safeParse(node).success
 	assertNever(node)
 }
 
@@ -350,6 +375,7 @@ export function isLocallyValidNode(node: EditableNode): boolean {
 	if (isCompNode(node)) return F.isValidCompNode(node as F.EditableCompNode)
 	if (node.type === 'match-layer') return F.FilterNodeSchema.safeParse(node.filter).success
 	if (node.type === 'subquery') return true
+	if (node.type === 'player-group') return PlayerGroupNodeSchema.safeParse(node).success
 	assertNever(node)
 }
 
@@ -387,6 +413,12 @@ const QueryFieldsSchema = z.object({
 	// which end of a kill the players above have to be on. Absent means either, which is every other event too
 	playerRole: z.enum(PLAYER_ROLES).optional(),
 	users: z.array(z.string()).optional(),
+	// Players whom `grouping` puts in any of `groups`, and players holding any of `bmFlags` (battlemetrics flag ids),
+	// as they stand now. On the players result type these pick which rows show, like `players`; elsewhere they
+	// filter the events a player is named in. `groups` means nothing without `grouping`.
+	grouping: z.string().min(1).optional(),
+	groups: z.array(z.string()).optional(),
+	bmFlags: z.array(z.string()).optional(),
 
 	// The lists above, spelled as one value. Only ever read on the way in, folding into their lists (see
 	// foldSingles): a url writes a list of one this way (see compactSearch), and saved queries and shared links
@@ -872,6 +904,12 @@ export function queryFilterNode(query: Query): Node {
 	if (query.players?.length && query.type !== 'players') {
 		children.push(comp(query.playerRole ? `event.${query.playerRole}` : 'player', query.players))
 	}
+	if (query.type !== 'players') {
+		if (query.grouping && query.groups?.length) {
+			children.push({ type: 'player-group', neg: false, grouping: query.grouping, groups: query.groups })
+		}
+		if (query.bmFlags?.length) children.push(comp('player.bmFlag', query.bmFlags))
+	}
 	if (query.users?.length) children.push(comp('user', query.users))
 	if (query.types && query.types.length > 0) children.push(comp('event.type', query.types))
 	const feedNode = feedFilterNode(feedOf(query))
@@ -918,9 +956,18 @@ function narrowedTree(query: Query, extra: Node): Query {
 export function eventsForPlayer(query: Query, playerId: string): Query {
 	if (query.mode === 'advanced') return narrowedTree(query, comp('player', [playerId]))
 	// On a players result, `players` and the `playerRole` qualifying it pick which rows show, as do `name` and
-	// `minMatches`; none of them filters the events a row counts (see queryFilterNode, groupPlayerRefs). So the row's
-	// player replaces them rather than being anded with them.
-	return { ...retyped(query, 'events'), players: [playerId], playerRole: undefined, name: undefined, minMatches: undefined }
+	// `minMatches`, the grouping and the flags; none of them filters the events a row counts (see queryFilterNode,
+	// groupPlayerRefs). So the row's player replaces them rather than being anded with them.
+	return {
+		...retyped(query, 'events'),
+		players: [playerId],
+		playerRole: undefined,
+		name: undefined,
+		minMatches: undefined,
+		grouping: undefined,
+		groups: undefined,
+		bmFlags: undefined,
+	}
 }
 
 export function eventsForMatch(query: Query, matchId: number): Query {
@@ -939,10 +986,22 @@ export function eventsForRow(query: Query, rowKey: string): Query | undefined {
 	return undefined
 }
 
+export type PlayerRowFilter = {
+	players?: string[]
+	name?: string
+	group?: { grouping: string; groups: string[] }
+	bmFlags?: string[]
+}
+
 // the players result type's output filter: which player rows to show, as opposed to which events count
-export function groupPlayerRefs(query: Query): { players?: string[]; name?: string } {
+export function groupPlayerRefs(query: Query): PlayerRowFilter {
 	if (query.type !== 'players') return {}
-	return { players: query.players?.length ? query.players : undefined, name: query.name || undefined }
+	return {
+		players: query.players?.length ? query.players : undefined,
+		name: query.name || undefined,
+		group: query.grouping && query.groups?.length ? { grouping: query.grouping, groups: query.groups } : undefined,
+		bmFlags: query.bmFlags?.length ? query.bmFlags : undefined,
+	}
 }
 
 // -------- validation --------
@@ -974,6 +1033,8 @@ export type PlayerRow = {
 	lastSeen: number
 	// how many events the query matched for this player, which is what the row expands to show
 	events: number
+	// the player's group under the grouping the query names, or null when they are in none of its groups
+	group?: string | null
 }
 
 export const PAGE_SIZES = { events: 100, players: 50, matches: 50 } as const

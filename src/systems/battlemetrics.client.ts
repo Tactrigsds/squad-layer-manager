@@ -56,7 +56,21 @@ export const [usePlayerBmData, playerBmData$] = ReactRx.bindWithDefault<BM.Publi
 	{},
 )
 
+// Each change to the org's flags, written into the listOrgFlags query, which is what every reader of them goes through.
+// Subscribed for as long as a component reads the flags.
+const [useOrgFlagUpdates] = ReactRx.bindWithDefault<null>(
+	RPC.observe('battlemetrics.watchOrgFlags', () => RPC.orpc.battlemetrics.watchOrgFlags.call()).pipe(
+		RPC.dropUnavailable(),
+		Rx.tap((flags) =>
+			RPC.queryClient.setQueryData(RPC.orpc.battlemetrics.listOrgFlags.queryOptions({ staleTime: Infinity }).queryKey, flags),
+		),
+		Rx.map(() => null),
+	),
+	null,
+)
+
 export function useOrgFlags(): BM.PlayerFlag[] | undefined {
+	useOrgFlagUpdates()
 	const { data } = useQuery(RPC.orpc.battlemetrics.listOrgFlags.queryOptions({ staleTime: Infinity }))
 	return data ?? undefined
 }

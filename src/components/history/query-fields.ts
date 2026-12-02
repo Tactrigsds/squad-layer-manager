@@ -37,6 +37,8 @@ export type FieldKey =
 	| 'faction'
 	| 'layer'
 	| 'minMatches'
+	| 'groups'
+	| 'bmFlags'
 	| 'voteKind'
 	| 'voteOutcome'
 	| 'voteVoters'
@@ -85,6 +87,9 @@ export type FieldControl =
 	| { kind: 'number'; field: 'minMatches' | 'matchId'; min?: number }
 	// a pair of query fields edited as one row, named here because the field's own key is neither of them
 	| { kind: 'number-range'; min: RangeBoundKey; max: RangeBoundKey; unit?: string }
+	// a grouping and the groups of it, edited as one row (`grouping` and `groups`)
+	| { kind: 'player-groups' }
+	| { kind: 'bm-flags' }
 
 export type FieldDef = {
 	key: FieldKey
@@ -92,6 +97,10 @@ export type FieldDef = {
 	control: FieldControl
 	// absent means every result type offers it
 	onlyFor?: readonly HQ.ResultType[]
+	// offered only while the battlemetrics integration is on
+	needsBattlemetrics?: true
+	// matches players by what is true of them now rather than at the time of an event
+	currentFacts?: true
 	// shown only once a link has set it: "+ Filter" leaves out a field whose value nobody would type
 	linkOnly?: true
 }
@@ -128,6 +137,8 @@ export const FIELD_DEFS: Record<FieldKey, FieldDef> = {
 	gamemode: { key: 'gamemode', group: 'layer', control: { kind: 'layer-part', column: 'Gamemode' } },
 	faction: { key: 'faction', group: 'layer', control: { kind: 'layer-part', column: 'Faction_1' } },
 	layer: { key: 'layer', group: 'layer', control: { kind: 'saved-filter' } },
+	groups: { key: 'groups', group: 'players', control: { kind: 'player-groups' }, currentFacts: true },
+	bmFlags: { key: 'bmFlags', group: 'players', control: { kind: 'bm-flags' }, needsBattlemetrics: true, currentFacts: true },
 	minMatches: { key: 'minMatches', group: 'players', control: { kind: 'number', field: 'minMatches', min: 1 }, onlyFor: ['players'] },
 	voteKind: { key: 'voteKind', group: 'vote', control: { kind: 'enum', options: V.VOTE_KINDS } },
 	voteOutcome: { key: 'voteOutcome', group: 'vote', control: { kind: 'enum', options: V.VOTE_OUTCOMES } },
@@ -147,7 +158,7 @@ const GROUP_ORDER: Record<HQ.ResultType, readonly FieldGroup[]> = {
 // in from another result type stays visible while it holds a value (see visibleFields).
 const DEFAULT_FIELDS: Record<HQ.ResultType, readonly FieldKey[]> = {
 	events: ['feed', 'types', 'chat', 'matchId'],
-	players: ['minMatches', 'types'],
+	players: ['groups', 'bmFlags', 'minMatches', 'types'],
 	matches: ['outcomes', 'map', 'ticketDiff', 'kills', 'duration'],
 }
 
@@ -159,13 +170,14 @@ const DEFAULT_FIELDS: Record<HQ.ResultType, readonly FieldKey[]> = {
  * question the rail no longer admits to asking. `extra` carries the fields "+ Filter" has added but which
  * have no value yet.
  */
-export function visibleFields(query: HQ.Query, extra: readonly FieldKey[] = []): { group: FieldGroup; fields: FieldDef[] }[] {
+export function visibleFields(query: HQ.Query, extra: readonly FieldKey[], env: FieldEnv): { group: FieldGroup; fields: FieldDef[] }[] {
 	const out: { group: FieldGroup; fields: FieldDef[] }[] = []
 	for (const group of GROUP_ORDER[query.type]) {
 		const fields = Object.values(FIELD_DEFS).filter(
 			(def) =>
 				def.group === group &&
 				(def.onlyFor === undefined || def.onlyFor.includes(query.type)) &&
+				(isSet(query, def.key) || isAvailable(def, env)) &&
 				(isSet(query, def.key) || extra.includes(def.key) || DEFAULT_FIELDS[query.type].includes(def.key)),
 		)
 		if (fields.length > 0) out.push({ group, fields })
@@ -173,11 +185,21 @@ export function visibleFields(query: HQ.Query, extra: readonly FieldKey[] = []):
 	return out
 }
 
+// what the app offers right now, which decides whether a field is offered before it is set. A set field shows
+// either way, so a shared link never hides what it asks for.
+export type FieldEnv = { battlemetrics: boolean }
+
+function isAvailable(def: FieldDef, env: FieldEnv): boolean {
+	return !def.needsBattlemetrics || env.battlemetrics
+}
+
 /** Whether the query carries a value for this field, which is what decides if it has a chip. */
 export function isSet(query: HQ.Query, key: FieldKey): boolean {
 	const control = FIELD_DEFS[key].control
 	if (control.kind === 'number-range') return query[control.min] !== undefined || query[control.max] !== undefined
-	if (key === 'types' || key === 'outcomes' || key === 'setByUsers' || key === 'setByPlayers') return (query[key]?.length ?? 0) > 0
+	if (key === 'groups') return query.grouping !== undefined
+	if (key === 'types' || key === 'outcomes' || key === 'setByUsers' || key === 'setByPlayers' || key === 'bmFlags')
+		return (query[key]?.length ?? 0) > 0
 	// every field but the ranges names its own query field, which is what Extract picks out here
 	return query[key as Extract<FieldKey, keyof HQ.Query>] !== undefined
 }
@@ -186,6 +208,7 @@ export function isSet(query: HQ.Query, key: FieldKey): boolean {
 export function clearPatch(key: FieldKey): Partial<HQ.Query> {
 	const control = FIELD_DEFS[key].control
 	if (control.kind === 'number-range') return { [control.min]: undefined, [control.max]: undefined }
+	if (key === 'groups') return { grouping: undefined, groups: undefined }
 	return { [key]: undefined }
 }
 
@@ -216,13 +239,14 @@ export function anyFieldSet(query: HQ.Query): boolean {
 }
 
 /** The fields the "+ Filter" menu offers: everything applicable that the rail is not already showing. */
-export function addableGroups(query: HQ.Query, shown: readonly FieldKey[]): { group: FieldGroup; fields: FieldDef[] }[] {
+export function addableGroups(query: HQ.Query, shown: readonly FieldKey[], env: FieldEnv): { group: FieldGroup; fields: FieldDef[] }[] {
 	const out: { group: FieldGroup; fields: FieldDef[] }[] = []
 	for (const group of GROUP_ORDER[query.type]) {
 		const fields = Object.values(FIELD_DEFS).filter(
 			(def) =>
 				def.group === group &&
 				!def.linkOnly &&
+				isAvailable(def, env) &&
 				!shown.includes(def.key) &&
 				(def.onlyFor === undefined || def.onlyFor.includes(query.type)),
 		)

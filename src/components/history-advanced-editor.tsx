@@ -1,8 +1,10 @@
 import * as Icons from 'lucide-react'
 import React from 'react'
 
+import { BmFlagMultiSelect, BmFlagSelect } from '@/components/bm-flag-picker'
 import ComboBox from '@/components/combo-box/combo-box'
 import { StringEqConfig, StringInConfig } from '@/components/filter-card'
+import PlayerGroupPicker from '@/components/player-group-picker'
 import { Button } from '@/components/ui/button'
 import {
 	DropdownMenu,
@@ -32,7 +34,7 @@ import { tr } from '@/systems/messages.client'
 import * as SettingsClient from '@/systems/settings.client'
 
 // The advanced query tree editor: the filter card's visual idiom (depth colours, one compact row per node,
-// inline adds) over the history vocabulary, plus the two node kinds the filter AST does not have.
+// inline adds) over the history vocabulary, plus the node kinds the filter AST does not have.
 
 const depthColors = ['border-danger', 'border-ok', 'border-info', 'border-warn']
 
@@ -58,6 +60,7 @@ function NodeEditor(props: EditorProps & { node: HQ.EditableNode; path: HistoryF
 	if (HQ.isCompNode(node)) return <CompEditor {...props} node={node as F.EditableCompNode} />
 	if (node.type === 'match-layer') return <LayerNodeEditor {...props} node={node} />
 	if (node.type === 'subquery') return <SubqueryEditor {...props} node={node} />
+	if (node.type === 'player-group') return <PlayerGroupNodeEditor {...props} node={node} />
 	return null
 }
 
@@ -140,6 +143,9 @@ function BlockEditor(
 							onClick={() => add({ type: 'subquery', neg: false, target: 'matches', filter: { type: 'and', children: [] } })}
 						>
 							{tr.text(HistoryMsgs.addSubquery())}
+						</DropdownMenuItem>
+						<DropdownMenuItem onClick={() => add({ type: 'player-group', neg: false, groups: [] })}>
+							{tr.text(HistoryMsgs.addPlayerGroup())}
 						</DropdownMenuItem>
 					</DropdownMenuContent>
 				</DropdownMenu>
@@ -263,12 +269,21 @@ function CompValueEditor(props: EditorProps & { node: F.EditableCompNode; path: 
 				return L.StaticLayerComponents.vehicles ?? []
 			case 'targetTypes':
 				return DSTR.targetTypes(L.StaticLayerComponents.vehicleTypes)
+			// flag ids mean nothing to a reader, so the flag pickers below show them by name
+			case 'bmFlags':
+				return undefined
 			default:
 				assertNever(def.domain.source)
 		}
 	})()
 
 	const values = compValues(node)
+	const stringValues = values.filter((v): v is string => typeof v === 'string')
+
+	if (def.domain.kind === 'dynamic-enum' && def.domain.source === 'bmFlags') {
+		if (node.type === 'in') return <BmFlagMultiSelect className="min-h-6 w-64 text-xs" value={stringValues} onChange={setValues} />
+		return <BmFlagSelect className="h-6 w-48 text-xs" value={stringValues[0]} onChange={(id) => setScalar(1, id)} />
+	}
 
 	if (node.type === 'inrange') {
 		const isTime = def.domain.kind === 'timestamp'
@@ -501,6 +516,31 @@ function SubqueryEditor(props: EditorProps & { node: HQ.EditableSubqueryNode; pa
 			<div className={cn('ms-1.5 border-s-2 ps-2', depthColors[depth % depthColors.length])}>
 				<NodeEditor stores={props.stores} node={node.filter} path={[...path, 'f']} depth={depth + 1} />
 			</div>
+		</div>
+	)
+}
+
+function PlayerGroupNodeEditor(props: EditorProps & { node: HQ.EditablePlayerGroupNode; path: HistoryFrame.Path }) {
+	const { node, path } = props
+	return (
+		<div className="flex flex-wrap items-center gap-1">
+			<NotToggle stores={props.stores} path={path} neg={node.neg} />
+			<span className="text-xs text-muted-foreground" title={tr.text(HistoryMsgs.currentFactsHint())}>
+				{tr.text(HistoryMsgs.playerInGroups())}
+			</span>
+			<PlayerGroupPicker
+				className="flex min-w-0 flex-wrap items-center gap-1 [&>*]:w-48"
+				grouping={node.grouping}
+				groups={node.groups}
+				onChange={(grouping, groups) =>
+					HistoryFrame.Actions.updateNode(props.stores, path, (n) => {
+						const editable = n as HQ.EditablePlayerGroupNode
+						editable.grouping = grouping
+						editable.groups = groups
+					})
+				}
+			/>
+			<RemoveButton stores={props.stores} path={path} />
 		</div>
 	)
 }

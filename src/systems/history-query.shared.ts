@@ -41,6 +41,8 @@ export const ae = Schema.appEvents
 export const aea = Schema.appEventAssociations
 export const mh = Schema.matchHistory
 export const cs = Schema.Virtual.chatSearch
+export const bmpf = Schema.bmPlayerFlags
+export const pgr = Schema.playerGroups
 export const us = Schema.Virtual.usernameSearch
 
 const module = initModule('history-query-shared')
@@ -102,6 +104,20 @@ export function boundsOf(query: HQ.Query, visibleServerIds: string[]): Bounds {
 
 export function inJsonSet(col: E.SQL | E.AnyColumn, ids: readonly (number | string)[]): E.SQL {
 	return sql`${col} IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`
+}
+
+// `col`, a player id, belongs to a player who holds any of these battlemetrics flags now
+export function holdsFlagCond(col: E.SQL | E.AnyColumn, flagIds: readonly string[]): E.SQL {
+	return sql`${col} IN (SELECT ${bmpf.playerId} FROM ${bmpf} WHERE ${inJsonSet(bmpf.flagId, flagIds)})`
+}
+
+// `col`, a player id, belongs to a player whom the grouping puts in any of these groups now
+export function inGroupsCond(col: E.SQL | E.AnyColumn, grouping: string, groups: readonly string[]): E.SQL {
+	return sql`${col} IN (SELECT ${pgr.playerId} FROM ${pgr} WHERE ${pgr.groupingId} = ${grouping} AND ${inJsonSet(pgr.groupName, groups)})`
+}
+
+function stringValues(comp: F.CompNode): string[] {
+	return compValueList(comp).filter((v): v is string => typeof v === 'string')
 }
 
 // matches are dated like compaction dates them: end, else start, else first-seen
@@ -195,6 +211,19 @@ export namespace Q {
 		SQL.select({ eosId: Schema.players.eosId, username: Schema.players.username, steamId: Schema.players.steamId })
 			.from(Schema.players)
 			.where(SQL.inJson(Schema.players.eosId, eosIdsP.ids)),
+	)
+	const groupsOfPlayersP = SQL.params({ groupingId: Schema.playerGroups.groupingId, ids: SQL.list(Schema.playerGroups.playerId) })
+	export const groupsOfPlayers = SQL.def(
+		'groupsOfPlayers',
+		groupsOfPlayersP,
+		SQL.select({ playerId: Schema.playerGroups.playerId, groupName: Schema.playerGroups.groupName })
+			.from(Schema.playerGroups)
+			.where(
+				E.and(
+					E.eq(Schema.playerGroups.groupingId, groupsOfPlayersP.groupingId),
+					SQL.inJson(Schema.playerGroups.playerId, groupsOfPlayersP.ids),
+				),
+			),
 	)
 	const matchIdsP = SQL.params({ ids: SQL.list(mh.id) })
 	export const matchesByIds = SQL.def('matchesByIds', matchIdsP, SQL.select().from(mh).where(SQL.inJson(mh.id, matchIdsP.ids)))
@@ -649,6 +678,8 @@ export function compileEventCond(node: HQ.Node, art: ResolvedArtifacts, t: Event
 						: sql`${t.serverEventId} IN (SELECT ${pei.serverEventId} FROM ${pei} WHERE ${pei.assocType} != ${GAME_PARTICIPANT} AND ${inJsonSet(pei.playerId, playerIds)})`
 				return node.neg ? negate(cond) : cond
 			}
+			case 'player-group':
+				return eventPlayersCond(t, node.neg, inGroupsCond(pei.playerId, node.grouping, node.groups))
 			default:
 				assertNever(node)
 		}
@@ -689,6 +720,8 @@ export function compileEventCond(node: HQ.Node, art: ResolvedArtifacts, t: Event
 			return eventPlayerCond(t, comp, art.playerValues.get(node) ?? [], 'attacker')
 		case 'event.victim':
 			return eventPlayerCond(t, comp, art.playerValues.get(node) ?? [], 'victim')
+		case 'player.bmFlag':
+			return eventPlayersCond(t, comp.neg, holdsFlagCond(pei.playerId, stringValues(comp)))
 		case 'chat.message': {
 			const needle = compValueList(comp)[0]
 			if (typeof needle !== 'string' || needle.length === 0) return comp.neg ? undefined : sql`0 = 1`
@@ -753,6 +786,12 @@ function eventPlayerCond(t: EventTable, comp: F.CompNode, playerIds: string[], a
 			? sql`0 = 1`
 			: sql`${t.serverEventId} IN (SELECT ${pei.serverEventId} FROM ${pei} WHERE ${assoc} AND ${inJsonSet(pei.playerId, playerIds)})`
 	return comp.neg ? negate(cond) : cond
+}
+
+// "an event naming a player who passes `playersCond`", a condition over playerEventIndex's playerId
+function eventPlayersCond(t: EventTable, neg: boolean, playersCond: E.SQL): E.SQL {
+	const cond = sql`${t.serverEventId} IN (SELECT ${pei.serverEventId} FROM ${pei} WHERE ${playerAssocCond()} AND ${playersCond})`
+	return neg ? negate(cond) : cond
 }
 
 function playerAssocCond(assocType?: HQ.PlayerRole): E.SQL {
@@ -826,6 +865,10 @@ export function compileAppEventCond(node: HQ.Node, art: ResolvedArtifacts): E.SQ
 				const cond = playerIds.length === 0 ? sql`0 = 1` : appEventPlayerCond(playerIds)
 				return node.neg ? negate(cond) : cond
 			}
+			case 'player-group': {
+				const cond = appEventPlayersCond(inGroupsCond(aea.value, node.grouping, node.groups))
+				return node.neg ? negate(cond) : cond
+			}
 			default:
 				assertNever(node)
 		}
@@ -842,6 +885,10 @@ export function compileAppEventCond(node: HQ.Node, art: ResolvedArtifacts): E.SQ
 		case 'player': {
 			const playerIds = art.playerValues.get(node) ?? []
 			const cond = playerIds.length === 0 ? sql`0 = 1` : appEventPlayerCond(playerIds)
+			return comp.neg ? negate(cond) : cond
+		}
+		case 'player.bmFlag': {
+			const cond = appEventPlayersCond(holdsFlagCond(aea.value, stringValues(comp)))
 			return comp.neg ? negate(cond) : cond
 		}
 		case 'user': {
@@ -908,7 +955,12 @@ export function compileAppEventCond(node: HQ.Node, art: ResolvedArtifacts): E.SQ
 }
 
 function appEventPlayerCond(playerIds: string[]): E.SQL {
-	return sql`${ae.id} IN (SELECT ${aea.appEventId} FROM ${aea} WHERE ${aea.dimension} = 'player' AND ${inJsonSet(aea.value, playerIds)})`
+	return appEventPlayersCond(inJsonSet(aea.value, playerIds))
+}
+
+// an app event naming a player who passes `playersCond`, a condition over the association's value
+function appEventPlayersCond(playersCond: E.SQL): E.SQL {
+	return sql`${ae.id} IN (SELECT ${aea.appEventId} FROM ${aea} WHERE ${aea.dimension} = 'player' AND ${playersCond})`
 }
 
 const VOTE_FACT_ROLES = {
@@ -970,11 +1022,13 @@ const EVENT_VALUED_COLUMNS = new Set<HQ.ColumnKey>([
 	'chat.channel',
 	'event.attacker',
 	'event.victim',
+	'player.bmFlag',
 	...HQ.VOTE_COLUMN_KEYS,
 ])
 
 function hasEventValuedLeaf(node: HQ.Node): boolean {
 	if (HQ.isBlockNode(node)) return node.children.some(hasEventValuedLeaf)
+	if (node.type === 'player-group') return true
 	if (!HQ.isCompNode(node)) return false
 	return EVENT_VALUED_COLUMNS.has(mustColumnKey(node as F.CompNode))
 }
@@ -1038,6 +1092,9 @@ export function compileMatchCond(node: HQ.Node, art: ResolvedArtifacts, bounds: 
 						: sql`${mh.id} IN (SELECT DISTINCT ${pei.matchId} FROM ${pei} WHERE ${inJsonSet(pei.playerId, playerIds)})`
 				return node.neg ? negate(cond) : cond
 			}
+			// per-event, like a `player` leaf: a match with an event naming a member of the groups
+			case 'player-group':
+				return matchHasEvent(node, art, bounds)
 			default:
 				assertNever(node)
 		}
@@ -1103,6 +1160,7 @@ export function compileMatchCond(node: HQ.Node, art: ResolvedArtifacts, bounds: 
 		case 'chat.channel':
 		case 'event.attacker':
 		case 'event.victim':
+		case 'player.bmFlag':
 		case 'vote.kind':
 		case 'vote.outcome':
 		case 'vote.voterType':

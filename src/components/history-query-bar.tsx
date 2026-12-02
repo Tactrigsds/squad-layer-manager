@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import * as Icons from 'lucide-react'
 import React from 'react'
 
+import { BmFlagMultiSelect } from '@/components/bm-flag-picker'
 import ComboBox from '@/components/combo-box/combo-box'
 import ComboBoxMulti from '@/components/combo-box/combo-box-multi'
 import { LOADING } from '@/components/combo-box/constants'
@@ -10,6 +11,7 @@ import { StringEqConfig } from '@/components/filter-card'
 import { LayerFilterPicker } from '@/components/history-advanced-editor'
 import * as ETO from '@/components/history/event-type-options'
 import * as QF from '@/components/history/query-fields'
+import PlayerGroupPicker from '@/components/player-group-picker'
 import { Button } from '@/components/ui/button'
 import {
 	DropdownMenu,
@@ -31,6 +33,7 @@ import * as UI_Msgs from '@/messages/ui.messages'
 import * as DSTR from '@/models/destruction.models'
 import * as HQ from '@/models/history.models'
 import * as L from '@/models/layer.models'
+import * as ConfigClient from '@/systems/config.client'
 import * as HistoryClient from '@/systems/history.client'
 import { tr } from '@/systems/messages.client'
 import * as SettingsClient from '@/systems/settings.client'
@@ -55,7 +58,9 @@ export default function HistoryQueryBar(props: { draft: HQ.Query; set: Set }) {
 	// the query can express, and the text and number inputs are uncontrolled, so they would go on showing what
 	// was cleared
 	const [generation, setGeneration] = React.useState(0)
-	const groups = QF.visibleFields(draft, extra)
+	const battlemetrics = Zus.useStore(ConfigClient.Store, ConfigClient.Sel.battlemetricsEnabled)
+	const env: QF.FieldEnv = { battlemetrics }
+	const groups = QF.visibleFields(draft, extra, env)
 	const shown = groups.flatMap((g) => g.fields.map((f) => f.key))
 
 	return (
@@ -79,7 +84,7 @@ export default function HistoryQueryBar(props: { draft: HQ.Query; set: Set }) {
 				</section>
 			))}
 			<div className="col-span-full">
-				<AddFilterMenu draft={draft} shown={shown} onPick={(key) => setExtra((prev) => [...prev, key])} />
+				<AddFilterMenu draft={draft} shown={shown} env={env} onPick={(key) => setExtra((prev) => [...prev, key])} />
 			</div>
 			<Button
 				variant="secondary"
@@ -288,6 +293,8 @@ function Field(props: {
 	onClear?: () => void
 	// label above the control instead of beside it, for a control with no usable narrow form
 	stacked?: boolean
+	// shown when the label is hovered
+	hint?: string
 	children: React.ReactNode
 }) {
 	const onClear = props.onClear
@@ -306,7 +313,11 @@ function Field(props: {
 			<Icons.Trash className="h-3.5 w-3.5" />
 		</Button>
 	)
-	const label = <span className="break-words">{props.label}</span>
+	const label = (
+		<span className={cn('break-words', props.hint && 'cursor-help underline decoration-dotted')} title={props.hint}>
+			{props.label}
+		</span>
+	)
 
 	if (props.stacked) {
 		return (
@@ -486,8 +497,8 @@ function UserPicker(props: { values: string[]; onSelect: (values: string[]) => v
 
 // -------- fields --------
 
-function AddFilterMenu(props: { draft: HQ.Query; shown: readonly QF.FieldKey[]; onPick: (key: QF.FieldKey) => void }) {
-	const groups = QF.addableGroups(props.draft, props.shown)
+function AddFilterMenu(props: { draft: HQ.Query; shown: readonly QF.FieldKey[]; env: QF.FieldEnv; onPick: (key: QF.FieldKey) => void }) {
+	const groups = QF.addableGroups(props.draft, props.shown, props.env)
 	if (groups.length === 0) return null
 	return (
 		<DropdownMenu>
@@ -528,6 +539,7 @@ function FieldRow(props: { field: QF.FieldDef; draft: HQ.Query; set: Set; onRemo
 	return (
 		<Field
 			label={fieldLabel(field.key)}
+			hint={field.currentFacts ? tr.text(HistoryMsgs.currentFactsHint()) : undefined}
 			// never disabled, unlike a scope row's: here the clear also takes the field off the rail, which is
 			// the only way to undo a "+ Filter" that was added and left empty
 			onClear={() => {
@@ -699,6 +711,22 @@ function FieldControl(props: { field: QF.FieldDef; draft: HQ.Query; set: Set }) 
 				</div>
 			)
 		}
+		case 'player-groups':
+			return (
+				<PlayerGroupPicker
+					grouping={draft.grouping}
+					groups={draft.groups ?? []}
+					onChange={(grouping, groups) => set({ grouping, groups: groups.length > 0 ? groups : undefined })}
+				/>
+			)
+		case 'bm-flags':
+			return (
+				<BmFlagMultiSelect
+					className="min-h-7 text-xs"
+					value={draft.bmFlags ?? []}
+					onChange={(next) => set({ bmFlags: next.length > 0 ? next : undefined })}
+				/>
+			)
 		default:
 			assertNever(control)
 	}
@@ -828,6 +856,10 @@ function fieldLabel(key: QF.FieldKey): string {
 			return tr.text(HistoryMsgs.fieldItem())
 		case 'minMatches':
 			return tr.text(HistoryMsgs.fieldMinMatches())
+		case 'groups':
+			return tr.text(HistoryMsgs.fieldGroups())
+		case 'bmFlags':
+			return tr.text(HistoryMsgs.fieldBmFlags())
 		case 'voteKind':
 			return tr.text(HistoryMsgs.fieldVoteKind())
 		case 'voteOutcome':

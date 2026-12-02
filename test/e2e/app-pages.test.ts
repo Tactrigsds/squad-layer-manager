@@ -8,6 +8,7 @@ import * as Dash from '../harness/dashboard'
 import { dragFrom } from '../harness/drag'
 import { indexedEventsFor, indexedKillsFor, searchableChatMatches } from '../harness/inspect'
 import { gotoReady } from '../harness/ready'
+import { adminClient, rearrange } from '../harness/rearrange'
 import { expectStyleBudget } from '../harness/style-budget'
 import { expect, SHARED_SERVER_TIME_ZONE, sharedAppTest as test, test as plainTest } from './fixtures'
 
@@ -616,6 +617,12 @@ async function seedHistory(app: AppFixture) {
 }
 
 const HISTORY_SHOOTER = 'e2e_history_shooter'
+// the BM stub's own Watchlist flag (see bm-server.ts)
+const WATCHLIST_FLAG = '00000000-0000-4000-8000-000000000002'
+const SEEDER_FLAG = '00000000-0000-4000-8000-000000000001'
+// a flag the test creates on the BM stub, and deletes again
+const E2E_CREATED_FLAG = '00000000-0000-4000-8000-0000000000e2'
+const E2E_GROUPING = 'E2E Flags'
 
 // One kill, so a query can ask which end of it a player was on. Seeded separately from the chat because it
 // needs a second player, and waited for on the attacker's own index rows: the shooter's connect is indexed
@@ -902,6 +909,100 @@ test.describe('history page', () => {
 		// the seeded message went to all chat, so asking for the admin channel has to miss it
 		await gotoReady(page, historyUrl(app, `type=events&chat=${HISTORY_NEEDLE}&channel=ChatAdmin`))
 		await expect(page.getByText('0 results')).toBeVisible()
+	})
+
+	// Groups and flags are read from the group index and the flag mirror, which hold players as they are now. The
+	// shooter's flag is set on the BM stub behind the app's back, so only the flag scan can bring it in. The shooter
+	// matches both rules and takes the first: a player in "Named" who also holds the flag would mean the index
+	// ignored rule priority.
+	test('the players tab filters by group and by battlemetrics flag', async ({ app, page }) => {
+		const talker = await historyTalker(app)
+		const { attacker } = await seedKill(app)
+		const shooter = app.bm.findByEos(attacker) ?? app.bm.addPlayer({ eosId: attacker })
+		shooter.flagIds = [WATCHLIST_FLAG]
+		await rearrange(app, {
+			globalSettings: (settings) => {
+				settings.playerGroupings[E2E_GROUPING] = {
+					rules: [
+						{ type: 'battlemetrics', flag: WATCHLIST_FLAG, group: 'Watched' },
+						{ type: 'name-regex', pattern: '^\\s*e2e_history_', group: 'Named' },
+					],
+					groups: { Watched: { color: { type: 'custom', color: '#ff0000' } } },
+				}
+			},
+		})
+		expect(await app.control('index-player-groups')).toMatchObject({ code: 'ok', flagSync: 'full' })
+
+		const table = page.getByRole('table', { name: 'Player results' })
+		const rowOf = (name: string) => table.getByRole('row').filter({ hasText: name })
+		const groupsParam = (groups: string[]) =>
+			`type=players&grouping=${encodeURIComponent(E2E_GROUPING)}&groups=${encodeURIComponent(JSON.stringify(groups))}`
+
+		await gotoReady(page, historyUrl(app, groupsParam(['Watched'])))
+		await expect(rowOf(HISTORY_SHOOTER)).toBeVisible()
+		await expect(rowOf(HISTORY_SHOOTER).getByRole('cell', { name: 'Watched', exact: true })).toBeVisible()
+		await expect(page.getByText('1 result', { exact: true })).toBeVisible()
+
+		await gotoReady(page, historyUrl(app, groupsParam(['Named'])))
+		await expect(rowOf(HISTORY_TALKER)).toBeVisible()
+		await expect(page.getByText('1 result', { exact: true })).toBeVisible()
+
+		await gotoReady(page, historyUrl(app, `type=players&bmFlags=${encodeURIComponent(JSON.stringify([WATCHLIST_FLAG]))}`))
+		await expect(rowOf(HISTORY_SHOOTER)).toBeVisible()
+		await expect(page.getByText('1 result', { exact: true })).toBeVisible()
+
+		// shown on the players tab before anything is asked for
+		await gotoReady(page, historyUrl(app, 'type=players'))
+		await expect(page.getByRole('group', { name: 'Group', exact: true })).toBeVisible()
+		await expect(page.getByRole('group', { name: 'BM flag', exact: true })).toBeVisible()
+
+		// elsewhere the same fields filter the events a member is named in: the kill names the flagged shooter, and the
+		// talker's chat names nobody flagged
+		const client = await adminClient(app)
+		const total = (res: Awaited<ReturnType<typeof client.history.query>>) =>
+			res.code === 'ok' && res.type === 'events' ? res.total : undefined
+		const kills = await client.history.query({
+			query: { type: 'events', feed: 'KILLFEED', players: [talker.eos], bmFlags: [WATCHLIST_FLAG] },
+		})
+		expect(total(kills)).toBeGreaterThan(0)
+		const chat = await client.history.query({ query: { type: 'events', chat: HISTORY_NEEDLE, bmFlags: [WATCHLIST_FLAG] } })
+		expect(total(chat)).toBe(0)
+		const named = await client.history.query({
+			query: { type: 'events', chat: HISTORY_NEEDLE, grouping: E2E_GROUPING, groups: ['Named'], players: [talker.eos] },
+		})
+		expect(total(named)).toBeGreaterThan(0)
+
+		// A recent sync reads only the players BM has seen since the last sync, which a flag added to an active player
+		// reaches without waiting for the next full one
+		const talkerOnBm = app.bm.findByEos(talker.eos) ?? app.bm.addPlayer({ eosId: talker.eos })
+		talkerOnBm.flagIds = [SEEDER_FLAG]
+		talkerOnBm.lastSeen = Date.now()
+		expect(await app.control('index-player-groups', { sync: 'recent' })).toMatchObject({ code: 'ok', flagSync: 'recent' })
+		const seeders = await client.history.query({ query: { type: 'players', bmFlags: [SEEDER_FLAG] } })
+		const playersTotal = (res: typeof seeders) => (res.code === 'ok' && res.type === 'players' ? res.total : undefined)
+		expect(playersTotal(seeders)).toBe(1)
+
+		// A flag created on BM has its holders read whenever they were last seen, and a deleted one is dropped from
+		// every player without a read. Asserted on the outcome: the app's own sync timer may be the one to notice either.
+		// the stream's first yield is the flags it already knows, which says it is subscribed
+		const watch = new AbortController()
+		const flagLists = (await client.battlemetrics.watchOrgFlags(undefined, { signal: watch.signal }))[Symbol.asyncIterator]()
+		await flagLists.next()
+		const created = { ...app.bm.orgFlags[0], id: E2E_CREATED_FLAG, name: 'E2E Created' }
+		app.bm.orgFlags.push(created)
+		shooter.flagIds = [WATCHLIST_FLAG, E2E_CREATED_FLAG]
+		shooter.lastSeen = 0
+		await app.control('index-player-groups', { sync: 'recent' })
+		expect(playersTotal(await client.history.query({ query: { type: 'players', bmFlags: [E2E_CREATED_FLAG] } }))).toBe(1)
+		// clients are told of the new flag
+		const pushed = await flagLists.next()
+		watch.abort()
+		expect(pushed.done ? [] : pushed.value.map((flag) => flag.id)).toContain(E2E_CREATED_FLAG)
+
+		app.bm.orgFlags.splice(app.bm.orgFlags.indexOf(created), 1)
+		shooter.flagIds = [WATCHLIST_FLAG]
+		await app.control('index-player-groups', { sync: 'recent' })
+		expect(playersTotal(await client.history.query({ query: { type: 'players', bmFlags: [E2E_CREATED_FLAG] } }))).toBe(0)
 	})
 
 	// `player` matches an event the player is named in at all, which for a kill is both ends of it. The role

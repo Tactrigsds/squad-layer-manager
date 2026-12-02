@@ -133,7 +133,7 @@ export const GROUP_RULE_SOURCES: GroupRuleSource[] = [
 // What a rule matches against. Sourced per player and per server: the admin list is the server's own, so the same
 // grouping can put a player in different groups on different servers, which is the point of it being server config.
 export type PlayerFacts = {
-	flags: BM.PlayerFlag[]
+	flags: Pick<BM.PlayerFlag, 'id'>[]
 	adminGroups: string[]
 	isAdmin: boolean
 	username: string
@@ -155,7 +155,7 @@ export type PlayerFactsSource = {
 
 // Facts come from two places and neither knows about the other: the server stamps what it resolved for the roster
 // entry, and battlemetrics data arrives on the client over its own stream. This is where the two meet.
-export function playerFacts(player: PlayerFactsSource, flags: BM.PlayerFlag[]): PlayerFacts {
+export function playerFacts(player: PlayerFactsSource, flags: Pick<BM.PlayerFlag, 'id'>[]): PlayerFacts {
 	return {
 		flags,
 		adminGroups: player.adminGroups ?? [],

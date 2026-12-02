@@ -20,6 +20,7 @@ import * as CHAT from '@/models/chat.models'
 import type * as CS from '@/models/context-shared.models'
 import * as HQ from '@/models/history.models'
 import * as MH from '@/models/match-history.models'
+import * as PG from '@/models/player-groupings.models'
 import type * as SM from '@/models/squad.models'
 import type * as USR from '@/models/users.models'
 import type * as C from '@/server/context'
@@ -30,6 +31,7 @@ import { getOrpcBase } from '@/server/orpc-base'
 import * as Sql from '@/server/sql'
 import * as WorkerThreads from '@/server/worker-threads'
 import * as AdminList from '@/systems/adminlist.server'
+import * as Battlemetrics from '@/systems/battlemetrics.server'
 import * as CleanupSys from '@/systems/cleanup.server'
 import * as HistoryQuery from '@/systems/history-query.shared'
 import type * as HistoryWorker from '@/systems/history-query.worker'
@@ -321,6 +323,7 @@ async function playersPage(ctx: QueryCtx, resolved: Resolved, query: HQ.Query, p
 		node: resolved.node,
 		bounds: resolved.bounds,
 		group: HQ.groupPlayerRefs(query),
+		displayGrouping: query.grouping,
 		minMatches: query.minMatches,
 		sort: HQ.playerSort(query),
 		limit: HQ.PAGE_SIZES.players,
@@ -329,6 +332,16 @@ async function playersPage(ctx: QueryCtx, resolved: Resolved, query: HQ.Query, p
 	if (res.code !== 'ok') return res
 	if (res.kind !== 'players') throw new Error('engine returned a mismatched response kind')
 	return { code: 'ok' as const, rows: res.rows, total: res.total }
+}
+
+// How a players row shows its group: by name, in the color the roster gives the group. Undefined for every row of a
+// query that names no grouping, since the table then has no group column.
+async function rowGroupOf(ctx: QueryCtx, query: HQ.Query): Promise<(row: HQ.PlayerRow) => HistoryTemplates.RowGroup | undefined> {
+	const groupingId = query.grouping
+	if (groupingId === undefined) return () => undefined
+	const groupings = Settings.GLOBAL_SETTINGS.playerGroupings
+	const orgFlags = await Battlemetrics.getOrgFlags(ctx)
+	return (row) => (row.group ? { name: row.group, color: PG.groupColorOf(groupings, groupingId, row.group, orgFlags) } : null)
 }
 
 // one page of a matches result, `page` counted from 0
@@ -458,8 +471,11 @@ export const router = {
 					const res = await playersPage(ctx, resolved, input.query, input.page)
 					if (res.code !== 'ok') return res
 					const timeZone = resultZone(input.query, input.render, () => [HQ.soleServerId(input.query)])
+					const rowGroup = await rowGroupOf(ctx, input.query)
 					const rowsHtml = withResultsAmbient(input.render, timeZone, () =>
-						res.rows.map((row) => renderToStaticMarkup(createElement(HistoryTemplates.PlayerRow, { row, timeZone }))),
+						res.rows.map((row) =>
+							renderToStaticMarkup(createElement(HistoryTemplates.PlayerRow, { row, timeZone, group: rowGroup(row) })),
+						),
 					)
 					return { code: 'ok' as const, type: 'players' as const, rowsHtml, total: res.total, unrecognisedLayerMatches }
 				}
@@ -884,7 +900,9 @@ export async function searchRaw(ctx: QueryCtx, search: HQ.Search, contentType: '
 			if (res.code !== 'ok') return res
 			// a player row is from every server the player played on, so only a query of one server names one
 			const timeZone = resultZone(query, render, () => [HQ.soleServerId(query)])
-			const body = withResultsAmbient(render, timeZone, () => format(ResultTable.playersTable(res.rows, tableOpts(timeZone))))
+			const body = withResultsAmbient(render, timeZone, () =>
+				format(ResultTable.playersTable(res.rows, { ...tableOpts(timeZone), grouped: query.grouping !== undefined })),
+			)
 			return { code: 'ok' as const, body, next: nextPage(res.total, HQ.PAGE_SIZES.players) }
 		}
 		case 'matches': {

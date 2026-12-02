@@ -39,6 +39,12 @@ down by the chosen mode:
 
 ![each team's players counted by group](../../images/configuring/teams_breakdown.png)
 
+On the history page, use the _Group_ field to show only the players in chosen groups of a grouping mode. Once a
+grouping mode is chosen, the _Players_ tab shows each player's group in a column of its own. Use the _BM flag_ field to
+show only the players holding a chosen BattleMetrics flag. Players are matched by the groups and flags they have now,
+not by those they had when an event happened. A grouping mode's rules apply to every player SLM has recorded,
+including players who have not been online since the mode was created.
+
 ## Idle players
 
 SLM counts a player as idle when they are outside a squad, on foot, and have gone a set time without a kill, wound,

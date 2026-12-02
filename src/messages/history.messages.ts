@@ -54,6 +54,14 @@ export const fieldOutcome = def('Outcome')
 export const fieldSetBy = def('Set by')
 export const fieldName = def('Name contains')
 export const fieldMinMatches = def('Min matches')
+export const fieldGroups = def('Group')
+export const fieldBmFlags = def('BM flag')
+// the grouping picker before a grouping is chosen
+export const selectGrouping = def('Grouping mode')
+// what a group filter and a flag filter match: players as they stand now, not as they stood at the time of an event
+export const currentFactsHint = def(
+	'Players are matched by the groups and flags they have now, not those they had at the time of an event.',
+)
 export const anyOption = def('Any')
 
 export const eventFamilyGrouping = def('Source')
@@ -166,6 +174,7 @@ export const rawFormat = def((contentType: 'text/plain' | 'text/csv', selection:
 export const saveDialogTitle = def('Save query')
 
 export const colPlayer = def('Player')
+export const colGroup = def('Group')
 export const colSteamId = def('Steam ID')
 export const colEosId = def('EOS ID')
 export const colMatches = def('Matches')
@@ -207,6 +216,8 @@ export const addLayerFilter = def('Layer filter')
 export const addSubquery = def('Sub-query')
 export const subqueryMatches = def('in matches where')
 export const subqueryPlayers = def('involving players who match')
+export const addPlayerGroup = def('Player group')
+export const playerInGroups = def('naming a player in')
 export const layerInFilter = def('layer passes')
 export const notLabel = def('NOT')
 export const removeNode = def('Remove')
@@ -226,6 +237,7 @@ export const columnNames: Record<HQ.ColumnKey, TString> = {
 	'event.damageSource': t('Damage source'),
 	'event.attacker': t('Attacker'),
 	'event.victim': t('Victim'),
+	'player.bmFlag': t('Player BM flag'),
 	'event.target': t('Target blueprint'),
 	'event.vehicle': t('Destroyed vehicle'),
 	'event.targetType': t('Target type'),

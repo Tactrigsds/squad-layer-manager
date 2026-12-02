@@ -57,6 +57,9 @@ export function setup() {
 	})
 }
 
+// the steam accounts whose roles a rebuild changed, for the group index to recompute
+export const rolesChanged$ = new Rx.Subject<bigint[]>()
+
 // Emitted by the link mutations. Kept here rather than in users.server so the rebuild has one input to listen to,
 // and so users.server does not have to know this cache exists.
 export const linksChanged$ = new Rx.Subject<void>()
@@ -77,7 +80,7 @@ async function rebuild(): Promise<void> {
 		const ctx = DB.withDb(CS.init())
 		const links = DB.all(ctx, Q.allLinks({}))
 		if (links.length === 0) {
-			rolesBySteamId = new Map()
+			replaceRoles(new Map())
 			return
 		}
 
@@ -88,12 +91,23 @@ async function rebuild(): Promise<void> {
 			// a link to somebody who has left the guild resolves to no roles rather than to stale ones
 			if (roles && roles.length > 0) next.set(link.steam64Id, roles)
 		}
-		rolesBySteamId = next
+		replaceRoles(next)
 	} catch (err) {
 		// keeping the previous map is the better failure: rules stop updating rather than every player dropping
 		// out of their group at once
 		log.warn({ err }, 'Failed to rebuild the steam -> discord role map')
 	}
+}
+
+function replaceRoles(next: Map<bigint, string[]>) {
+	const changed: bigint[] = []
+	for (const [steamId, roles] of next) {
+		const prev = rolesBySteamId.get(steamId)
+		if (!prev || prev.length !== roles.length || prev.some((role) => !roles.includes(role))) changed.push(steamId)
+	}
+	for (const steamId of rolesBySteamId.keys()) if (!next.has(steamId)) changed.push(steamId)
+	rolesBySteamId = next
+	if (changed.length > 0) rolesChanged$.next(changed)
 }
 
 // exported for the link mutations to call after they commit

@@ -33,6 +33,7 @@ import * as MatchTallies from '@/systems/match-tallies.server'
 import * as Metrics from '@/systems/metrics.server'
 import * as PersistedCache from '@/systems/persistedCache.server'
 import * as PlayerDiscordRoles from '@/systems/player-discord-roles.server'
+import * as PlayerGroups from '@/systems/player-groups.server'
 import * as PluginsSys from '@/systems/plugins.server'
 import * as ProcessMetrics from '@/systems/process-metrics.server'
 import * as Rbac from '@/systems/rbac.server'
@@ -179,6 +180,8 @@ await Instr.spanOp('main', { module }, async () => {
 
 	// after Discord.setup, for the same reason: its first build reads the guild, and it observes the gateway
 	PlayerDiscordRoles.setup()
+	// after Settings, AdminList and PlayerDiscordRoles: it recomputes groups when any of them changes
+	PlayerGroups.setup()
 	// after Discord.setup, whose gateway it listens on
 	HistoryLinks.setup()
 	// the bot's intents are only known once it has logged in

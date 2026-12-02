@@ -40,6 +40,7 @@ export const PROCEDURE_ACCESS = {
 	'battlemetrics.refreshPlayerBmData': Access.req(Req.viewAnyServer()),
 	'battlemetrics.watchPlayerBmData': Access.req(Req.viewAnyServer()),
 	'battlemetrics.listOrgFlags': Access.PUBLIC,
+	'battlemetrics.watchOrgFlags': Access.PUBLIC,
 	'battlemetrics.updateFlags': global('battlemetrics:write-flags'),
 	'battlemetrics.addFlags': global('battlemetrics:write-flags'),
 	'battlemetrics.listPlayerNotes': PLAYER_LOOKUP,
