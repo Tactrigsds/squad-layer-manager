@@ -65,8 +65,8 @@ export function toFullLayerName(layer: L.KnownLayer, you?: 1 | 2, displayProps?:
 	if (!displayProps || displayProps.length === 0) {
 		const subfaction1 = layer.Unit_1 ? ` ${layer.Unit_1}` : ''
 		const subfaction2 = layer.Unit_2 ? ` ${layer.Unit_2}` : ''
-		const youMarker1 = you === 1 ? ' (you)' : ''
-		const youMarker2 = you === 2 ? ' (you)' : ''
+		const youMarker1 = you === 1 ? ' (your team)' : ''
+		const youMarker2 = you === 2 ? ' (your team)' : ''
 		return `${displayLayerString(layer, true)} - ${layer.Faction_1}${subfaction1}${youMarker1} vs ${layer.Faction_2}${subfaction2}${youMarker2}`
 	}
 
@@ -82,8 +82,8 @@ export function toFullLayerName(layer: L.KnownLayer, you?: 1 | 2, displayProps?:
 
 	let teamsDisplay = ''
 	if (showFactions || showUnits) {
-		const youMarker1 = you === 1 ? ' (you)' : ''
-		const youMarker2 = you === 2 ? ' (you)' : ''
+		const youMarker1 = you === 1 ? ' (your team)' : ''
+		const youMarker2 = you === 2 ? ' (your team)' : ''
 
 		if (showFactions && showUnits) {
 			// Show both factions and units
@@ -155,8 +155,8 @@ export function toShortLayerName(layer: L.KnownLayer, you?: 1 | 2, displayProps?
 
 	let teamsDisplay = ''
 	if (showFactions || showUnits) {
-		const youMarker1 = you === 1 ? ' (you)' : ''
-		const youMarker2 = you === 2 ? ' (you)' : ''
+		const youMarker1 = you === 1 ? ' (your team)' : ''
+		const youMarker2 = you === 2 ? ' (your team)' : ''
 
 		if (showFactions && showUnits) {
 			// Show both factions and units
@@ -196,8 +196,8 @@ export function toShortTeamsDisplay(layer: Partial<L.KnownLayer>, you?: 1 | 2, d
 		return ''
 	}
 
-	const youMarker1 = you === 1 ? ' (you)' : ''
-	const youMarker2 = you === 2 ? ' (you)' : ''
+	const youMarker1 = you === 1 ? ' (your team)' : ''
+	const youMarker2 = you === 2 ? ' (your team)' : ''
 
 	if (showFactions && showUnits) {
 		// Show both factions and units
