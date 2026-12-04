@@ -477,13 +477,16 @@ function parseSourceLayers(source: LayerSource): ParsedSource {
 		const sizeLetter = SIZE_LETTERS[size] ?? 'S'
 		const roleForTeam = (team: 1 | 2) => ((team === 1 ? map.teamConfigs.team1 : map.teamConfigs.team2)!.isDefendingTeam ? 'D' : 'O')
 		const lookupUnitName = (faction: string, unit: string, team: 1 | 2, variants: { boats: boolean; noHeli: boolean }) => {
-			const seed = segments.Gamemode === 'Seed'
 			const skirmish = segments.Gamemode === 'Skirmish'
 			const role = roleForTeam(team)
 			const positions = sizeLetter === 'S' ? ['S'] : [`${sizeLetter}${role}`, `${sizeLetter}${role === 'O' ? 'D' : 'O'}`]
-			for (const position of positions) {
-				const name = unitIndex.get([faction, unit, position, variants.boats, variants.noHeli, seed, skirmish].join('|'))
-				if (name) return name
+			// Oskil River's Seed layers field the regular large units rather than the *_Seed ones
+			const seedFlags = segments.Gamemode === 'Seed' ? [true, false] : [false]
+			for (const seed of seedFlags) {
+				for (const position of positions) {
+					const name = unitIndex.get([faction, unit, position, variants.boats, variants.noHeli, seed, skirmish].join('|'))
+					if (name) return name
+				}
 			}
 			return undefined
 		}

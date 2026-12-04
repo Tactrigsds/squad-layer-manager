@@ -3,5 +3,6 @@
 	"collection": { "name": "OWI", "abbreviation": null },
 	"fraasVariants": true,
 	"gamemodeRenames": { "TerritoryControl": "TC" },
-	"mapRenames": { "Sanxian_Islands": "Sanxian" }
+	"mapRenames": { "Sanxian_Islands": "Sanxian" },
+	"mapAbbreviations": { "OskilRiver": "OR" }
 }
