@@ -1043,6 +1043,13 @@ const handlers: { [Id in CMD.CommandId]: (h: HandlerCtx, args: CMD.CommandArgs<I
 		return { code: 'ok' }
 	},
 
+	fogOff: async (h) => {
+		const res = await SquadServerActions.setFogOfWarAction(h.ctx, true, ingameActor(h.sender))
+		if (res.code !== 'ok') return await h.error('rcon-error', h.ctx.tr.text(SS_Msgs.disableFogOfWarFailed()))
+		await h.reply(SS_Msgs.fogOfWarDisabled())
+		return { code: 'ok' }
+	},
+
 	enableSlmUpdates: (h) => toggleSlmUpdates(h, false),
 	disableSlmUpdates: (h) => toggleSlmUpdates(h, true),
 

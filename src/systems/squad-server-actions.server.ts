@@ -7,6 +7,7 @@ import * as Templating from '@/lib/templating'
 import { assertNever } from '@/lib/type-guards'
 import * as AMS_Msgs from '@/messages/admin-message-shorthands.messages'
 import * as AppEvents_Msgs from '@/messages/app-events.messages'
+import * as SS_Msgs from '@/messages/server-state.messages'
 import * as SM_Msgs from '@/messages/squad.messages'
 import * as AMS from '@/models/admin-message-shorthands.models'
 import * as AppEvents from '@/models/app-events.models'
@@ -248,6 +249,30 @@ export async function endMatchAction(
 	if (result === null) return { code: 'err:unknown' as const, message: 'Failed to end match: unknown error' }
 	if (result.type === 'ROUND_ENDED') return { code: 'ok' as const, message: 'Match ended successfully' }
 	assertNever(result.type)
+}
+
+// turning fog of war off also broadcasts that every point is visible
+export async function setFogOfWarAction(
+	ctx: SQS.Ctx & SR.Ctx & C.Db & MH.Ctx & CS.AbortSignal & Msgs.Ctx,
+	disabled: boolean,
+	actor: AppEvents.Actor,
+) {
+	const serverStatusRes = await ctx.squadRcon.layersStatus.get(ctx)
+	if (serverStatusRes.code !== 'ok') return serverStatusRes
+	await SquadRcon.setFogOfWar(ctx, disabled ? 'off' : 'on')
+	await emitAppEvent(
+		ctx,
+		AppEvents.create<AppEvents.FogOfWarToggled>({
+			type: 'FOG_OF_WAR_TOGGLED',
+			actor,
+			serverId: ctx.serverId,
+			matchId: (await MatchHistory.getCurrentMatch(ctx))?.historyEntryId ?? null,
+			causeId: null,
+			enabled: !disabled,
+		}),
+	)
+	if (disabled) await SquadRcon.broadcast(ctx, ctx.tr.broadcast(SS_Msgs.fogOff()))
+	return { code: 'ok' as const }
 }
 
 // warns players through an app event: creates the PLAYER_WARNED app event (so the feed can aggregate the

@@ -3,9 +3,7 @@
 import * as Arr from '@/lib/array-utils'
 import * as Rx from '@/lib/rxjs'
 import { z } from '@/lib/zod'
-import * as SS_Msgs from '@/messages/server-state.messages'
 import * as AMS from '@/models/admin-message-shorthands.models'
-import * as AppEvents from '@/models/app-events.models'
 import * as CHAT from '@/models/chat.models.ts'
 import type * as CS from '@/models/context-shared.models'
 import * as L from '@/models/layer.models'
@@ -22,7 +20,6 @@ import * as MatchHistory from '@/systems/match-history.server'
 import * as Rbac from '@/systems/rbac.server'
 import * as Sandbox from '@/systems/sandbox.server'
 import * as SquadBrowser from '@/systems/squad-browser.server'
-import * as SquadRcon from '@/systems/squad-rcon.server'
 import * as SquadServerActions from '@/systems/squad-server-actions.server'
 import * as SquadServer from '@/systems/squad-server.server'
 import * as Steam from '@/systems/steam.server'
@@ -215,25 +212,10 @@ export const orpcRouter = {
 		.handler(async ({ context: _ctx, input }) => {
 			const ctxRes = await SquadServer.tryCtx(_ctx, input.serverId)
 			if (ctxRes.code !== 'ok') return ctxRes
-			const ctx = ctxRes.ctx
-			const serverStatusRes = await ctx.squadRcon.layersStatus.get(ctx)
-			if (serverStatusRes.code !== 'ok') return serverStatusRes
-			await SquadRcon.setFogOfWar(ctx, input.disabled ? 'off' : 'on')
-			await SquadServerActions.emitAppEvent(
-				ctx,
-				AppEvents.create<AppEvents.FogOfWarToggled>({
-					type: 'FOG_OF_WAR_TOGGLED',
-					actor: { type: 'slm-user', userId: ctx.user.discordId },
-					serverId: ctx.serverId,
-					matchId: (await MatchHistory.getCurrentMatch(ctx))?.historyEntryId ?? null,
-					causeId: null,
-					enabled: !input.disabled,
-				}),
-			)
-			if (input.disabled) {
-				await SquadRcon.broadcast(ctx, ctx.tr.broadcast(SS_Msgs.fogOff()))
-			}
-			return { code: 'ok' as const }
+			return await SquadServerActions.setFogOfWarAction(ctxRes.ctx, input.disabled, {
+				type: 'slm-user',
+				userId: ctxRes.ctx.user.discordId,
+			})
 		}),
 
 	// The squad browser indexes servers by the name they report over RCON, so the lookup goes through the live

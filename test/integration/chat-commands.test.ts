@@ -95,6 +95,19 @@ describe('in-game admin commands', () => {
 		expect(reply).toMatch(/Team 2 \(.+\): 300 tickets, K\/D - \(0\/0\)/)
 	})
 
+	it('turns fog of war off from admin chat', async () => {
+		app.emu.rcon.commandLog.length = 0
+		app.emu.world.chat(admin, 'ChatAdmin', cmd('fogoff'))
+
+		await app.waitFor(() => warnsToAdmin().some((w) => /Fog of War disabled/i.test(w)), {
+			label: 'the reply to fogoff',
+			timeoutMs: 20_000,
+		})
+		expect(app.emu.world.fogOfWar).toBe('off')
+		expect(app.emu.rcon.commandLog.some((c) => c.body.startsWith('AdminBroadcast ') && /Fog of War is disabled/i.test(c.body))).toBe(true)
+		expect(appEventTypes(app, latestMatch(app).id)).toContain('FOG_OF_WAR_TOGGLED')
+	})
+
 	it('starts a vote from admin chat, broadcasting the choices in game', async () => {
 		app.emu.rcon.commandLog.length = 0
 		app.emu.world.chat(admin, 'ChatAdmin', cmd('startvote'))
