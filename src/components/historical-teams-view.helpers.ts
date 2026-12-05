@@ -19,12 +19,12 @@ export type HistoricalMember = {
 	exclusionReasons: TA.ExclusionReason[]
 	eligible: boolean
 	stats: CHAT.PlayerStats
-	// the squad the player last occupied on this team
+	// the squad the player was in at the end of the round, or when they left
 	squad: SM.RecentSquad | null
 }
 
 export type HistoricalSquadGroup = {
-	// null groups the players who ended the match squadless on this team
+	// null groups the players who ended the round, or left, without a squad on this team
 	squad: SM.RecentSquad | null
 	members: HistoricalMember[]
 	score: CHAT.PlayerStats
@@ -147,7 +147,7 @@ export namespace Sel {
 		settings: PublicSettings | undefined,
 	]
 
-	// The full roster of a historical match, by attributed team and by the squad each player last occupied there.
+	// The full roster of a historical match, by attributed team and by the squad each player was in at the end of the round.
 	// Ineligible players are present and flagged: the roster is the one place carved-out players stay visible.
 	const teams = RSel.memoizeFactory((historicalEvents: CHAT.EventEnriched[] | null) =>
 		RSel.createDeepSelector(
@@ -165,8 +165,7 @@ export namespace Sel {
 			],
 			(attribution, teamDisplays): [HistoricalTeam, HistoricalTeam] | null => {
 				if (!attribution) return null
-				const squadsById = new Map(attribution.squads.map((s) => [s.uniqueId, s]))
-				const groups: Map<number | null, HistoricalMember[]>[] = [new Map(), new Map()]
+				const groups: Map<number | null, { squad: SM.RecentSquad | null; members: HistoricalMember[] }>[] = [new Map(), new Map()]
 
 				for (const attr of attribution.players) {
 					// carved-out players with no attributable team fall back to wherever they were last seen
@@ -179,27 +178,25 @@ export namespace Sel {
 						exclusionReasons: attr.exclusionReasons,
 						eligible: attr.eligible,
 						stats: attr.stats,
-						squad: null,
+						squad: attr.finalSquad?.teamId === teamId ? attr.finalSquad : null,
 					}
-					const lastSquadId = attr.lastSquadByTeam[teamId - 1]
-					// an unresolvable squad reference lands the player in Unassigned rather than a second phantom group
-					const squadId = lastSquadId !== null && squadsById.has(lastSquadId) ? lastSquadId : null
-					if (squadId !== null) member.squad = squadsById.get(squadId)!
 					const group = groups[teamId - 1]
-					if (!group.has(squadId)) group.set(squadId, [])
-					group.get(squadId)!.push(member)
+					const key = member.squad?.uniqueId ?? null
+					let entry = group.get(key)
+					if (!entry) group.set(key, (entry = { squad: member.squad, members: [] }))
+					entry.members.push(member)
 				}
 
 				return teamDisplays.map((display, teamIdx): HistoricalTeam => {
 					const group = groups[teamIdx]
-					const squads: HistoricalSquadGroup[] = [...group.entries()]
-						.map(([squadId, members]): HistoricalSquadGroup => ({
-							squad: squadId === null ? null : (squadsById.get(squadId) ?? null),
+					const squads: HistoricalSquadGroup[] = [...group.values()]
+						.map(({ squad, members }): HistoricalSquadGroup => ({
+							squad,
 							members,
 							score: CHAT.sumPlayerStats(members.map((m) => m.stats)),
 						}))
 						.sort(bySquadId)
-					return { display, playerCount: [...group.values()].reduce((n, members) => n + members.length, 0), squads }
+					return { display, playerCount: squads.reduce((n, g) => n + g.members.length, 0), squads }
 				}) as [HistoricalTeam, HistoricalTeam]
 			},
 		),

@@ -6,8 +6,9 @@ import * as SM from '@/models/squad.models'
 
 // Which team a historical match's players count for: the team they spent the most time on, replayed from the
 // match's event stream. The thresholds below carve marginal players out of the team breakdown chart; carved-out
-// players still appear in the full teams view, flagged. Players who never joined a squad or never took part in
-// any kill, wound or vehicle or deployable destruction are always carved out.
+// players still appear in the full teams view, flagged. Players who never took part in any kill, wound or vehicle or
+// deployable destruction are always carved out, and so are players without a squad on their team at the end of the
+// round. For a player who left early, the end of the round is the moment they left.
 export const SettingsSchema = z.object({
 	minTimeOnTeamMinutes: z
 		.number()
@@ -57,15 +58,12 @@ export type PlayerAttribution = {
 	eligible: boolean
 	// per-match combat scoreline, tallied by the same rules as the live roster's playerStats
 	stats: CHAT.PlayerStats
-	// squad instance (uniqueId) the player last occupied on each team, for grouping the roster view; null where
-	// they ended the match squadless on that team
-	lastSquadByTeam: [number | null, number | null]
+	// the squad the player was in when the round ended, or when they left if they left early
+	finalSquad: SM.RecentSquad | null
 }
 
 export type MatchAttribution = {
 	players: PlayerAttribution[]
-	// every squad instance seen during the match, for resolving lastSquadByTeam
-	squads: SM.RecentSquad[]
 }
 
 type Tracked = {
@@ -74,10 +72,14 @@ type Tracked = {
 	present: boolean
 	openTeam: SM.TeamId | null
 	openSince: number
-	everInSquad: boolean
 	combatEventCount: number
 	stats: CHAT.PlayerStats
-	lastSquadByTeam: [number | null, number | null]
+	// uniqueId of the squad the player is in now
+	squad: number | null
+	// the squad held when the player last left the match
+	exitSquad: number | null
+	// a disconnect is preceded by a PLAYER_LEFT_SQUAD at the same time, which must not count as leaving the squad
+	lastLeave: { uniqueId: number; time: number } | null
 }
 
 export function computeTeamAttribution(events: readonly CHAT.EventEnriched[], settings: Settings): MatchAttribution {
@@ -95,10 +97,11 @@ export function computeTeamAttribution(events: readonly CHAT.EventEnriched[], se
 				present: false,
 				openTeam: null,
 				openSince: 0,
-				everInSquad: false,
 				combatEventCount: 0,
 				stats: { kills: 0, wounds: 0, deaths: 0, teamkills: 0 },
-				lastSquadByTeam: [null, null],
+				squad: null,
+				exitSquad: null,
+				lastLeave: null,
 			}
 			tracked.set(id, entry)
 		} else {
@@ -123,6 +126,13 @@ export function computeTeamAttribution(events: readonly CHAT.EventEnriched[], se
 
 	const recordSquad = (squad: SM.RecentSquad) => squads.set(squad.uniqueId, SM.toRecentSquad(squad))
 
+	const leaveMatch = (entry: Tracked, time: number) => {
+		close(entry, time)
+		entry.present = false
+		entry.exitSquad = entry.lastLeave?.time === time ? entry.lastLeave.uniqueId : entry.squad
+		entry.squad = null
+	}
+
 	const applyRoster = (roster: SM.UniqueTeams, time: number) => {
 		for (const squad of roster.squads) recordSquad(squad)
 		const seen = new Set<SM.PlayerId>()
@@ -130,19 +140,14 @@ export function computeTeamAttribution(events: readonly CHAT.EventEnriched[], se
 			seen.add(SM.PlayerIds.getPlayerId(player.ids))
 			const entry = get(player)
 			if (!entry.present || entry.openTeam !== player.teamId) open(entry, player.teamId, time)
-			if (player.squadId !== null && player.teamId !== null) {
-				entry.everInSquad = true
-				const squad = roster.squads.find((s) => s.teamId === player.teamId && s.squadId === player.squadId)
-				if (squad) entry.lastSquadByTeam[player.teamId - 1] = squad.uniqueId
-			}
+			const squad =
+				player.squadId === null ? undefined : roster.squads.find((s) => s.teamId === player.teamId && s.squadId === player.squadId)
+			entry.squad = squad?.uniqueId ?? null
 		}
 		// the roster is definitive: anyone we thought was present but who is missing from it left while we
 		// weren't watching, and their open interval ends here
 		for (const [id, entry] of tracked) {
-			if (entry.present && !seen.has(id)) {
-				close(entry, time)
-				entry.present = false
-			}
+			if (entry.present && !seen.has(id)) leaveMatch(entry, time)
 		}
 	}
 
@@ -164,42 +169,29 @@ export function computeTeamAttribution(events: readonly CHAT.EventEnriched[], se
 				break
 			}
 			case 'PLAYER_DISCONNECTED': {
-				const entry = get(event.player)
-				close(entry, event.time)
-				entry.present = false
+				leaveMatch(get(event.player), event.time)
 				break
 			}
 			case 'PLAYER_CHANGED_TEAM': {
-				open(get(event.player), event.newTeamId, event.time)
+				const entry = get(event.player)
+				open(entry, event.newTeamId, event.time)
+				entry.squad = null
 				break
 			}
 			case 'SQUAD_CREATED': {
 				recordSquad(event.squad)
-				const entry = get(event.creator)
-				entry.everInSquad = true
-				entry.lastSquadByTeam[event.squad.teamId - 1] = event.squad.uniqueId
+				get(event.creator).squad = event.squad.uniqueId
 				break
 			}
 			case 'PLAYER_JOINED_SQUAD': {
 				recordSquad(event.squad)
-				const entry = get(event.player)
-				entry.everInSquad = true
-				entry.lastSquadByTeam[event.squad.teamId - 1] = event.squad.uniqueId
+				get(event.player).squad = event.squad.uniqueId
 				break
 			}
 			case 'PLAYER_LEFT_SQUAD': {
 				const entry = get(event.player)
-				if (entry.lastSquadByTeam[event.squad.teamId - 1] === event.squad.uniqueId) {
-					entry.lastSquadByTeam[event.squad.teamId - 1] = null
-				}
-				break
-			}
-			case 'SQUAD_DISBANDED': {
-				for (const entry of tracked.values()) {
-					if (entry.lastSquadByTeam[event.squad.teamId - 1] === event.squad.uniqueId) {
-						entry.lastSquadByTeam[event.squad.teamId - 1] = null
-					}
-				}
+				if (entry.squad === event.squad.uniqueId) entry.squad = null
+				entry.lastLeave = { uniqueId: event.squad.uniqueId, time: event.time }
 				break
 			}
 			case 'PLAYER_DIED':
@@ -251,7 +243,9 @@ export function computeTeamAttribution(events: readonly CHAT.EventEnriched[], se
 		// a player with no tracked team time can never be attributed, whatever the threshold
 		if (total === 0 || primaryMs < minTimeMs) exclusionReasons.push('low-team-time')
 		if (share !== null && share < settings.minTeamTimeShare) exclusionReasons.push('split-team-time')
-		if (!entry.everInSquad) exclusionReasons.push('no-squad')
+		const finalSquadId = entry.present ? entry.squad : entry.exitSquad
+		const finalSquad = finalSquadId === null ? null : (squads.get(finalSquadId) ?? null)
+		if (!finalSquad || finalSquad.teamId !== primaryTeamId) exclusionReasons.push('no-squad')
 		if (entry.combatEventCount === 0) exclusionReasons.push('no-combat')
 
 		players.push({
@@ -263,9 +257,9 @@ export function computeTeamAttribution(events: readonly CHAT.EventEnriched[], se
 			exclusionReasons,
 			eligible: exclusionReasons.length === 0,
 			stats: entry.stats,
-			lastSquadByTeam: entry.lastSquadByTeam,
+			finalSquad,
 		})
 	}
 
-	return { players, squads: [...squads.values()] }
+	return { players }
 }

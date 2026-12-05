@@ -171,7 +171,7 @@ describe('computeTeamAttribution eligibility', () => {
 		const attr = attributionOf(result, 'a')
 		expect(attr.exclusionReasons).toEqual([])
 		expect(attr.eligible).toBe(true)
-		expect(attr.lastSquadByTeam).toEqual([100, null])
+		expect(attr.finalSquad?.uniqueId).toBe(100)
 	})
 
 	it('excludes players who never joined a squad or never saw combat', () => {
@@ -239,7 +239,8 @@ describe('computeTeamAttribution eligibility', () => {
 		)
 		const attr = attributionOf(result, 'a')
 		expect(attr.primaryTeamId).toBe(1)
-		expect(attr.exclusionReasons).toEqual(['split-team-time'])
+		// switching teams also took a out of their team 1 squad
+		expect(attr.exclusionReasons).toEqual(['split-team-time', 'no-squad'])
 	})
 
 	it('a combat-only ghost has no team time and is excluded', () => {
@@ -252,8 +253,8 @@ describe('computeTeamAttribution eligibility', () => {
 	})
 })
 
-describe('computeTeamAttribution squad grouping', () => {
-	it('tracks the last squad per team and clears it on leave', () => {
+describe('computeTeamAttribution final squad', () => {
+	it('is the squad at the end of the round, so a player who left their squad has none', () => {
 		const squad = makeSquad(1, 1, 'a', 100)
 		const a = makePlayer('a', { teamId: 1 })
 		const result = TA.computeTeamAttribution(
@@ -261,8 +262,29 @@ describe('computeTeamAttribution squad grouping', () => {
 			OPEN,
 		)
 		const attr = attributionOf(result, 'a')
-		expect(attr.lastSquadByTeam).toEqual([null, null])
+		expect(attr.finalSquad).toBe(null)
+		expect(attr.exclusionReasons).toContain('no-squad')
+	})
+
+	it('is the squad held at disconnect for a player who left early', () => {
+		const squad = makeSquad(1, 1, 'a', 100)
+		const a = makePlayer('a', { teamId: 1 })
+		const result = TA.computeTeamAttribution(
+			[reset(0, [a]), joinedSquad(m(5), a, squad), leftSquad(m(10), a, squad), disconnected(m(10), a), endMarker(m(30))],
+			OPEN,
+		)
+		const attr = attributionOf(result, 'a')
+		expect(attr.finalSquad?.uniqueId).toBe(100)
 		expect(attr.exclusionReasons).not.toContain('no-squad')
-		expect(result.squads.map((s) => s.uniqueId)).toEqual([100])
+	})
+
+	it('follows a roster snapshot that shows the player squadless', () => {
+		const squad = makeSquad(1, 1, 'a', 100)
+		const a = makePlayer('a', { teamId: 1, squadId: 1 })
+		const result = TA.computeTeamAttribution(
+			[reset(0, [a], [squad]), reset(m(10), [{ ...a, squadId: null }], [squad]), endMarker(m(30))],
+			OPEN,
+		)
+		expect(attributionOf(result, 'a').finalSquad).toBe(null)
 	})
 })
