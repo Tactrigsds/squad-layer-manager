@@ -84,6 +84,21 @@ Rename the csv to give a custom build a version of its own, such as <code>layers
 Squad install and a mod with <a href="https://github.com/FabianFG/CUE4Parse">CUE4Parse</a>, and writes the maps, layers, faction
 setups, units and vehicles they define in the <a href="https://github.com/fantinodavide/SquadLayerList">SquadLayerList</a>
 format. It needs no Squad SDK, and works on whatever version of the game and mods is on disk.</p>
+<p>The extractor also writes a <code>FobRadio</code> block that SquadLayerList lacks: the FOB radios&#x27; bleed-out rules, which every
+radio inherits from <code>BP_ForwardBase</code>. SLM times a radio&#x27;s destruction from them, since the log never records one.
+Preprocess takes the block from the vanilla source only. A layer data pair built before the block existed falls back
+to the rules of Squad v10.6.3.</p>
+<p>Each layer played over flags also gets an <code>objectives</code> block, read from its world&#x27;s capture zones and graph:</p>
+<ul>
+<li><code>firstFlags</code> lists, per team, the flags linked to the team&#x27;s main. A RAAS layer lists every candidate zone of the
+clusters next to the main, because the game picks the lane and each cluster&#x27;s zone when the match starts.</li>
+<li><code>flagBleed</code>, <code>mercyBleed</code> and <code>captureTickets</code> record how tickets move with the flags. Each value is the layer&#x27;s
+override, else the default set by the owning actor blueprint&#x27;s component, else the component class&#x27;s own default.
+<code>captureTickets</code> holds a gain and a loss for a flag taken from the opponent, and another pair for a flag that
+nobody held. The block is absent where the layer turns capture tickets off.</li>
+</ul>
+<p>A world-partitioned layer keeps these actors in the layer&#x27;s own package, so both kinds of layer extract the same way.
+The extractor warns when an AAS, RAAS, Invasion or Skirmish layer yields no flags linked to its mains.</p>
 <p>The extractor needs the .NET 10 SDK, which the repo&#x27;s nix flake provides, and a Squad install. It looks for the game
 at <code>~/.local/share/Steam/steamapps/common/Squad</code>. Pass <code>--game &lt;squadInstall&gt;</code> for an install elsewhere. Run it from
 its directory:</p>
