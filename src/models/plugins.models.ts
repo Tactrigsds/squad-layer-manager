@@ -11,15 +11,54 @@ import type { MigrationDriver } from '@/server/migrate'
 // The runtime lives in src/systems/plugins.server.ts / plugins.client.ts.
 
 /**
- * The slm/* surface this build provides. A manifest declares the range it needs as `apiVersion`.
+ * The slm/* surface this build provides. A manifest declares the range it needs as `apiVersion`, and
+ * satisfiesApiVersion() matches that range against this.
  *
- * Pre-1.0, and semver's 0.x rule shifts every component one place left: the minor carries breaking
- * changes and additions move the patch. `pnpm api:report` enforces that against the report diff.
- * A minor bump therefore refuses every installed plugin until its manifest is bumped, tt-slm-plugins included.
- * The next breaking change goes to 1.0.0, after which a breaking change bumps the major and an addition the minor.
- * A bump also has to update the manifests in plugins/ and test/fixtures/plugin-hello.
+ * Bumps are set by hand. `pnpm api:report` refuses a changed report unless API_VERSION moved, and refuses a
+ * removed export unless the bump is breaking. Whether any other change breaks plugins is decided by the rules
+ * below, which follow Semantic Versioning for TypeScript Types (https://www.semver-ts.org).
+ *
+ * A breaking change moves the major, an addition the minor, and a fix the patch. A breaking bump refuses every
+ * installed plugin until its manifest is bumped, and has to update the manifests in plugins/ and
+ * test/fixtures/plugin-hello.
+ *
+ * A change is breaking when a plugin that typechecked and worked against the old version can fail to typecheck
+ * or behave differently against the new one. The direction a type flows decides most cases. A type SLM hands to
+ * a plugin, such as a return value, an event or an argument to a plugin's callback, may narrow but not widen. A
+ * type a plugin hands to SLM, such as an argument, a manifest field or a callback's return value, may widen but
+ * not narrow. A type that flows both ways, or that plugins also construct, can change in neither direction.
+ *
+ * Breaking:
+ * - removing or renaming an export, member or field, unless the old name stays as a deprecated alias
+ * - a new required parameter on an SLM function
+ * - a new required field in an object a plugin passes in or returns
+ * - a new member in a closed union that SLM hands out. A plugin that switches over the union with assertNever()
+ *   throws on the new member.
+ * - removing a member from a union that plugins pass in
+ * - a field SLM hands out becoming optional or nullable, or any other widened output type
+ * - a narrowed parameter type
+ * - an argument SLM stops passing to a plugin's callback
+ * - a new type parameter without a default
+ * - an unchanged signature with a changed meaning: other units, other timing, a hook firing in other cases, a
+ *   changed default, a value SLM no longer validates
+ *
+ * Additions:
+ * - a new export, overload, entry or slot
+ * - a new optional trailing parameter, or a new optional field in an object a plugin passes in
+ * - a new field in an object SLM hands out
+ * - a new member in a union that plugins pass in, or in an open union that SLM hands out
+ * - a new trailing argument to a plugin's callback
+ * - a widened parameter type or a narrowed return type
+ * - a new type parameter with a default
+ * - deprecating an export
+ *
+ * Fixes: behavior brought in line with the documented contract, and types corrected to match what the runtime
+ * already did. A fix is breaking when an installed plugin relies on the old behavior.
+ *
+ * An open union declares in its docstring that new members may be added. A plugin switching over an open union
+ * needs a default branch instead of assertNever(). Every other union is closed.
  */
-export const API_VERSION = { major: 0, minor: 25, patch: 1 }
+export const API_VERSION = { major: 1, minor: 0, patch: 0 }
 
 /** `API_VERSION` as a semver string, for the report header and anything shown to an admin. */
 export function formatApiVersion(): string {
@@ -37,7 +76,7 @@ export interface Manifest<ConfigSchema extends z.ZodObject<z.ZodRawShape> = z.Zo
 	id: PluginId
 	name: string
 	version: string
-	// the slm API versions this plugin works against, e.g. '^0.1' or '^1.2'
+	// the slm API versions this plugin works against, e.g. '^1.2'
 	apiVersion: string
 	description: string
 	configSchema: ConfigSchema
@@ -75,12 +114,7 @@ export function moduleName(pluginId: PluginId, submodule?: string): string {
 	return submodule ? `plugin:${pluginId}:${submodule}` : `plugin:${pluginId}`
 }
 
-/**
- * Whether this build satisfies a manifest's caret range ('^0.1', '^1.2', '^1.2.3'). Checked before
- * activation. Follows semver's 0.x rule, so `^0.1` admits 0.1.x and nothing else: below 1.0 a minor
- * bump is breaking, and accepting it here is what the check exists to prevent.
- */
-/** The range a new plugin declares: this build's major and minor, since below 1.0 a minor bump is breaking. */
+/** The range a new plugin declares: this build's major and minor. */
 export function currentApiRange(): string {
 	return `^${API_VERSION.major}.${API_VERSION.minor}`
 }
@@ -93,6 +127,10 @@ export function withCurrentApiRange(text: string): string {
 	return text.replace(API_RANGE_EXAMPLE, `$1${currentApiRange()}$2`)
 }
 
+/**
+ * Whether this build satisfies a manifest's caret range ('^1', '^1.2', '^1.2.3'): the same major, and at least the
+ * minor and patch the range names. Checked before activation.
+ */
 export function satisfiesApiVersion(range: string): boolean {
 	const match = /^\^(\d+)(?:\.(\d+))?(?:\.(\d+))?$/.exec(range)
 	if (!match) return false
@@ -100,7 +138,6 @@ export function satisfiesApiVersion(range: string): boolean {
 	const minor = match[2] === undefined ? 0 : Number(match[2])
 	const patch = match[3] === undefined ? 0 : Number(match[3])
 	if (major !== API_VERSION.major) return false
-	if (major === 0 && minor !== API_VERSION.minor) return false
 	if (minor > API_VERSION.minor) return false
 	return minor < API_VERSION.minor || patch <= API_VERSION.patch
 }
@@ -150,7 +187,7 @@ export const RuntimeInfoSchema = z.object({
 	name: z.string(),
 	description: z.string(),
 	version: z.string(),
-	// the slm api range the manifest declares, e.g. '^0.1'. Checked against API_VERSION before activation
+	// the slm api range the manifest declares, e.g. '^1.2'. Checked against API_VERSION before activation
 	apiVersion: z.string(),
 	enabled: z.boolean(),
 	status: StatusSchema,

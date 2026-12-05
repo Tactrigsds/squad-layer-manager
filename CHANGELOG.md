@@ -204,7 +204,7 @@ CONTRIBUTING.md).
 
 - **Breaking:** A plugin of your own that calls `slm/systems/layer-queries` must handle filters that cannot be applied through `problems`, and its manifest must declare plugin API 0.23. `query`, `componentValues`, `outOfPool` and `itemStatuses` no longer return `err:invalid-node`. A constraint whose filter cannot be applied is left out of the query, and the result lists it in `problems` (`statuses.problems` for `itemStatuses`), so a query on that filter alone matches every layer. `genVote` returns `err:invalid-choices` in place of `err:invalid-node`, with the index of each choice whose own constraints cannot be applied. A layer in a `query` or `genVote` result holds `null` in `constraints` for each constraint the query left out or did not evaluate, where it used to hold `false`.
 
-   Each error names the stored filter it is in and the path to the failing node. `describeNodeValidationError` in `slm/models/filter` writes one as a log line. The plugin guide's "Layer queries" section describes the new results. The tt-slm-plugins set ships an updated release alongside this one.
+   Each error names the stored filter it is in and the path to the failing node. `describeNodeValidationError` in `slm/models/filter` writes one as a log line. The plugin guide's "Layer queries" section describes the new results.
 
 - **Added:** Plugin API 0.22.2 lets a plugin time jobs from a match and derive its jobs from its config. `afterMatchStart` and `afterMatchEnd` in `slm/plugin/schedule` run a server job a set time after the server's match starts or ends. The server module's `jobs` export can be a function of the config, called again on each save, and a job's `label` and `description` name and describe it on the settings page. `execute` in `slm/systems/squad-rcon` runs a raw RCON command and records it in the audit log. Plugins built for 0.22.1 keep working.
 - **Added:** Plugin API 0.22.3 lets a plugin link to a rotation from outside SLM, such as in a Discord message. `pageUrl` in `slm/systems/rotation` returns the rotation page's address, built from `ORIGIN`. Plugins built for 0.22.2 keep working.
@@ -253,7 +253,7 @@ CONTRIBUTING.md).
 
 - **Breaking:** A plugin of your own that reads or writes SLM's database through `ctx.db()` must move to `slm/server/db`, which runs every statement synchronously. `ctx.db()` and `runTransaction` are removed, and plugin API 0.22 refuses a plugin built for 0.20.
 
-   The plugin guide's "Reading and writing your tables" section describes the new calls. The tt-slm-plugins set ships an updated release alongside this one.
+   The plugin guide's "Reading and writing your tables" section describes the new calls.
 
 - **Added:** Plugin API 0.22.1 lets a plugin post rich Discord messages and read a past match's events. `sendMessage` in `slm/systems/discord` posts embeds and attached files, `getMatchEvents` in `slm/systems/match-history` returns a match's activity feed, `listServers` in `slm/systems/settings` lists every server with its name and whether it is enabled or a sandbox, and the new `slm/server/svg-raster` draws an SVG to a PNG. Plugins built for 0.22.0 keep working.
 
@@ -628,7 +628,7 @@ CONTRIBUTING.md).
 
 ### For operators
 
-- **Breaking:** A plugin that is not built into SLM, tt-slm-plugins included, must be updated for plugin API 0.20, which changes what a layer id is. Update tt-slm-plugins along with SLM.
+- **Breaking:** A plugin that is not built into SLM must be updated for plugin API 0.20, which changes what a layer id is.
 
    SLM now stores a layer id as the layer's name and its two teams in the game's own words, such as
    `Narva_RAAS_v1:USA+CombinedArms:RGF+CombinedArms`. SLM rewrites the layer ids it stored before into this form: saved

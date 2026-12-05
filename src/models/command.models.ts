@@ -730,6 +730,7 @@ export const COMMAND_DECLARATIONS = {
 	}),
 }
 
+/** Open: new members may be added without a breaking plugin API bump (see API_VERSION). */
 export type CommandId = keyof typeof COMMAND_DECLARATIONS
 export const COMMAND_ID = z.enum(Object.keys(COMMAND_DECLARATIONS) as [CommandId, ...CommandId[]])
 export const COMMAND_IDS = Object.keys(COMMAND_DECLARATIONS) as CommandId[]

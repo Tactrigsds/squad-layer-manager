@@ -3,8 +3,8 @@ audience: operators
 kind: breaking
 ---
 
-A plugin that is not built into SLM, tt-slm-plugins included, must be updated for plugin API 0.20, which changes what a
-layer id is. Update tt-slm-plugins along with SLM.
+A plugin that is not built into SLM must be updated for plugin API 0.20, which changes what a
+layer id is.
 
 SLM now stores a layer id as the layer's name and its two teams in the game's own words, such as
 `Narva_RAAS_v1:USA+CombinedArms:RGF+CombinedArms`. SLM rewrites the layer ids it stored before into this form: saved

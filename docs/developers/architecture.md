@@ -968,13 +968,16 @@ zod schema, and rendered by the same schema-driven settings form as every other 
 where a plugin author would otherwise guess wrong (the team1/team2 <-> A/B normalization, what `getRecentMatches`
 holds, `dispatchOp` going through the same path as the web client), and left alone where the name already states it.
 
-**The contract is versioned mechanically.** `src/plugin-api/api-report.md` is a generated snapshot of every export
-reachable through the `slm/*` entries, with values carrying their resolved signatures. `pnpm api:report` regenerates it
-and refuses to write unless `API_VERSION` moved to match the diff (changed or removed lines are breaking, added lines
-additive). The diff is judged against origin/main's copy, so a branch bumps once. CI and the pre-push hook run
-`pnpm api:report:check`, which fails on a stale report or a missing bump. The report records exports and signatures,
-not the internal structure of named types. Reshaping a model type without renaming it is review's to catch, and the
-report diff flags the PR as touching the plugin API at all. [API versions](writing_plugins.md#api-versions) describes
+**The contract is versioned by hand, and a change to it is caught mechanically.** `src/plugin-api/api-report.md` is a
+generated snapshot of every export reachable through the `slm/*` entries, with values carrying their resolved
+signatures. `pnpm api:report` regenerates it and refuses to write unless `API_VERSION` moved: any changed line needs a
+bump, and a removed line needs a breaking one. Which component moves is chosen by the author, following the rules in
+the `API_VERSION` docstring (`src/models/plugins.models.ts`). The diff alone cannot decide that, since a new union
+member or a new field breaks plugins in one direction and not in the other. The diff is judged against origin/main's
+copy, so a branch bumps once. CI and the pre-push hook run `pnpm api:report:check`, which fails on a stale report or
+a missing bump. The report records exports and signatures, not the internal structure of named types. Reshaping a
+model type without renaming it, or changing behavior alone, is review's to catch, and the report diff flags the PR as
+touching the plugin API at all. [API versions](writing_plugins.md#api-versions) describes
 how a manifest's range is matched.
 
 **Plugin rpc.** A plugin's router is never mounted on the core router, which is frozen at module evaluation. Both

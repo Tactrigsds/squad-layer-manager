@@ -542,6 +542,7 @@ export type SyntheticEvent<P = SM.PlayerId> =
 	| TicketsChanged
 	| QueueChanged
 
+/** Open: new members may be added without a breaking plugin API bump (see API_VERSION). */
 export type Event<P = SM.PlayerId> =
 	| MapSet
 	| IngameVoteStarted
