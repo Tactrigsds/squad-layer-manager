@@ -646,7 +646,7 @@ export const GlobalSettingsSchema = z
 			SDoc.of({
 				label: t('Team Attribution'),
 				description: t(
-					'How players of a finished match are attributed to a team for the historical team breakdown: each player counts for the team they spent the most time on. These thresholds carve marginal players out of the breakdown chart; carved-out players still appear in the historical teams view, flagged. Players who never joined a squad or never took part in a kill or wound are always carved out.',
+					'How players of a finished match are attributed to a team for the historical team breakdown: each player counts for the team they spent the most time on. These thresholds carve marginal players out of the breakdown chart; carved-out players still appear in the historical teams view, flagged. Players who never took part in a kill or wound are always carved out, and so are players who were not in a squad on their team when the round ended, or when they left.',
 				),
 			}),
 		),

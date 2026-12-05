@@ -89,7 +89,7 @@ export const historicalSortTime = def('Time on team')
 export const countedOnly = def('Counted only')
 
 export const countedOnlyHint = def(
-	'Hide the players the team breakdown does not count: too little time on their team, time split too evenly between teams, never in a squad, or no kills, deaths or wounds',
+	'Hide the players the team breakdown does not count: too little time on their team, time split too evenly between teams, no squad at the end of the round, or no kills, deaths or wounds',
 )
 
 export const noHistoricalPlayersMatch = def('No players match')
@@ -103,7 +103,7 @@ export const notInBreakdown = def('Not counted in the team breakdown:')
 export const exclusionReasonLabels: Record<TA.ExclusionReason, TString> = {
 	'low-team-time': t('too little time on their team'),
 	'split-team-time': t('time split too evenly between teams'),
-	'no-squad': t('never joined a squad'),
+	'no-squad': t('not in a squad on their team at the end of the round, or when they left'),
 	'no-combat': t('no kills, deaths or wounds'),
 }
 
