@@ -675,6 +675,9 @@ export type TeamsRes<P = Player> = ({ code: 'ok'; polledAt: number; tickets: Tic
 // each team's tickets, team 1 first
 export type Tickets = [team1: number, team2: number]
 
+// the players waiting in the public and reserved join queues
+export type JoinQueue = [publicQueue: number, reservedQueue: number]
+
 export namespace Squads {
 	// identifies a squad across teams
 	export type Key = { squadId: SquadId; teamId: TeamId }

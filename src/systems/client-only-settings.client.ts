@@ -15,7 +15,7 @@ export const POPULATION_SPLITS: readonly PopulationSplit[] = ['activity', 'teams
 export type PopulationScale = 'max' | 'fitted'
 export const POPULATION_SCALES: readonly PopulationScale[] = ['max', 'fitted']
 // the parts of the population chart its legend can hide
-export type PopulationMark = 'active' | 'idle' | 'matchStart' | 'roundEnd'
+export type PopulationMark = 'active' | 'idle' | 'queue' | 'matchStart' | 'roundEnd'
 const NO_POPULATION_MARKS: readonly PopulationMark[] = []
 // mirrors the primary panel codes in models/user-presence.ts (kept as a literal union so this module stays dependency-free)
 export type PrimaryPanelTab = 'VIEWING_QUEUE' | 'VIEWING_TEAMS'

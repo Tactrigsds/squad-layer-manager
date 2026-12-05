@@ -258,3 +258,45 @@ describe('population churn', () => {
 		expect(samples[0].leaves).toEqual([0, 1, 0, 0])
 	})
 })
+
+describe('population join queue', () => {
+	const queueChanged = (time: number, publicQueue: number, reservedQueue = 0): CHAT.EventEnriched => ({
+		type: 'QUEUE_CHANGED',
+		publicQueue,
+		reservedQueue,
+		...base(time),
+	})
+
+	it('records both queues from the first QUEUE_CHANGED on, and averages a bucket over the samples that recorded them', () => {
+		const samples = Pop.sampleMatch([
+			reset(10_000, [makePlayer('a')]),
+			queueChanged(S + 5_000, 3, 1),
+			queueChanged(2 * S + 5_000, 6),
+			polled(3 * S),
+		])
+		expect(samples[0].queue).toEqual([null, 4, 6])
+
+		const buckets = Pop.emptyBuckets(0, 4 * S, 2 * S)
+		Pop.addToBuckets(buckets, samples, 0, 100)
+		expect(buckets.n).toEqual([1, 2])
+		expect(buckets.queueN).toEqual([0, 2])
+		expect(buckets.queue).toEqual([0, 10])
+		expect(buckets.queueMax).toEqual([0, 6])
+	})
+
+	it('reads samples stored before the queue was recorded as having none', () => {
+		const run: Pop.Run = {
+			start: 0,
+			team1: [1],
+			team2: [0],
+			total: [1],
+			idle: Activity.IDLE_STEPS_MIN.map(() => [0]),
+			joins: [0],
+			leaves: [0],
+		}
+		const buckets = Pop.emptyBuckets(0, S, S)
+		Pop.addToBuckets(buckets, [run], 0, 100)
+		expect(buckets.n).toEqual([1])
+		expect(buckets.queueN).toEqual([0])
+	})
+})

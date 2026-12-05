@@ -180,6 +180,8 @@ export type PopulationView = {
 	total: number[]
 	active: number[]
 	idle: number[]
+	// players waiting in the join queues, NaN where no sample recorded them
+	queue: number[]
 	sides: [number[], number[]]
 	// the first side's players minus the other side's
 	sideLead: number[]
@@ -210,6 +212,9 @@ type SharedPopulationStats = {
 	idleShare: number | null
 	gapAverage: number | null
 	gapMax: number | null
+	// over the samples that recorded the join queue
+	queueAverage: number | null
+	queuePeak: { value: number; at: number } | null
 }
 
 export type MatchPopulationStats = SharedPopulationStats & {
@@ -242,6 +247,9 @@ type PopulationSums = {
 	full: number
 	joins: number
 	leaves: number
+	queueSum: number
+	queueN: number
+	queuePeak: { value: number; at: number } | null
 	peak: { value: number; at: number } | null
 	low: { value: number; at: number } | null
 	// the first and last buckets holding samples
@@ -260,6 +268,9 @@ function sumBuckets(buckets: Pop.Buckets, idleRow: number, from: number, to: num
 		full: 0,
 		joins: 0,
 		leaves: 0,
+		queueSum: 0,
+		queueN: 0,
+		queuePeak: null,
 		peak: null,
 		low: null,
 		first: null,
@@ -279,6 +290,11 @@ function sumBuckets(buckets: Pop.Buckets, idleRow: number, from: number, to: num
 		sums.full += buckets.full[i]
 		sums.joins += buckets.joins[i]
 		sums.leaves += buckets.leaves[i]
+		if (buckets.queueN[i] > 0) {
+			sums.queueSum += buckets.queue[i]
+			sums.queueN += buckets.queueN[i]
+			if (!sums.queuePeak || buckets.queueMax[i] > sums.queuePeak.value) sums.queuePeak = { value: buckets.queueMax[i], at }
+		}
 		if (!sums.peak || buckets.max[i] > sums.peak.value) sums.peak = { value: buckets.max[i], at }
 		if (!sums.low || buckets.min[i] < sums.low.value) sums.low = { value: buckets.min[i], at }
 	}
@@ -286,7 +302,11 @@ function sumBuckets(buckets: Pop.Buckets, idleRow: number, from: number, to: num
 }
 
 function sharedStats(sums: PopulationSums): SharedPopulationStats {
-	if (sums.samples === 0) return { peak: null, average: null, fullShare: null, idleShare: null, gapAverage: null, gapMax: null }
+	const queue = {
+		queueAverage: sums.queueN > 0 ? sums.queueSum / sums.queueN : null,
+		queuePeak: sums.queuePeak,
+	}
+	if (sums.samples === 0) return { peak: null, average: null, fullShare: null, idleShare: null, gapAverage: null, gapMax: null, ...queue }
 	return {
 		peak: sums.peak,
 		average: sums.totalSum / sums.samples,
@@ -294,6 +314,7 @@ function sharedStats(sums: PopulationSums): SharedPopulationStats {
 		idleShare: sums.totalSum > 0 ? sums.idleSum / sums.totalSum : 0,
 		gapAverage: sums.gapSum / sums.samples,
 		gapMax: sums.gapMax,
+		...queue,
 	}
 }
 
@@ -390,6 +411,7 @@ function toView(
 	const mean = (sums: number[]) => sums.map((sum, i) => (buckets.n[i] > 0 ? sum / buckets.n[i] : NaN))
 	const total = mean(buckets.total)
 	const idle = mean(buckets.idle[idleRow])
+	const queue = buckets.queue.map((sum, i) => (buckets.queueN[i] > 0 ? sum / buckets.queueN[i] : NaN))
 	const sides: [number[], number[]] = [mean(buckets[sideKeys[0]]), mean(buckets[sideKeys[1]])]
 	const runs: [number, number][] = []
 	let from = -1
@@ -409,6 +431,7 @@ function toView(
 		total,
 		idle,
 		active: total.map((value, i) => value - idle[i]),
+		queue,
 		sides,
 		sideLead: sides[0].map((value, i) => value - sides[1][i]),
 		sideDisplays,

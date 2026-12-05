@@ -151,12 +151,18 @@ export const populationActive = def('Active')
 
 export const populationIdle = def('Idle')
 
+// players waiting in the server's join queues
+export const populationQueue = def('Queue')
+
+// the dashed line across the population chart at the server's player cap
+export const populationCapLine = def('Server full')
+
 export const populationMatchStart = def('Match start')
 
 export const populationRoundEnd = def('Round end')
 
 export const populationDescription = def(
-	'How many players were on the server over time. Pick Activity to split the players into active and idle players, or Teams to see how many more players one team had than the other, shaded in the larger team’s colour.',
+	'How many players were on the server over time. Pick Activity to split the players into active and idle players, with the players waiting in the join queue stacked on top, or Teams to see how many more players one team had than the other, shaded in the larger team’s colour.',
 )
 
 export const populationIdleRule = def(
@@ -180,7 +186,7 @@ export const noPlayersYet = def('No players yet')
 // the population chart's Stats view: one figure per entry, over everything the chosen range covers
 
 export const populationStat = def(
-	'{stat, select, start {At start} end {At round end} now {Now} peak {Peak} low {Lowest} average {Average} median {Median} full {Time full} idle {Idle} gap {Team gap} joins {Joins} leaves {Leaves} churn {Churn} matches {Matches} other {{stat}}}',
+	'{stat, select, start {At start} end {At round end} now {Now} peak {Peak} low {Lowest} average {Average} median {Median} full {Time full} idle {Idle} gap {Team gap} joins {Joins} leaves {Leaves} churn {Churn} queue {Queue} matches {Matches} other {{stat}}}',
 	(
 		stat:
 			| 'start'
@@ -196,6 +202,7 @@ export const populationStat = def(
 			| 'joins'
 			| 'leaves'
 			| 'churn'
+			| 'queue'
 			| 'matches',
 	) => ({ stat }),
 )
@@ -213,6 +220,8 @@ export const populationStatIdleDetail = def('of the players, on average')
 export const populationStatGapDetail = def('largest {gap}', (gap: number) => ({ gap }))
 
 export const populationStatChurnDetail = def('of the players leave each hour')
+
+export const populationStatQueueDetail = def('on average, peak {peak}', (peak: number) => ({ peak }))
 
 export const populationMatchStatsHint = def(
 	'The figures cover the round, from its start to where it ended. Team gap is the difference between the two teams’ player counts. Joins and leaves count the players who connected and disconnected during the round.',

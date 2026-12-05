@@ -810,6 +810,7 @@ function PopulationChart(props: { stores: SquadServerFrame.KeyProp; historicalEv
 	const show = {
 		active: !hidden.includes('active'),
 		idle: !hidden.includes('idle'),
+		queue: !hidden.includes('queue'),
 		matchStart: range !== 'match' && !hidden.includes('matchStart'),
 		roundEnd: !hidden.includes('roundEnd'),
 	}
@@ -820,6 +821,7 @@ function PopulationChart(props: { stores: SquadServerFrame.KeyProp; historicalEv
 			legendItems = [
 				{ key: 'active', mark: swatch(Pop.COLORS.active), label: tr.text(MH_Msgs.populationActive()), toggle: 'active' },
 				{ key: 'idle', mark: <IdleSwatch />, label: tr.text(MH_Msgs.populationIdle()), toggle: 'idle' },
+				{ key: 'queue', mark: swatch(Pop.COLORS.queue), label: tr.text(MH_Msgs.populationQueue()), toggle: 'queue' },
 			]
 			break
 		case 'teams':
@@ -975,6 +977,11 @@ function PopulationStats(props: { view: StatsModels.PopulationView }) {
 		value: stats.idleShare === null ? null : percent(stats.idleShare),
 		detail: tr.text(MH_Msgs.populationStatIdleDetail()),
 	} as const
+	const queue = {
+		key: 'queue',
+		value: figure(stats.queueAverage),
+		detail: stats.queuePeak === null ? undefined : tr.text(MH_Msgs.populationStatQueueDetail(stats.queuePeak.value)),
+	} as const
 	const gap = {
 		key: 'gap',
 		value: figure(stats.gapAverage),
@@ -994,6 +1001,7 @@ function PopulationStats(props: { view: StatsModels.PopulationView }) {
 				gap,
 				{ key: 'joins', value: stats.joins === null ? null : String(stats.joins) },
 				{ key: 'leaves', value: stats.leaves === null ? null : String(stats.leaves) },
+				queue,
 			]
 			break
 		case 'range':
@@ -1012,6 +1020,7 @@ function PopulationStats(props: { view: StatsModels.PopulationView }) {
 					value: stats.churnPerHour === null ? null : percent(stats.churnPerHour),
 					detail: tr.text(MH_Msgs.populationStatChurnDetail()),
 				},
+				queue,
 				{ key: 'matches', value: String(stats.matches) },
 			]
 			break
@@ -1066,6 +1075,7 @@ function PopulationLines(props: {
 				{row(tr.text(MH_Msgs.populationPlayers()), view.total[i])}
 				{row(tr.text(MH_Msgs.populationActive()), view.active[i], Pop.COLORS.active)}
 				{row(tr.text(MH_Msgs.populationIdle()), view.idle[i], undefined, true)}
+				{Number.isFinite(view.queue[i]) && row(tr.text(MH_Msgs.populationQueue()), view.queue[i], Pop.COLORS.queue)}
 				<span className="h-px bg-line-soft my-0.5" />
 				{view.sideDisplays.map((side, s) => row(side.label, view.sides[s][i], side.color))}
 			</div>
@@ -1077,6 +1087,7 @@ function PopulationLines(props: {
 			view={view}
 			split={props.split}
 			yMax={props.yMax}
+			cap={{ value: view.cap, label: tr.text(MH_Msgs.populationCapLine()) }}
 			formatX={formatX}
 			xTicks={xTicks}
 			show={props.show}

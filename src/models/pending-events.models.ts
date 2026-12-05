@@ -25,6 +25,8 @@ type TeamsUpdateEvent = {
 	id: number
 	teams: SM.Teams
 	tickets: SM.Tickets | null
+	// the join queues from the latest ShowServerInfo, which polls apart from ListPlayers
+	queue: SM.JoinQueue | null
 	time: number
 	polledAt: number
 }
@@ -280,6 +282,9 @@ export type State = {
 	// the tickets the last TICKETS_CHANGED reported, so a poll only emits one when they move
 	lastTickets: { matchId: number; tickets: SM.Tickets } | null
 
+	// the join queues the last QUEUE_CHANGED reported, so a poll only emits one when they move
+	lastQueue: { matchId: number; queue: SM.JoinQueue } | null
+
 	// the polledAt of the newest teams update this pipeline has processed
 	teamsPolledThrough: number | null
 
@@ -353,6 +358,7 @@ export function init(opts: {
 		destruction: DSTR.init(),
 		vehicleSeats: VS.init(),
 		lastTickets: null,
+		lastQueue: null,
 		teamsPolledThrough: null,
 		nonSyncedSince: null,
 		expectedNewLayer: null,
@@ -504,12 +510,27 @@ export function onRconEvent(state: State, event: SM.RconEvents.Event) {
 // `polledAt` (ListPlayers issue time) defaults to `time` (receive time) for callers that don't distinguish the
 // two -- collapsing them just reverts to receive-time boundary gating, the pre-fix behavior. Production always
 // passes a distinct polledAt so an in-flight-across-a-roll response is gated correctly; see TeamsUpdateEvent.
-export function onTeamsPolled(state: State, teams: SM.Teams, time: number, polledAt: number = time, tickets: SM.Tickets | null = null) {
+export function onTeamsPolled(
+	state: State,
+	teams: SM.Teams,
+	time: number,
+	polledAt: number = time,
+	tickets: SM.Tickets | null = null,
+	queue: SM.JoinQueue | null = null,
+) {
 	const lastEvent = state.eventBufs.teamsUpdates.at(-1)
 	if (!!lastEvent && lastEvent.time > time) {
 		throw new Error(`Teams polled with time ${time} is older than last event time ${lastEvent.time}`)
 	}
-	state.eventBufs.teamsUpdates.push({ type: 'TEAMS_UPDATE', id: Gen.next(state.counters.pendingEventId), teams, tickets, time, polledAt })
+	state.eventBufs.teamsUpdates.push({
+		type: 'TEAMS_UPDATE',
+		id: Gen.next(state.counters.pendingEventId),
+		teams,
+		tickets,
+		queue,
+		time,
+		polledAt,
+	})
 }
 
 // Builds an event: stamps expectation attribution, then persists it to get its id. Called at the point each
@@ -2039,6 +2060,13 @@ async function reconcileTeamsUpdate(state: State, event: TeamsUpdateEvent, out: 
 	if (tickets && (tickets[0] !== last?.[0] || tickets[1] !== last?.[1])) {
 		state.lastTickets = { matchId: base.matchId, tickets }
 		await emitUnapplied(state, out, { type: 'TICKETS_CHANGED', team1Tickets: tickets[0], team2Tickets: tickets[1], ...base })
+	}
+
+	const queue = event.queue
+	const lastQueue = state.lastQueue?.matchId === base.matchId ? state.lastQueue.queue : null
+	if (queue && (queue[0] !== lastQueue?.[0] || queue[1] !== lastQueue?.[1])) {
+		state.lastQueue = { matchId: base.matchId, queue }
+		await emitUnapplied(state, out, { type: 'QUEUE_CHANGED', publicQueue: queue[0], reservedQueue: queue[1], ...base })
 	}
 
 	let emittedEvent = false

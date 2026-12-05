@@ -650,6 +650,8 @@ async function setupManagedServer(ctx: C.Db & CS.AbortSignal, serverState: SS.Se
 					if (teamsRes.code !== 'ok') return teamsRes
 					const receivedAt = Date.now()
 					const ctx = SquadServer.resolveCtx(CS.addSignal(SquadServer.getBaseCtx(), signal), serverId)
+					const info = server.serverInfo$.value
+					const queue: SM.JoinQueue | null = info ? [info.queueLength ?? 0, info.reserveQueueLength ?? 0] : null
 					await SquadServerIngest.collectEvents(ctx, () => {
 						PendingEvents.onTeamsPolled(
 							server.eventState,
@@ -657,6 +659,7 @@ async function setupManagedServer(ctx: C.Db & CS.AbortSignal, serverState: SS.Se
 							receivedAt,
 							teamsRes.polledAt,
 							teamsRes.tickets,
+							queue,
 						)
 					})
 				}),

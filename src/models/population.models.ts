@@ -21,7 +21,9 @@ export const SAMPLER_VERSION = 2
  * Consecutive samples SAMPLE_STEP_MS apart, the first at `start` (ms since the epoch). Columnar, since one is
  * stored per match. `idle[k][i]` counts the players idle at sample i under the threshold IDLE_STEPS_MIN[k], so each
  * row is a subset of the one before it. `joins[i]` and `leaves[i]` count the players who connected and disconnected
- * since the sample before; a roster restated at a match start or a reconnect counts as neither.
+ * since the sample before; a roster restated at a match start or a reconnect counts as neither. `queue[i]` counts
+ * the players waiting in both join queues, null until the match's first QUEUE_CHANGED. Samples stored before SLM
+ * recorded the queue have no `queue`.
  */
 export type Run = {
 	start: number
@@ -31,6 +33,7 @@ export type Run = {
 	idle: number[][]
 	joins: number[]
 	leaves: number[]
+	queue?: (number | null)[]
 }
 
 // A match's samples. A match has several runs when SLM lost its RCON connection partway through: nothing is known
@@ -54,10 +57,12 @@ type Sampler = {
 	// connects and disconnects since the last sample
 	joins: number
 	leaves: number
+	// both join queues, as the last QUEUE_CHANGED reported them
+	queue: number | null
 }
 
 function createSampler(): Sampler {
-	return { players: new Map(), activity: Activity.init(), runs: [], nextAt: null, joins: 0, leaves: 0 }
+	return { players: new Map(), activity: Activity.init(), runs: [], nextAt: null, joins: 0, leaves: 0, queue: null }
 }
 
 const IDLE_MS = IDLE_STEPS_MIN.map((minutes) => minutes * 60_000)
@@ -65,7 +70,7 @@ const IDLE_MS = IDLE_STEPS_MIN.map((minutes) => minutes * 60_000)
 function takeSample(sampler: Sampler, at: number) {
 	let run = sampler.runs[sampler.runs.length - 1]
 	if (!run || run.start + run.total.length * SAMPLE_STEP_MS !== at) {
-		run = { start: at, team1: [], team2: [], total: [], idle: IDLE_STEPS_MIN.map(() => []), joins: [], leaves: [] }
+		run = { start: at, team1: [], team2: [], total: [], idle: IDLE_STEPS_MIN.map(() => []), joins: [], leaves: [], queue: [] }
 		sampler.runs.push(run)
 	}
 	let team1 = 0
@@ -84,6 +89,7 @@ function takeSample(sampler: Sampler, at: number) {
 	for (let k = 0; k < idle.length; k++) run.idle[k].push(idle[k])
 	run.joins.push(sampler.joins)
 	run.leaves.push(sampler.leaves)
+	run.queue?.push(sampler.queue)
 	sampler.joins = 0
 	sampler.leaves = 0
 }
@@ -125,6 +131,9 @@ function applyEvent(sampler: Sampler, event: CHAT.EventEnriched) {
 			break
 		case 'RCON_DISCONNECTED':
 			sampler.nextAt = null
+			break
+		case 'QUEUE_CHANGED':
+			sampler.queue = event.publicQueue + event.reservedQueue
 			break
 		case 'PLAYER_CONNECTED':
 		case 'PLAYER_RECONCILED':
@@ -208,6 +217,7 @@ function copyRuns(runs: readonly Run[]): Run[] {
 		idle: run.idle.map((row) => [...row]),
 		joins: [...run.joins],
 		leaves: [...run.leaves],
+		queue: run.queue && [...run.queue],
 	}))
 }
 
@@ -222,6 +232,7 @@ function sameRuns(a: readonly Run[], b: readonly Run[]) {
 		if (last < 0) continue
 		if (x.total[last] !== y.total[last] || x.team1[last] !== y.team1[last] || x.team2[last] !== y.team2[last]) return false
 		if (x.joins[last] !== y.joins[last] || x.leaves[last] !== y.leaves[last]) return false
+		if (x.queue?.[last] !== y.queue?.[last]) return false
 		for (let k = 0; k < x.idle.length; k++) if (x.idle[k][last] !== y.idle[k][last]) return false
 	}
 	return true
@@ -286,8 +297,8 @@ export function live(state: CHAT.ChatState, matchId: number): Samples {
 // the player cap a server that reports none is taken to have
 export const DEFAULT_MAX_PLAYERS = 100
 
-// the population chart's colours for active players, the hatch over idle ones, and the total line
-export const COLORS = { active: '#3987e5', idleStroke: '#7fb0f0', total: '#8fbaf2' }
+// the population chart's colours for active players, the hatch over idle ones, the total line and the join queue
+export const COLORS = { active: '#3987e5', idleStroke: '#7fb0f0', total: '#8fbaf2', queue: '#e5a039' }
 
 // ---- ranges ----
 
@@ -307,7 +318,8 @@ export const BUCKET_MS: Record<Range, number> = { '6h': 60_000, '24h': 5 * 60_00
  * `teamA` and `teamB` are the teams normalized by each match's ordinal parity, which only a per-match sum can do.
  * `max` and `min` are the bucket's highest and lowest total, so a peak survives the averaging, and `min` is EMPTY_MIN
  * in an empty bucket. `gap` sums the difference between the teams, `gapMax` holds its largest, and `full` counts the
- * samples at or above the player cap.
+ * samples at or above the player cap. `queue` sums the join queue over the `queueN` samples that recorded it, and
+ * `queueMax` holds its largest.
  */
 export type Buckets = {
 	start: number
@@ -326,6 +338,9 @@ export type Buckets = {
 	full: number[]
 	joins: number[]
 	leaves: number[]
+	queue: number[]
+	queueN: number[]
+	queueMax: number[]
 }
 
 export const EMPTY_MIN = Number.MAX_SAFE_INTEGER
@@ -350,6 +365,9 @@ export function emptyBuckets(start: number, end: number, bucketMs: number): Buck
 		full: zeros(),
 		joins: zeros(),
 		leaves: zeros(),
+		queue: zeros(),
+		queueN: zeros(),
+		queueMax: zeros(),
 	}
 }
 
@@ -380,6 +398,12 @@ export function addToBuckets(buckets: Buckets, samples: Samples, parity: number,
 			if (total >= cap) buckets.full[b]++
 			buckets.joins[b] += run.joins[i]
 			buckets.leaves[b] += run.leaves[i]
+			const queue = run.queue?.[i]
+			if (queue != null) {
+				buckets.queue[b] += queue
+				buckets.queueN[b]++
+				if (queue > buckets.queueMax[b]) buckets.queueMax[b] = queue
+			}
 		}
 	}
 }
@@ -415,5 +439,8 @@ export function mergeBuckets(into: Buckets, other: Buckets): Buckets {
 		full: add(into.full, other.full),
 		joins: add(into.joins, other.joins),
 		leaves: add(into.leaves, other.leaves),
+		queue: add(into.queue, other.queue),
+		queueN: add(into.queueN, other.queueN),
+		queueMax: most(into.queueMax, other.queueMax),
 	}
 }

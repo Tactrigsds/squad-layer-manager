@@ -8,7 +8,7 @@ import type * as StatsModels from '@/models/stats-panel.models'
 
 import { useMeasuredSize } from './measure'
 
-const { active: ACTIVE_COLOR, idleStroke: IDLE_STROKE, total: TOTAL_COLOR } = Pop.COLORS
+const { active: ACTIVE_COLOR, idleStroke: IDLE_STROKE, total: TOTAL_COLOR, queue: QUEUE_COLOR } = Pop.COLORS
 
 const AXIS_FONT = 10
 const AXIS_HEIGHT = 16
@@ -22,18 +22,22 @@ const FLAG = 'l6 3 l-6 3 Z'
  * plots how many more players one side has than the other, centred on zero and shaded in the larger side's colour.
  * Each match is a band: a solid line where it started, flagged and named when there is room, a dashed line where its
  * round ended, and the stretch from round end to the next match darkened. The displayed match is outlined with its
- * start. `show` turns each of these off, and with the active players hidden the idle ones sit
- * on the axis. Hovering shows a crosshair and `renderTooltip` for the bucket under it; clicking selects that band.
+ * start. The activity split stacks the players waiting in the join queue on the total. `show` turns each of these
+ * off, and with the active players hidden the idle ones sit on the axis. `cap` marks the server's player cap with a
+ * dashed line and a tick, so a queue stacked past it reads as players waiting for a slot. Hovering shows a crosshair and
+ * `renderTooltip` for the bucket under it; clicking selects that band.
  */
 export function PopulationChart(props: {
 	view: StatsModels.PopulationView
 	split: 'activity' | 'teams'
 	// the y axis's top when it should hold more than the players drawn, such as the server's player cap; ignored by teams
 	yMax?: number
+	// the player cap, marked where it falls on the axis; ignored by teams
+	cap?: { value: number; label: string }
 	formatX: (time: number) => string
 	xTicks: (start: number, end: number, targetTicks: number) => number[]
 	// matchStart is off for a single match, whose start is the axis's left edge
-	show: { active: boolean; idle: boolean; matchStart: boolean; roundEnd: boolean }
+	show: { active: boolean; idle: boolean; queue: boolean; matchStart: boolean; roundEnd: boolean }
 	onSelectBand?: (band: StatsModels.PopulationBand) => void
 	renderTooltip: (index: number, band: StatsModels.PopulationBand | undefined) => React.ReactNode
 	ariaLabel: string
@@ -49,8 +53,12 @@ export function PopulationChart(props: {
 	const showBandStarts = props.show.matchStart
 	const showRoundEnds = props.show.roundEnd
 
+	const showQueue = !signed && props.show.queue
+	// the top of the queue stacked on the total, which is the total where no sample recorded the queue
+	const queued = showQueue ? view.total.map((total, i) => total + (Number.isFinite(view.queue[i]) ? view.queue[i] : 0)) : view.total
+
 	let maxY = 0
-	for (const v of signed ? view.sideLead : view.total) if (Math.abs(v) > maxY) maxY = Math.abs(v)
+	for (const v of signed ? view.sideLead : queued) if (Math.abs(v) > maxY) maxY = Math.abs(v)
 
 	const top = TOP_PAD + (showBandStarts ? BAND_LABEL_HEIGHT : 0)
 	const plotHeight = height - AXIS_HEIGHT - top
@@ -59,7 +67,13 @@ export function PopulationChart(props: {
 		? Chart.signedAxis(Math.max(1, maxY), Math.max(1, Math.floor(targetYTicks / 2)))
 		: { min: 0, ...Chart.axis(Math.max(maxY, props.yMax ?? 0), targetYTicks, { integer: true }) }
 	const formatY = (value: number) => (signed && value > 0 ? `+${value}` : String(value))
-	const left = Math.ceil(Math.max(...yAxis.ticks.map((tick) => Chart.estimateNumeralsWidth(formatY(tick), AXIS_FONT)))) + 6
+	const cap = !signed && props.cap && props.cap.value > 0 && props.cap.value <= yAxis.max ? props.cap : null
+	// the cap takes the place of any tick too close to it to label
+	const minTickGap = ((AXIS_FONT + 2) * (yAxis.max - yAxis.min)) / Math.max(1, plotHeight)
+	const yTicks = cap
+		? [...yAxis.ticks.filter((tick) => tick === 0 || Math.abs(tick - cap.value) >= minTickGap), cap.value].sort((a, b) => a - b)
+		: yAxis.ticks
+	const left = Math.ceil(Math.max(...yTicks.map((tick) => Chart.estimateNumeralsWidth(formatY(tick), AXIS_FONT)))) + 6
 	const right = 6
 	const plotWidth = width - left - right
 	const ready = plotWidth >= MIN_PLOT && plotHeight >= MIN_PLOT
@@ -137,8 +151,8 @@ export function PopulationChart(props: {
 						),
 				)}
 				<g className="text-line-soft" stroke="currentColor" strokeWidth={1}>
-					{yAxis.ticks.map((tick) =>
-						tick === 0 ? null : (
+					{yTicks.map((tick) =>
+						tick === 0 || tick === cap?.value ? null : (
 							<line
 								key={tick}
 								x1={left}
@@ -171,6 +185,10 @@ export function PopulationChart(props: {
 						{props.show.idle &&
 							(props.show.active ? area(view.total, view.active) : area(view.idle, null)).map(({ from, d }) => (
 								<path key={`idle-${from}`} d={d} fill={`url(#${hatchId})`} />
+							))}
+						{showQueue &&
+							area(queued, view.total).map(({ from, d }) => (
+								<path key={`queue-${from}`} d={d} fill={QUEUE_COLOR} fillOpacity={0.45} />
 							))}
 						{line(view.total).map(({ from, d }) => (
 							<path key={`total-${from}`} d={d} fill="none" stroke={TOTAL_COLOR} strokeWidth={2} strokeLinejoin="round" />
@@ -209,6 +227,22 @@ export function PopulationChart(props: {
 							/>
 						))}
 					</>
+				)}
+				{cap && (
+					<g className="text-text-2" pointerEvents="none">
+						<line
+							x1={left}
+							x2={left + plotWidth}
+							y1={Math.round(yToPx(cap.value)) + 0.5}
+							y2={Math.round(yToPx(cap.value)) + 0.5}
+							stroke="currentColor"
+							strokeWidth={1}
+							strokeDasharray="5 3"
+						/>
+						<text x={left + 4} y={yToPx(cap.value) - 4} fontSize={AXIS_FONT} className="fill-current">
+							{cap.label}
+						</text>
+					</g>
 				)}
 				<g className="text-text-2" stroke="currentColor" strokeWidth={1.5}>
 					{view.bands.map((band) =>
@@ -251,8 +285,15 @@ export function PopulationChart(props: {
 				)}
 				<line className="text-ctl-hi" stroke="currentColor" x1={left} x2={left + plotWidth} y1={bottom + 0.5} y2={bottom + 0.5} />
 				<g className="fill-current text-text-3 font-mono" fontSize={AXIS_FONT}>
-					{yAxis.ticks.map((tick) => (
-						<text key={tick} x={left - 4} y={yToPx(tick)} textAnchor="end" dominantBaseline="central">
+					{yTicks.map((tick) => (
+						<text
+							key={tick}
+							x={left - 4}
+							y={yToPx(tick)}
+							textAnchor="end"
+							dominantBaseline="central"
+							className={cn(tick === cap?.value && 'fill-text-2 font-bold')}
+						>
 							{formatY(tick)}
 						</text>
 					))}
@@ -281,6 +322,7 @@ export function PopulationChart(props: {
 							? [
 									...(props.show.active ? [{ key: 'active', value: view.active[hover], color: ACTIVE_COLOR }] : []),
 									{ key: 'total', value: view.total[hover], color: TOTAL_COLOR },
+									...(showQueue && view.queue[hover] > 0 ? [{ key: 'queue', value: queued[hover], color: QUEUE_COLOR }] : []),
 								]
 							: [{ key: 'lead', value: view.sideLead[hover], color: view.sideDisplays[view.sideLead[hover] >= 0 ? 0 : 1].color }]
 						).map((dot) => (

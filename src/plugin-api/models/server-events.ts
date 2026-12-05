@@ -39,6 +39,7 @@ export type {
 	SquadDisbanded,
 	SquadRenamed,
 	TeamsPolledUpdate,
+	QueueChanged,
 	TicketsChanged,
 	UnpossessedAdminCamera,
 	VehicleDamaged,
