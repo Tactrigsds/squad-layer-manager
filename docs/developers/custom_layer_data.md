@@ -63,6 +63,23 @@ Squad install and a mod with [CUE4Parse](https://github.com/FabianFG/CUE4Parse),
 setups, units and vehicles they define in the [SquadLayerList](https://github.com/fantinodavide/SquadLayerList)
 format. It needs no Squad SDK, and works on whatever version of the game and mods is on disk.
 
+The extractor also writes a `FobRadio` block that SquadLayerList lacks: the FOB radios' bleed-out rules, which every
+radio inherits from `BP_ForwardBase`. SLM times a radio's destruction from them, since the log never records one.
+Preprocess takes the block from the vanilla source only. A layer data pair built before the block existed falls back
+to the rules of Squad v10.6.3.
+
+Each layer played over flags also gets an `objectives` block, read from its world's capture zones and graph:
+
+- `firstFlags` lists, per team, the flags linked to the team's main. A RAAS layer lists every candidate zone of the
+  clusters next to the main, because the game picks the lane and each cluster's zone when the match starts.
+- `flagBleed`, `mercyBleed` and `captureTickets` record how tickets move with the flags. Each value is the layer's
+  override, else the default set by the owning actor blueprint's component, else the component class's own default.
+  `captureTickets` holds a gain and a loss for a flag taken from the opponent, and another pair for a flag that
+  nobody held. The block is absent where the layer turns capture tickets off.
+
+A world-partitioned layer keeps these actors in the layer's own package, so both kinds of layer extract the same way.
+The extractor warns when an AAS, RAAS, Invasion or Skirmish layer yields no flags linked to its mains.
+
 The extractor needs the .NET 10 SDK, which the repo's nix flake provides, and a Squad install. It looks for the game
 at `~/.local/share/Steam/steamapps/common/Squad`. Pass `--game <squadInstall>` for an install elsewhere. Run it from
 its directory:

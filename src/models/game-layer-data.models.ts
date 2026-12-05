@@ -135,6 +135,32 @@ export const TeamSchema = z.object({
 })
 export type Team = z.infer<typeof TeamSchema>
 
+// How a layer's tickets move with its flags. Each block is absent where the layer has no component for it.
+export const ObjectivesSchema = z.object({
+	// by team, the names of the flags linked to its main, which the enemy holds every flag once it captures. Every
+	// candidate of a RAAS cluster is listed, since the active one is picked when the match starts. Absent without
+	// mercyBleed.
+	firstFlags: z.object({ team1: z.array(z.string()), team2: z.array(z.string()) }).optional(),
+	// tickets are negative, taken every intervalSeconds per lost flag
+	flagBleed: z
+		.object({
+			tickets: z.number(),
+			intervalSeconds: z.number(),
+			countNeutralizedAsLost: z.boolean(),
+			overUnevenFlag: z.boolean(),
+		})
+		.optional(),
+	// tickets are negative, taken every intervalSeconds from a team whose enemy holds every flag
+	mercyBleed: z.object({ tickets: z.number(), intervalSeconds: z.number() }).optional(),
+	// gain and loss are for a flag taken from the opponent, the initialNeutral pair for one nobody held or the team's own
+	// retaken. The gain goes to the capturing team and the loss to its enemy. Absent where the layer turns them off.
+	// initialNeutralLoss is absent in exports that predate it.
+	captureTickets: z
+		.object({ gain: z.number(), loss: z.number(), initialNeutralGain: z.number(), initialNeutralLoss: z.number().optional() })
+		.optional(),
+})
+export type Objectives = z.infer<typeof ObjectivesSchema>
+
 export const MapSchema = z.object({
 	levelName: z.string(),
 	gamemode: z.string(),
@@ -148,6 +174,8 @@ export const MapSchema = z.object({
 	worldPartitioned: z.boolean().nullable().optional(),
 	mapId: z.string(),
 	teamConfigs: z.object({ team1: TeamSchema.optional(), team2: TeamSchema.optional() }),
+	// absent for gamemodes played without flags, and in exports that predate the field
+	objectives: ObjectivesSchema.optional(),
 })
 export type Map = z.infer<typeof MapSchema>
 
@@ -194,6 +222,18 @@ const UnitSchemaBase = z.object({
 })
 export type Unit = z.infer<typeof UnitSchemaBase> & { type: string | null }
 
+// A FOB radio taken down to enterBleedingHealth starts bleeding out, and is destroyed bleedOutSeconds later unless
+// it is repaired to exitBleedingHealth first.
+export const FobRadioSchema = z.object({
+	enterBleedingHealth: z.number(),
+	exitBleedingHealth: z.number(),
+	bleedOutSeconds: z.number(),
+})
+export type FobRadio = z.infer<typeof FobRadioSchema>
+
+// the rules as of Squad v10.6.3, for layer data extracted before the extractor read them
+export const DEFAULT_FOB_RADIO: FobRadio = { enterBleedingHealth: 24, exitBleedingHealth: 50, bleedOutSeconds: 75 }
+
 export function createRootSchema(vocab: ReadonlySet<string>, overrides: Record<string, string> = {}) {
 	const UnitSchema = UnitSchemaBase.transform((unit): Unit => ({
 		...unit,
@@ -213,10 +253,11 @@ export function createRootSchema(vocab: ReadonlySet<string>, overrides: Record<s
 				}),
 			)
 			.pipe(z.record(UnitId, UnitSchema)),
+		FobRadio: FobRadioSchema.optional(),
 	})
 }
 
-export type Root = { Maps: Map[]; Units: Record<string, Unit> }
+export type Root = { Maps: Map[]; Units: Record<string, Unit>; FobRadio?: FobRadio }
 
 function fixFactions(faction: string) {
 	if (faction === 'INS') return 'MEI'

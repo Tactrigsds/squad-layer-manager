@@ -285,6 +285,16 @@ export async function execute<V extends SB.SandboxVerb>(host: SandboxHost, verb:
 			world.damageRadio(requirePlayer(host, attacker), blueprint, hits)
 			return `${attacker} hit ${blueprint} ${hits} time(s), then took it down to minimum health`
 		}
+		case 'capture-flag': {
+			const { teamId, flagName } = input as SB.SandboxVerbInput<'capture-flag'>
+			world.captureFlag(teamId, flagName)
+			return `team ${teamId} captured ${flagName}`
+		}
+		case 'neutralize-flag': {
+			const { teamId, flagName } = input as SB.SandboxVerbInput<'neutralize-flag'>
+			world.neutralizeFlag(teamId, flagName)
+			return `team ${teamId} neutralized ${flagName}`
+		}
 		case 'end': {
 			const { winnerTeamId } = input as SB.SandboxVerbInput<'end'>
 			host.emu.endMatchAndRoll(winnerTeamId ? { winnerTeamId } : undefined)

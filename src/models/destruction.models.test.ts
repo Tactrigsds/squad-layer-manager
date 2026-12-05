@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import * as DSTR from '@/models/destruction.models'
+import * as GLD from '@/models/game-layer-data.models'
 import * as SM from '@/models/squad.models'
 
 // Lines are real ones from production logs unless marked otherwise, trimmed of their FullPath tails.
@@ -45,7 +46,7 @@ async function replayAll(lines: string[], state = DSTR.init()) {
 				break
 			}
 			case 'DEPLOYABLE_HEALTH_CHANGED': {
-				const outcome = DSTR.onDeployableHealthChanged(state, event)
+				const outcome = DSTR.onDeployableHealthChanged(state, event, GLD.DEFAULT_FOB_RADIO)
 				if (outcome?.kind === 'radio-damaged') {
 					const { kind: _, ...damage } = outcome
 					radioDamage.push(damage)
@@ -225,6 +226,45 @@ describe('FOB radios', () => {
 			weapon: 'BP_EmplacedDshk',
 			attacker: '00028d93c0ff4633b34d013dd7e75e4b',
 		})
+	})
+
+	const at = (time: string) => SM.LogEvents.parseTimestamp(`2026.09.28-${time}`)
+
+	it('destroys a radio bleedOutSeconds after it starts bleeding, crediting the hit that started it', async () => {
+		const state = DSTR.init()
+		await replayAll([hit('16.17.41:000', 200, 93.6), hit('16.17.42:000', 115, 24), hit('16.18.30:000', 11.5, 24)], state)
+		expect(DSTR.radioBleedOuts(state, at('16.18.56:999'), GLD.DEFAULT_FOB_RADIO)).toEqual([])
+		expect(DSTR.radioBleedOuts(state, at('16.19.30:000'), GLD.DEFAULT_FOB_RADIO)).toEqual([
+			{
+				time: at('16.18.57:000'),
+				actor: { className: 'BP_FOBRadio_TLF', instanceId: 2147398110 },
+				damageType: null,
+				cause: 'weapon',
+				weapon: 'BP_EmplacedDshk',
+				attacker: '00028d93c0ff4633b34d013dd7e75e4b',
+				crew: [],
+			},
+		])
+		expect(DSTR.radioBleedOuts(state, at('16.20.00:000'), GLD.DEFAULT_FOB_RADIO)).toEqual([])
+	})
+
+	it('keeps a radio a later hit shows was repaired to exitBleedingHealth', async () => {
+		const state = DSTR.init()
+		await replayAll([hit('16.17.42:000', 276, 24), hit('16.18.00:000', 1.6, 48.4)], state)
+		expect(DSTR.radioBleedOuts(state, at('16.20.00:000'), GLD.DEFAULT_FOB_RADIO)).toEqual([])
+	})
+
+	it('still bleeds out a radio repaired short of exitBleedingHealth', async () => {
+		const state = DSTR.init()
+		await replayAll([hit('16.17.42:000', 276, 24), hit('16.18.00:000', 1.6, 40)], state)
+		expect(DSTR.radioBleedOuts(state, at('16.20.00:000'), GLD.DEFAULT_FOB_RADIO)).toHaveLength(1)
+	})
+
+	it('does not destroy a radio bleeding when the round ends', async () => {
+		const state = DSTR.init()
+		await replayAll([hit('16.17.42:000', 276, 24)], state)
+		DSTR.onRoundEnded(state)
+		expect(DSTR.radioBleedOuts(state, at('16.20.00:000'), GLD.DEFAULT_FOB_RADIO)).toEqual([])
 	})
 })
 

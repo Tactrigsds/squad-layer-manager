@@ -11,6 +11,7 @@ import type * as MH from '@/models/match-history.models'
 import type { ActionSource } from '@/models/server-events-base.models'
 import * as SE from '@/models/server-events.models'
 import * as SM from '@/models/squad.models'
+import * as TLG from '@/models/ticket-ledger.models'
 import * as VS from '@/models/vehicle-seats.models'
 import * as VEH from '@/models/vehicles.models'
 // `time` is when the poll's response was received; it drives ordering, staleness and the log-lead guard exactly
@@ -276,6 +277,9 @@ export type State = {
 	// vehicle and deployable health and crews, for working out what was destroyed (see destruction.models.ts)
 	destruction: DSTR.State
 
+	// ticket polls and logged losses, for confirming FOB radio destructions (see ticket-ledger.models.ts)
+	ticketLedger: TLG.State
+
 	// the seat each player sits in, for PLAYER_VEHICLE_CHANGED (see vehicle-seats.models.ts)
 	vehicleSeats: VS.State
 
@@ -356,6 +360,7 @@ export function init(opts: {
 		staleTeamsFromDisconnect: null,
 		unassignedPlayers: new Set(),
 		destruction: DSTR.init(),
+		ticketLedger: TLG.init(),
 		vehicleSeats: VS.init(),
 		lastTickets: null,
 		lastQueue: null,
@@ -678,6 +683,20 @@ export async function process(state: State, time: number): Promise<SE.Event[]> {
 	return pass.events
 }
 
+// What a destroyed event cost its team, as the ticket ledger counts it. Null for one that costs nothing.
+function destructionLoss(event: SE.NewEvent): TLG.Loss | null {
+	if (event.type === 'VEHICLE_DESTROYED') {
+		const info = VEH.classIndex(L.StaticFactionunitConfigs, L.StaticLayerComponents).get(event.vehicle.className)
+		return { time: event.time, teamId: event.teamId, tickets: info?.ticketValue ?? null }
+	}
+	if (event.type === 'DEPLOYABLE_DESTROYED') {
+		const type = event.deployable.targetType
+		// what these cost, if anything, is not known
+		if (type === 'HAB' || type === 'EMPLACEMENT' || type === 'RADIO') return { time: event.time, teamId: event.teamId, tickets: null }
+	}
+	return null
+}
+
 // The player id and squad uniqueId -> event time of each roster change made since the last poll was requested, with
 // the squad as it stood, so a squad that is gone since can still be recognised in a poll. Pruned once a poll requested
 // after a change has been reconciled.
@@ -692,6 +711,23 @@ export type RosterChanges = {
 
 // prod's server has listed a player up to ~5.2s, about one poll interval, after their disconnect line
 export const DISCONNECTED_LISTING_GRACE_MS = 10_000
+
+// Makes `playerId` the team's only commander, or leaves the team without one.
+function setCommander(
+	teams: SM.LiveTeams,
+	teamId: SM.TeamId,
+	playerId: SM.PlayerId | null,
+	changes: RosterChanges | undefined,
+	time: number,
+) {
+	for (const [id, p] of teams.players) {
+		if (p.teamId !== teamId) continue
+		const isCommander = id === playerId
+		if ((p.isCommander ?? false) === isCommander) continue
+		teams.players.set(id, { ...p, isCommander })
+		changes?.players.set(id, time)
+	}
+}
 
 export function initRosterChanges(): RosterChanges {
 	return { players: new Map(), squads: new Map(), departed: new Map() }
@@ -762,7 +798,7 @@ export function applyEventTeamMutations(ctx: CS.Log, teams: SM.LiveTeams, event:
 				log.warn('Player not found for team change: %s', event.player)
 				break
 			}
-			teams.players.set(event.player, { ...player, teamId: event.newTeamId })
+			teams.players.set(event.player, { ...player, teamId: event.newTeamId, isCommander: false })
 			changes?.players.set(event.player, event.time)
 			break
 		}
@@ -789,8 +825,18 @@ export function applyEventTeamMutations(ctx: CS.Log, teams: SM.LiveTeams, event:
 				log.warn('Player not found for squad leave: %s', event.player)
 				break
 			}
-			teams.players.set(event.player, { ...player, squadId: null, isLeader: false })
+			teams.players.set(event.player, { ...player, squadId: null, isLeader: false, isCommander: false })
 			changes?.players.set(event.player, event.time)
+			break
+		}
+
+		case 'PLAYER_PROMOTED_TO_COMMANDER': {
+			const promoted = teams.players.get(event.player)
+			if (!promoted || promoted.teamId === null) {
+				log.warn('Player not found on a team for commander promotion: %s', event.player)
+				break
+			}
+			setCommander(teams, promoted.teamId, event.player, changes, event.time)
 			break
 		}
 
@@ -822,6 +868,7 @@ export function applyEventTeamMutations(ctx: CS.Log, teams: SM.LiveTeams, event:
 			}
 			teams.squads.delete(event.uniqueId)
 			recordSquadChange(changes, squad, event.time)
+			if (SM.isCommandSquad(squad)) setCommander(teams, squad.teamId, null, changes, event.time)
 			break
 		}
 
@@ -859,6 +906,9 @@ export function applyEventTeamMutations(ctx: CS.Log, teams: SM.LiveTeams, event:
 			}
 			teams.squads.set(event.uniqueId, { ...squad, squadName: event.newSquadName })
 			recordSquadChange(changes, teams.squads.get(event.uniqueId), event.time)
+			if (SM.isCommandSquad({ squadName: event.oldSquadName }) && !SM.isCommandSquad({ squadName: event.newSquadName })) {
+				setCommander(teams, squad.teamId, null, changes, event.time)
+			}
 			break
 		}
 
@@ -1197,6 +1247,18 @@ async function processPendingEvent(state: State, pass: Pass, time: number, pendi
 	if ('chainID' in pendingEvent && typeof pendingEvent.chainID === 'number') {
 		await emitVehicleChanges(state, pass, VS.flush(state.vehicleSeats, pendingEvent))
 	}
+	DSTR.resetForMatch(state.destruction, base.matchId)
+	resetTicketLedger(state, base.matchId)
+	const bleedOuts = DSTR.radioBleedOuts(state.destruction, pendingEvent.time, L.StaticFobRadio)
+	if (bleedOuts.length > 0) {
+		const layer = L.toLayer(state.currentMatch.layerId)
+		if (layer.Gamemode && TLG.GAMEMODES.includes(layer.Gamemode)) {
+			for (const { time, ...destruction } of bleedOuts) {
+				const teamId = DSTR.teamOfBlueprint(destruction.actor.className, [layer.Faction_1, layer.Faction_2])
+				TLG.addCandidate(state.ticketLedger, { ...destruction, deadline: time, teamId })
+			}
+		}
+	}
 
 	switch (pendingEvent.type) {
 		case 'INGAME_VOTE_CHAIN': {
@@ -1211,6 +1273,8 @@ async function processPendingEvent(state: State, pass: Pass, time: number, pendi
 		}
 
 		case 'ROUND_ENDED_CHAIN': {
+			DSTR.onRoundEnded(state.destruction)
+			TLG.onRoundEnded(state.ticketLedger, base.time)
 			let loser: SM.SquadOutcomeTeam | null
 			let winner: SM.SquadOutcomeTeam | null
 
@@ -1576,6 +1640,20 @@ async function processPendingEvent(state: State, pass: Pass, time: number, pendi
 				newSquadName: pendingEvent.newSquadName,
 				...base,
 			})
+			// the leader of the squad as it becomes the command squad is the commander
+			if (!SM.isCommandSquad({ squadName: pendingEvent.oldSquadName }) && SM.isCommandSquad({ squadName: pendingEvent.newSquadName })) {
+				const leader = [...state.currTeams.players.values()].find((p) => SM.Squads.idsEqual(p, squad) && p.isLeader)
+				if (leader) {
+					await emit(state, pass, {
+						type: 'PLAYER_PROMOTED_TO_COMMANDER',
+						uniqueId: squad.uniqueId,
+						player: SM.PlayerIds.getPlayerId(leader.ids),
+						...base,
+					})
+				} else {
+					log.warn('SQUAD_RENAMED: the new command squad %d has no leader on the roster', squad.uniqueId)
+				}
+			}
 			break
 		}
 
@@ -1668,6 +1746,11 @@ async function processPendingEvent(state: State, pass: Pass, time: number, pendi
 				(p) => p.ids,
 				pendingEvent.victimIds.username,
 			)
+			if (pendingEvent.type === 'PLAYER_DIED') {
+				const teamId = victim?.teamId ?? null
+				const tickets = TLG.deathTicketCost(victim ?? null)
+				TLG.onLoss(state.ticketLedger, { time: base.time, teamId, tickets })
+			}
 			if (victim) {
 				log.debug(
 					'resolved %s victim "%s" -> %s',
@@ -1780,7 +1863,7 @@ async function processPendingEvent(state: State, pass: Pass, time: number, pendi
 					break
 				}
 				case 'DEPLOYABLE_HEALTH_CHANGED': {
-					const outcome = DSTR.onDeployableHealthChanged(tracker, pendingEvent)
+					const outcome = DSTR.onDeployableHealthChanged(tracker, pendingEvent, L.StaticFobRadio)
 					if (outcome?.kind === 'radio-damaged') {
 						await emit(state, pass, radioDamagedEvent(state as StateWithCurrentMatchAndPlayers, base, outcome))
 					} else if (outcome) {
@@ -1792,7 +1875,12 @@ async function processPendingEvent(state: State, pass: Pass, time: number, pendi
 				default:
 					assertNever(pendingEvent)
 			}
-			if (destruction) await emit(state, pass, destroyedEvent(state as StateWithCurrentMatchAndPlayers, base, source, destruction))
+			if (destruction) {
+				const destroyed = destroyedEvent(state as StateWithCurrentMatchAndPlayers, base, source, destruction)
+				const loss = destructionLoss(destroyed)
+				if (loss) TLG.onLoss(state.ticketLedger, loss)
+				await emit(state, pass, destroyed)
+			}
 			break
 		}
 
@@ -1850,6 +1938,29 @@ async function processPendingEvent(state: State, pass: Pass, time: number, pendi
 				type: 'ADMIN_BROADCAST',
 				message: pendingEvent.message,
 				source: pendingEvent.source,
+				...base,
+			})
+			break
+		}
+
+		case 'FLAG_CAPTURED': {
+			TLG.onFlagCaptured(state.ticketLedger, { time: base.time, flagName: pendingEvent.flagName, teamId: pendingEvent.teamId })
+			await emit(state, pass, { type: 'FLAG_CAPTURED', flagName: pendingEvent.flagName, teamId: pendingEvent.teamId, ...base })
+			break
+		}
+
+		case 'FLAG_NEUTRALIZED': {
+			TLG.onFlagNeutralized(state.ticketLedger, {
+				time: base.time,
+				flagName: pendingEvent.flagName,
+				teamId: pendingEvent.teamId,
+				previousTeamId: pendingEvent.previousTeamId,
+			})
+			await emit(state, pass, {
+				type: 'FLAG_NEUTRALIZED',
+				flagName: pendingEvent.flagName,
+				teamId: pendingEvent.teamId,
+				previousTeamId: pendingEvent.previousTeamId,
 				...base,
 			})
 			break
@@ -1962,6 +2073,55 @@ function vehicleDamagedEvent(
 	}
 }
 
+function resetTicketLedger(state: State, matchId: number) {
+	if (state.ticketLedger.matchId === matchId || !state.currentMatch || state.currentMatch === 'PENDING') return
+	const layer = L.toLayer(state.currentMatch.layerId)
+	const objectives = L.isKnownLayer(layer) ? (L.getLayerConfig(layer.Layer)?.objectives ?? null) : null
+	TLG.resetForMatch(state.ticketLedger, matchId, objectives)
+}
+
+// Ticket changes the log does not account for, to find what the ticket ledger misses. A gain is expected from a
+// capture, so it is logged at info. A loss is logged at warn.
+function logUnaccountedTickets(state: State, matchId: number, unaccounted: TLG.Unaccounted[]) {
+	if (unaccounted.length === 0 || state.currentMatch === 'PENDING') return
+	const gamemode = L.toLayer(state.currentMatch.layerId).Gamemode
+	for (const u of unaccounted) {
+		const fields = {
+			matchId,
+			gamemode,
+			teamId: u.teamId,
+			from: new Date(u.from).toISOString(),
+			to: new Date(u.to).toISOString(),
+			ticketsLost: u.change,
+			explainedMin: u.explained?.min ?? null,
+			explainedMax: u.explained?.max ?? null,
+		}
+		if (u.explained === null) state.log.info(fields, 'ticket change in a window holding a loss of unknown cost')
+		else if (u.change < u.explained.min) state.log.info(fields, 'unaccounted ticket gain')
+		else state.log.warn(fields, 'unaccounted ticket loss')
+	}
+}
+
+// A radio the ticket ledger confirmed destroyed, recorded at the poll that confirmed it.
+function radioDestroyedEvent(
+	state: StateWithCurrentMatchAndPlayers,
+	base: { matchId: number; time: number },
+	confirmed: TLG.Confirmation,
+): SE.NewEvent {
+	const attacker = confirmed.attacker ? state.currTeams.players.get(confirmed.attacker) : undefined
+	return {
+		type: 'DEPLOYABLE_DESTROYED',
+		...base,
+		teamId: confirmed.teamId,
+		cause: confirmed.cause,
+		damageType: confirmed.damageType,
+		weapon: confirmed.weapon,
+		variant: targetVariant(attacker, confirmed.teamId, []),
+		deployable: { ...confirmed.actor, targetType: 'RADIO' },
+		...(attacker ? { attacker: SM.PlayerIds.getPlayerId(attacker.ids) } : {}),
+	}
+}
+
 function radioDamagedEvent(
 	state: StateWithCurrentMatchAndPlayers,
 	base: { matchId: number; time: number },
@@ -2060,6 +2220,14 @@ async function reconcileTeamsUpdate(state: State, event: TeamsUpdateEvent, out: 
 	if (tickets && (tickets[0] !== last?.[0] || tickets[1] !== last?.[1])) {
 		state.lastTickets = { matchId: base.matchId, tickets }
 		await emitUnapplied(state, out, { type: 'TICKETS_CHANGED', team1Tickets: tickets[0], team2Tickets: tickets[1], ...base })
+	}
+	if (tickets) {
+		resetTicketLedger(state, base.matchId)
+		const outcome = TLG.onPoll(state.ticketLedger, { polledAt: event.polledAt, time: event.time, tickets })
+		for (const confirmed of outcome.confirmed) {
+			await emitUnapplied(state, out, radioDestroyedEvent(state as StateWithCurrentMatchAndPlayers, base, confirmed))
+		}
+		logUnaccountedTickets(state, base.matchId, outcome.unaccounted)
 	}
 
 	const queue = event.queue
@@ -2419,9 +2587,11 @@ function initUniqueTeams(state: State, teams: SM.Teams, prior?: { teams: SM.Live
 	for (const player of teams.players) {
 		const id = SM.PlayerIds.getPlayerId(player.ids)
 		const prev = prior?.teams.players.get(id)
+		// RCON does not report the commander, so a same-match reseed keeps the one already known
+		const carried = prior?.sameMatch && prev?.isCommander && prev.teamId === player.teamId ? { ...player, isCommander: true } : player
 		// only trust the cached name-derived id if the username is unchanged
-		if (!prev?.ids.usernameNoTag || prev.ids.username !== player.ids.username) players.set(id, player)
-		else players.set(id, { ...player, ids: { usernameNoTag: prev.ids.usernameNoTag, ...player.ids } })
+		if (!prev?.ids.usernameNoTag || prev.ids.username !== player.ids.username) players.set(id, carried)
+		else players.set(id, { ...carried, ids: { usernameNoTag: prev.ids.usernameNoTag, ...player.ids } })
 	}
 	const squads = new Map<number, SM.UniqueSquad>()
 	for (const squad of teams.squads) {

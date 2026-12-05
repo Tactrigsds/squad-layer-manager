@@ -56,6 +56,7 @@ export function actors(event: AnyEvent): SM.PlayerId[] {
 		case 'PLAYER_JOINED_SQUAD':
 		case 'PLAYER_LEFT_SQUAD':
 		case 'PLAYER_PROMOTED_TO_LEADER':
+		case 'PLAYER_PROMOTED_TO_COMMANDER':
 		case 'PLAYER_CHANGED_TEAM':
 		case 'POSSESSED_ADMIN_CAMERA':
 		case 'UNPOSSESSED_ADMIN_CAMERA':

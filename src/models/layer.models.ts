@@ -2,7 +2,7 @@ import * as Obj from '@/lib/object-utils'
 import * as Str from '@/lib/string-utils'
 import { assertNever } from '@/lib/type-guards'
 import * as z from '@/lib/zod'
-import type * as GLD from '@/models/game-layer-data.models'
+import * as GLD from '@/models/game-layer-data.models'
 import * as LC from '@/models/layer-columns.models'
 import * as LDC from '@/models/layer-data-cache.models'
 
@@ -15,6 +15,8 @@ export type LayerData = {
 	// definitions of the extra columns the layer db was built with. authored in layer-db.json, which is a
 	// preprocess-time input: at runtime they ride along with the data they describe (see LayerDataFile)
 	extraColumns: LC.ColumnDef[]
+	// absent from layer data built before it was extracted
+	fobRadio?: GLD.FobRadio
 }
 
 // the on-disk/wire shape of data/layer-data.json. derived parts of LayerComponents come from
@@ -23,6 +25,7 @@ export type LayerDataFile = {
 	components: LC.BaseLayerComponents
 	factionUnits: FactionUnitConfigMapping
 	extraColumns: LC.ColumnDef[]
+	fobRadio?: GLD.FobRadio
 }
 
 function unloadedLayerDataProxy<T extends object>(name: string): T {
@@ -36,6 +39,7 @@ function unloadedLayerDataProxy<T extends object>(name: string): T {
 export let StaticLayerComponents: LC.LayerComponents = unloadedLayerDataProxy('StaticLayerComponents')
 export let StaticFactionunitConfigs: FactionUnitConfigMapping = unloadedLayerDataProxy('StaticFactionunitConfigs')
 export let StaticExtraColumns: LC.ColumnDef[] = unloadedLayerDataProxy('StaticExtraColumns')
+export let StaticFobRadio: GLD.FobRadio = GLD.DEFAULT_FOB_RADIO
 
 // without factionUnits, StaticFactionunitConfigs stays unloaded (the layer query worker has no use for it)
 export function setLayerData(data: LayerData | Omit<LayerData, 'factionUnits'>) {
@@ -45,6 +49,7 @@ export function setLayerData(data: LayerData | Omit<LayerData, 'factionUnits'>) 
 	StaticLayerComponents = data.components
 	if ('factionUnits' in data) StaticFactionunitConfigs = data.factionUnits
 	StaticExtraColumns = data.extraColumns
+	StaticFobRadio = data.fobRadio ?? GLD.DEFAULT_FOB_RADIO
 }
 
 export const ASYMM_GAMEMODES = ['Invasion', 'Destruction', 'Insurgency']
@@ -1250,6 +1255,8 @@ export type LayerConfig = {
 	hasCommander: boolean
 	persistentLightingType: string | null
 	teams: MapConfigTeam[]
+	// absent for gamemodes played without flags, and in artifacts written before it was extracted
+	objectives?: GLD.Objectives
 }
 
 export type MapConfigTeam = {

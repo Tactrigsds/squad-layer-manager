@@ -94,7 +94,7 @@ async function main() {
 	if (needsSheetData) {
 		data = await parseSquadLayerSheetData()
 		components = LC.buildFullLayerComponents(data.components)
-		L.setLayerData({ components, factionUnits: data.units, extraColumns: LAYER_DB_CONFIG.columns })
+		L.setLayerData({ components, factionUnits: data.units, extraColumns: LAYER_DB_CONFIG.columns, fobRadio: data.fobRadio })
 	}
 
 	// the version of a build comes from the csv it ingests, and both halves of the pair are stamped with it and
@@ -116,6 +116,7 @@ async function main() {
 			factionUnits: data.units,
 			// the column defs ship with the db they describe, so the app never has to read layer-db.json
 			extraColumns: LAYER_DB_CONFIG.columns,
+			fobRadio: data.fobRadio,
 		}
 		const layerDataPath = path.join(ENV.LAYERS_OUTPUT_DIR, LayerArtifacts.layerDataFileName(layersVersion))
 		await fsp.writeFile(layerDataPath, JSON.stringify(file, null, 2))
@@ -455,6 +456,7 @@ function parseSourceLayers(source: LayerSource): ParsedSource {
 		availability.set(map.levelName, availForLayer)
 		mapLayers.push({
 			...baseConfig,
+			objectives: map.objectives,
 			teams: teamConfigs.map((t): L.MapConfigTeam => {
 				const defaultFaction = root.Units[t.defaultFactionUnit!]?.factionID ?? t.defaultFactionUnit!.split('_')[0]
 				let role: L.MapConfigTeam['role']
@@ -790,7 +792,8 @@ async function parseSquadLayerSheetData() {
 		)
 	}
 	log.info('Parsed %s total layers', baseLayers.length)
-	return { baseLayers, components, units: factionUnits }
+	if (!vanilla?.root.FobRadio) log.warn('the vanilla source has no FobRadio rules; the app will use its defaults. Re-extract it.')
+	return { baseLayers, components, units: factionUnits, fobRadio: vanilla?.root.FobRadio }
 }
 
 function parseBattlegroups(sources: LayerSource[]) {

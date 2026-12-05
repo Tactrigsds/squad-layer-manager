@@ -468,6 +468,9 @@ export const PlayerSchema = z.object({
 	teamId: TeamIdSchema.nullable(),
 	squadId: z.number().nullable(),
 	isLeader: z.boolean(),
+	// Set by SE.PlayerPromotedToCommander, since RCON does not report the commander. Optional, and absent on persisted
+	// events for the same reason as `adminGroups`.
+	isCommander: z.boolean().optional(),
 	isAdmin: z.boolean(),
 	// The admin list groups this player is in. `isAdmin` only reflects the groups holding an admin-identifying
 	// permission, so this is a superset of it: a reserve-slot group like Whitelist appears here and not there.
@@ -1039,6 +1042,40 @@ export namespace RconEvents {
 		},
 	})
 
+	const FlagCapturedDef = eventDef('FLAG_CAPTURED', {
+		time: z.number(),
+		flagName: z.string(),
+		teamId: TeamIdSchema,
+	})
+
+	export type FlagCaptured = z.infer<(typeof FlagCapturedDef)['schema']>
+
+	export const FlagCapturedMatcher = createLogMatcher({
+		event: FlagCapturedDef,
+		regex: /Capture zone (.+) was fully captured by team ([12])/,
+		onMatch: (match) => ({ time: Date.now(), flagName: match[1], teamId: Number(match[2]) as TeamId }),
+	})
+
+	const FlagNeutralizedDef = eventDef('FLAG_NEUTRALIZED', {
+		time: z.number(),
+		flagName: z.string(),
+		teamId: TeamIdSchema,
+		previousTeamId: TeamIdSchema,
+	})
+
+	export type FlagNeutralized = z.infer<(typeof FlagNeutralizedDef)['schema']>
+
+	export const FlagNeutralizedMatcher = createLogMatcher({
+		event: FlagNeutralizedDef,
+		regex: /Capture zone (.+) was neutralized by team ([12]) \(was owned by team ([12])\)/,
+		onMatch: (match) => ({
+			time: Date.now(),
+			flagName: match[1],
+			teamId: Number(match[2]) as TeamId,
+			previousTeamId: Number(match[3]) as TeamId,
+		}),
+	})
+
 	export const matchers = [
 		ChatMessageMatcher,
 		PossessedAdminCameraMatcher,
@@ -1046,6 +1083,8 @@ export namespace RconEvents {
 		SquadCreatedMatcher,
 		PlayerBannedMatcher,
 		SquadRenamedMatcher,
+		FlagCapturedMatcher,
+		FlagNeutralizedMatcher,
 	] as const
 
 	export type Event = z.infer<(typeof matchers)[number]['event']['schema']>

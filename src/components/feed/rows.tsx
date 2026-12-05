@@ -981,6 +981,16 @@ function drawRow({ ctx, event }: { ctx: RC.RenderCtx; event: CHAT.EventEnriched 
 					)}
 				</Atoms.EventLine>
 			)
+		case 'PLAYER_PROMOTED_TO_COMMANDER':
+			return (
+				<Atoms.EventLine time={event.time} icon={<Icon name="Star" className="h-4 w-4 text-warn shrink-0" />}>
+					{tr.richText(
+						CHAT_Msgs.playerPromotedToCommander(
+							<Atoms.PlayerDisplay ctx={ctx} showTeam player={event.player} matchId={event.matchId} />,
+						),
+					)}
+				</Atoms.EventLine>
+			)
 		case 'PLAYER_DIED':
 		case 'PLAYER_WOUNDED':
 			return <WoundedOrDied ctx={ctx} event={event} />
@@ -1013,6 +1023,29 @@ function drawRow({ ctx, event }: { ctx: RC.RenderCtx; event: CHAT.EventEnriched 
 					<span>{tr.text(CHAT_Msgs.ingameVoteStarted())}</span>
 					{event.choices.length > 0 && (
 						<span className="text-muted-foreground">{tr.text(CHAT_Msgs.ingameVoteChoices(event.choices))}</span>
+					)}
+				</Atoms.EventLine>
+			)
+		case 'FLAG_CAPTURED':
+			return (
+				<Atoms.EventLine time={event.time} icon={<Icon name="Flag" className="h-4 w-4 text-info shrink-0" />}>
+					{tr.richText(
+						CHAT_Msgs.flagCaptured(
+							<Atoms.MatchTeamDisplay ctx={ctx} matchId={event.matchId} teamId={event.teamId} />,
+							<span className="font-semibold">{event.flagName}</span>,
+						),
+					)}
+				</Atoms.EventLine>
+			)
+		case 'FLAG_NEUTRALIZED':
+			return (
+				<Atoms.EventLine time={event.time} icon={<Icon name="Flag" className="h-4 w-4 text-muted-foreground shrink-0" />}>
+					{tr.richText(
+						CHAT_Msgs.flagNeutralized(
+							<Atoms.MatchTeamDisplay ctx={ctx} matchId={event.matchId} teamId={event.teamId} />,
+							<span className="font-semibold">{event.flagName}</span>,
+							<Atoms.MatchTeamDisplay ctx={ctx} matchId={event.matchId} teamId={event.previousTeamId} />,
+						),
 					)}
 				</Atoms.EventLine>
 			)

@@ -266,6 +266,32 @@
           ],
           "defaultFactionUnit": "MEI_LO_CombinedArms"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Vineyard"
+          ],
+          "team2": [
+            "Poppy Farms"
+          ]
+        }
       }
     },
     {
@@ -704,6 +730,14 @@
           ],
           "defaultFactionUnit": "MEI_LD_CombinedArms"
         }
+      },
+      "objectives": {
+        "captureTickets": {
+          "gain": 125.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        }
       }
     },
     {
@@ -967,6 +1001,40 @@
             "INDEPENDENT"
           ],
           "defaultFactionUnit": "GFI_LO_CombinedArms"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": 0.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Canyon Exit NE",
+            "Eastern Poppy Farms",
+            "Insurgent Hideout",
+            "Plateau Village",
+            "Upper Poppy Farms"
+          ],
+          "team2": [
+            "Checkpoint",
+            "Imam's Residence",
+            "Intersection Homes",
+            "Market",
+            "Vineyard"
+          ]
         }
       }
     },
@@ -1232,6 +1300,38 @@
           ],
           "defaultFactionUnit": "MEI_LO_CombinedArms"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": 0.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Ancient Ruins",
+            "Intersection Homes",
+            "Urban North",
+            "Urban Outskirts",
+            "Urban South"
+          ],
+          "team2": [
+            "Canyon Exit NE",
+            "Eastern Poppy Farms",
+            "Insurgent Hideout"
+          ]
+        }
       }
     },
     {
@@ -1415,6 +1515,32 @@
             "INDEPENDENT"
           ],
           "defaultFactionUnit": "MEI_S_CombinedArms_Skirmish"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -5.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": true,
+          "overUnevenFlag": true
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 0.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Outskirts"
+          ],
+          "team2": [
+            "Farm"
+          ]
         }
       }
     },
@@ -1600,6 +1726,32 @@
           ],
           "defaultFactionUnit": "MEI_MO_CombinedArms"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Gas Station"
+          ],
+          "team2": [
+            "Monolith"
+          ]
+        }
       }
     },
     {
@@ -1784,6 +1936,32 @@
           ],
           "defaultFactionUnit": "MEI_MO_CombinedArms"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Mosque"
+          ],
+          "team2": [
+            "Upper Orchard"
+          ]
+        }
       }
     },
     {
@@ -1967,6 +2145,32 @@
             "INDEPENDENT"
           ],
           "defaultFactionUnit": "MEI_MO_CombinedArms"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Checkpoint"
+          ],
+          "team2": [
+            "Monolith"
+          ]
         }
       }
     },
@@ -2421,6 +2625,14 @@
           ],
           "defaultFactionUnit": "MEI_MD_CombinedArms"
         }
+      },
+      "objectives": {
+        "captureTickets": {
+          "gain": 125.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        }
       }
     },
     {
@@ -2710,6 +2922,14 @@
           ],
           "defaultFactionUnit": "MEI_MD_CombinedArms"
         }
+      },
+      "objectives": {
+        "captureTickets": {
+          "gain": 125.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        }
       }
     },
     {
@@ -2894,6 +3114,40 @@
           ],
           "defaultFactionUnit": "MEI_MO_CombinedArms"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": 0.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Checkpoint",
+            "Compound Abrams",
+            "Compound Zulu",
+            "Gas Station",
+            "Mosque"
+          ],
+          "team2": [
+            "Hemp Nursery",
+            "Monolith",
+            "Nursery",
+            "River Estate",
+            "Small Mosque"
+          ]
+        }
       }
     },
     {
@@ -3077,6 +3331,32 @@
             "INDEPENDENT"
           ],
           "defaultFactionUnit": "MEI_S_CombinedArms_Skirmish"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -5.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": true,
+          "overUnevenFlag": true
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 20.0,
+          "loss": 0.0,
+          "initialNeutralGain": 10.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Opium Blackmarket"
+          ],
+          "team2": [
+            "Orchard"
+          ]
         }
       }
     },
@@ -3531,6 +3811,32 @@
             "INDEPENDENT"
           ],
           "defaultFactionUnit": "MEI_LO_CombinedArms"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Jubai"
+          ],
+          "team2": [
+            "Clover Leaf"
+          ]
         }
       }
     },
@@ -4238,6 +4544,14 @@
           ],
           "defaultFactionUnit": "MEI_LD_CombinedArms"
         }
+      },
+      "objectives": {
+        "captureTickets": {
+          "gain": 125.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        }
       }
     },
     {
@@ -4694,6 +5008,14 @@
             "INDEPENDENT"
           ],
           "defaultFactionUnit": "MEI_LD_CombinedArms"
+        }
+      },
+      "objectives": {
+        "captureTickets": {
+          "gain": 125.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
         }
       }
     },
@@ -5152,6 +5474,14 @@
           ],
           "defaultFactionUnit": "MEI_LD_CombinedArms"
         }
+      },
+      "objectives": {
+        "captureTickets": {
+          "gain": 125.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        }
       }
     },
     {
@@ -5421,6 +5751,33 @@
             "INDEPENDENT"
           ],
           "defaultFactionUnit": "MEI_LO_CombinedArms"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": 0.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Cement Plant",
+            "Train Station"
+          ],
+          "team2": [
+            "Al-Khadra"
+          ]
         }
       }
     },
@@ -5692,6 +6049,36 @@
           ],
           "defaultFactionUnit": "GFI_LO_CombinedArms"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": 0.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Askari Hill",
+            "Askari Outskirts",
+            "Cloverleaf"
+          ],
+          "team2": [
+            "Cemetary",
+            "Checkpoint",
+            "Old Town"
+          ]
+        }
       }
     },
     {
@@ -5884,6 +6271,32 @@
             "INDEPENDENT"
           ],
           "defaultFactionUnit": "MEI_S_CombinedArms_Seed"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": 0.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": 0.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 0.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Market Shipping Area"
+          ],
+          "team2": [
+            "Hallal Market"
+          ]
         }
       }
     },
@@ -6078,6 +6491,32 @@
           ],
           "defaultFactionUnit": "MEI_S_CombinedArms_Skirmish"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -5.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": true,
+          "overUnevenFlag": true
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 0.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Warehouse"
+          ],
+          "team2": [
+            "Hotel"
+          ]
+        }
       }
     },
     {
@@ -6270,6 +6709,32 @@
             "INDEPENDENT"
           ],
           "defaultFactionUnit": "GFI_S_CombinedArms_Skirmish"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -5.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": true,
+          "overUnevenFlag": true
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 0.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Commercial District"
+          ],
+          "team2": [
+            "Askari Hill"
+          ]
         }
       }
     },
@@ -6725,6 +7190,32 @@
           ],
           "defaultFactionUnit": "RGF_MO_CombinedArms"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Hilltop Encampment"
+          ],
+          "team2": [
+            "Mine Entrance"
+          ]
+        }
       }
     },
     {
@@ -6908,6 +7399,32 @@
             "REDFOR"
           ],
           "defaultFactionUnit": "IMF_MO_CombinedArms"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Dylym"
+          ],
+          "team2": [
+            "OP Fortress"
+          ]
         }
       }
     },
@@ -7487,6 +8004,14 @@
           ],
           "defaultFactionUnit": "IMF_MD_CombinedArms"
         }
+      },
+      "objectives": {
+        "captureTickets": {
+          "gain": 125.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        }
       }
     },
     {
@@ -7670,6 +8195,33 @@
             "REDFOR"
           ],
           "defaultFactionUnit": "RGF_MO_CombinedArms"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": 0.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Hill 24",
+            "Mine Entrance"
+          ],
+          "team2": [
+            "Verto"
+          ]
         }
       }
     },
@@ -7859,6 +8411,32 @@
           ],
           "defaultFactionUnit": "VDV_S_CombinedArms_Skirmish"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -5.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": true,
+          "overUnevenFlag": true
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 0.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Homestead"
+          ],
+          "team2": [
+            "Intersection"
+          ]
+        }
       }
     },
     {
@@ -8046,6 +8624,32 @@
             "REDFOR"
           ],
           "defaultFactionUnit": "IMF_S_CombinedArms_Skirmish"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -5.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": true,
+          "overUnevenFlag": true
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 0.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Bunker Alpha"
+          ],
+          "team2": [
+            "Lower Entrance"
+          ]
         }
       }
     },
@@ -8470,6 +9074,32 @@
           ],
           "defaultFactionUnit": "RGF_LO_CombinedArms"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Sheshatshiu"
+          ],
+          "team2": [
+            "Postville"
+          ]
+        }
       }
     },
     {
@@ -8865,6 +9495,14 @@
           ],
           "defaultFactionUnit": "CAF_LD_CombinedArms"
         }
+      },
+      "objectives": {
+        "captureTickets": {
+          "gain": 125.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        }
       }
     },
     {
@@ -9059,6 +9697,14 @@
             "INDEPENDENT"
           ],
           "defaultFactionUnit": "CAF_LD_CombinedArms"
+        }
+      },
+      "objectives": {
+        "captureTickets": {
+          "gain": 125.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
         }
       }
     },
@@ -9299,6 +9945,35 @@
           ],
           "defaultFactionUnit": "RGF_LO_CombinedArms"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": 0.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Naval Refueling Station",
+            "Sheshatshiu",
+            "Train Yard"
+          ],
+          "team2": [
+            "Postville",
+            "Postville North"
+          ]
+        }
       }
     },
     {
@@ -9538,6 +10213,34 @@
           ],
           "defaultFactionUnit": "VDV_LO_CombinedArms"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": 0.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "5 Wing HQ",
+            "Taqqut Coop"
+          ],
+          "team2": [
+            "FOB Inkpen",
+            "NORAD Facility"
+          ]
+        }
       }
     },
     {
@@ -9711,6 +10414,32 @@
           ],
           "defaultFactionUnit": "VDV_S_CombinedArms_Seed"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": 0.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 0.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "HV North"
+          ],
+          "team2": [
+            "HV South"
+          ]
+        }
       }
     },
     {
@@ -9883,6 +10612,32 @@
             "REDFOR"
           ],
           "defaultFactionUnit": "VDV_S_CombinedArms_Skirmish"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -5.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": true,
+          "overUnevenFlag": true
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 0.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Morris Crescent"
+          ],
+          "team2": [
+            "ATC"
+          ]
         }
       }
     },
@@ -10146,6 +10901,32 @@
             "INDEPENDENT"
           ],
           "defaultFactionUnit": "RGF_LO_CombinedArms"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Fruit Farm"
+          ],
+          "team2": [
+            "Industrial Park"
+          ]
         }
       }
     },
@@ -11266,6 +12047,14 @@
           ],
           "defaultFactionUnit": "RGF_LD_CombinedArms"
         }
+      },
+      "objectives": {
+        "captureTickets": {
+          "gain": 125.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        }
       }
     },
     {
@@ -11702,6 +12491,14 @@
             "INDEPENDENT"
           ],
           "defaultFactionUnit": "IMF_LD_CombinedArms"
+        }
+      },
+      "objectives": {
+        "captureTickets": {
+          "gain": 125.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
         }
       }
     },
@@ -12140,6 +12937,14 @@
           ],
           "defaultFactionUnit": "IMF_LD_CombinedArms"
         }
+      },
+      "objectives": {
+        "captureTickets": {
+          "gain": 125.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        }
       }
     },
     {
@@ -12577,6 +13382,14 @@
           ],
           "defaultFactionUnit": "IMF_LD_CombinedArms"
         }
+      },
+      "objectives": {
+        "captureTickets": {
+          "gain": 125.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        }
       }
     },
     {
@@ -12839,6 +13652,37 @@
             "INDEPENDENT"
           ],
           "defaultFactionUnit": "RGF_LO_CombinedArms"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": 0.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Desna",
+            "Russian Outpost",
+            "Western Spy Farm"
+          ],
+          "team2": [
+            "Akim Central",
+            "Akim Lower",
+            "Akim Upper",
+            "Tractor Co-op"
+          ]
         }
       }
     },
@@ -13103,6 +13947,34 @@
           ],
           "defaultFactionUnit": "VDV_LO_CombinedArms"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": 0.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Fruit Farm",
+            "Hill 57"
+          ],
+          "team2": [
+            "Gas Station",
+            "Industrial Park"
+          ]
+        }
       }
     },
     {
@@ -13286,6 +14158,32 @@
             "INDEPENDENT"
           ],
           "defaultFactionUnit": "IMF_S_CombinedArms_Skirmish"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -5.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": true,
+          "overUnevenFlag": true
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 0.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Ridgeline"
+          ],
+          "team2": [
+            "Bunker"
+          ]
         }
       }
     },
@@ -14118,6 +15016,32 @@
           ],
           "defaultFactionUnit": "MEI_LO_CombinedArms"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Manyal"
+          ],
+          "team2": [
+            "Darin"
+          ]
+        }
       }
     },
     {
@@ -14800,6 +15724,14 @@
           ],
           "defaultFactionUnit": "MEI_LD_CombinedArms"
         }
+      },
+      "objectives": {
+        "captureTickets": {
+          "gain": 125.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        }
       }
     },
     {
@@ -15064,6 +15996,37 @@
           ],
           "defaultFactionUnit": "MEI_LO_CombinedArms"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": 0.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Mandagal",
+            "Nuristan",
+            "Shako"
+          ],
+          "team2": [
+            "Alingal",
+            "Aringshah",
+            "Deraki",
+            "Larnaw"
+          ]
+        }
       }
     },
     {
@@ -15247,6 +16210,32 @@
             "INDEPENDENT"
           ],
           "defaultFactionUnit": "MEI_S_CombinedArms_Skirmish"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -5.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": true,
+          "overUnevenFlag": true
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 0.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "North Ridge"
+          ],
+          "team2": [
+            "South Ridge"
+          ]
         }
       }
     },
@@ -15775,6 +16764,32 @@
             "INDEPENDENT"
           ],
           "defaultFactionUnit": "GFI_LO_CombinedArms"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 20.0,
+          "loss": 0.0,
+          "initialNeutralGain": 10.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "FOB Conolly"
+          ],
+          "team2": [
+            "Togh Sarai"
+          ]
         }
       }
     },
@@ -16458,6 +17473,14 @@
           ],
           "defaultFactionUnit": "MEI_LD_CombinedArms"
         }
+      },
+      "objectives": {
+        "captureTickets": {
+          "gain": 125.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        }
       }
     },
     {
@@ -16896,6 +17919,14 @@
           ],
           "defaultFactionUnit": "MEI_LD_CombinedArms"
         }
+      },
+      "objectives": {
+        "captureTickets": {
+          "gain": 125.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        }
       }
     },
     {
@@ -17159,6 +18190,34 @@
             "INDEPENDENT"
           ],
           "defaultFactionUnit": "GFI_LO_CombinedArms"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": 0.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "FOB Conolly",
+            "Upper Nasrat"
+          ],
+          "team2": [
+            "Kamardhand",
+            "Togh Sarai"
+          ]
         }
       }
     },
@@ -17424,6 +18483,38 @@
           ],
           "defaultFactionUnit": "GFI_LO_CombinedArms"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": 0.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Hangu",
+            "Hangu Agriculture",
+            "Hangu Pitch",
+            "Kamardhand",
+            "Lakay Pass"
+          ],
+          "team2": [
+            "Lower Sarozai",
+            "Suni Khel",
+            "Upper Sarozai"
+          ]
+        }
       }
     },
     {
@@ -17607,6 +18698,32 @@
             "INDEPENDENT"
           ],
           "defaultFactionUnit": "MEI_S_CombinedArms_Skirmish"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -5.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": true,
+          "overUnevenFlag": true
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 0.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "East Ridge"
+          ],
+          "team2": [
+            "Darbond Hill"
+          ]
         }
       }
     },
@@ -18056,6 +19173,32 @@
           ],
           "defaultFactionUnit": "MEI_MO_CombinedArms"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "First Stand"
+          ],
+          "team2": [
+            "Stonebend"
+          ]
+        }
       }
     },
     {
@@ -18239,6 +19382,32 @@
             "INDEPENDENT"
           ],
           "defaultFactionUnit": "MEI_MO_CombinedArms"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Nova Isle"
+          ],
+          "team2": [
+            "Nexus"
+          ]
         }
       }
     },
@@ -18693,6 +19862,14 @@
           ],
           "defaultFactionUnit": "MEI_MO_CombinedArms"
         }
+      },
+      "objectives": {
+        "captureTickets": {
+          "gain": 125.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        }
       }
     },
     {
@@ -18877,6 +20054,36 @@
           ],
           "defaultFactionUnit": "MEI_MO_CombinedArms"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": 0.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "First Stand",
+            "Imam's Compound",
+            "Nova Isle"
+          ],
+          "team2": [
+            "Farmstead",
+            "Ruins",
+            "Stonebend"
+          ]
+        }
       }
     },
     {
@@ -19060,6 +20267,32 @@
             "INDEPENDENT"
           ],
           "defaultFactionUnit": "MEI_S_CombinedArms_Skirmish"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -5.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": true,
+          "overUnevenFlag": true
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 0.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Sarak"
+          ],
+          "team2": [
+            "Market"
+          ]
         }
       }
     },
@@ -19509,6 +20742,32 @@
           ],
           "defaultFactionUnit": "MEI_LO_CombinedArms"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Sheena"
+          ],
+          "team2": [
+            "Kanju"
+          ]
+        }
       }
     },
     {
@@ -19772,6 +21031,32 @@
             "INDEPENDENT"
           ],
           "defaultFactionUnit": "GFI_LO_CombinedArms"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Sheena"
+          ],
+          "team2": [
+            "Sahib Abad"
+          ]
         }
       }
     },
@@ -20455,6 +21740,14 @@
           ],
           "defaultFactionUnit": "MEI_LD_CombinedArms"
         }
+      },
+      "objectives": {
+        "captureTickets": {
+          "gain": 125.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        }
       }
     },
     {
@@ -20719,6 +22012,41 @@
           ],
           "defaultFactionUnit": "MEI_LO_CombinedArms"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": 0.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Derapet",
+            "Gardez",
+            "Khall",
+            "Nangalam",
+            "Sheena",
+            "Watapur"
+          ],
+          "team2": [
+            "Dogram",
+            "Gosam",
+            "KamKay",
+            "OP Letterkenny",
+            "Sahib Abad"
+          ]
+        }
       }
     },
     {
@@ -20902,6 +22230,32 @@
             "INDEPENDENT"
           ],
           "defaultFactionUnit": "MEI_S_CombinedArms_Skirmish"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -5.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": true,
+          "overUnevenFlag": true
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 0.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "East Orchard"
+          ],
+          "team2": [
+            "Almond Orchard"
+          ]
         }
       }
     },
@@ -21615,6 +22969,32 @@
           ],
           "defaultFactionUnit": "MEI_S_CombinedArms"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 10.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Bend"
+          ],
+          "team2": [
+            "Farm"
+          ]
+        }
       }
     },
     {
@@ -21963,6 +23343,38 @@
           ],
           "defaultFactionUnit": "MEI_S_CombinedArms"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": 0.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Abandoned Farm",
+            "Bend",
+            "Estate",
+            "Hilltop Storage",
+            "Twin Compound"
+          ],
+          "team2": [
+            "Farm",
+            "Governor's Estate",
+            "Material Storage"
+          ]
+        }
       }
     },
     {
@@ -22147,6 +23559,32 @@
           ],
           "defaultFactionUnit": "MEI_S_CombinedArms_Seed"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -300.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 0.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Lower DC"
+          ],
+          "team2": [
+            "Upper DC"
+          ]
+        }
       }
     },
     {
@@ -22330,6 +23768,32 @@
             "INDEPENDENT"
           ],
           "defaultFactionUnit": "MEI_S_CombinedArms_Skirmish"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -5.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": true,
+          "overUnevenFlag": true
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 0.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Farm Housing"
+          ],
+          "team2": [
+            "Warlord Compound"
+          ]
         }
       }
     },
@@ -22754,6 +24218,32 @@
           ],
           "defaultFactionUnit": "RGF_LO_CombinedArms"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Logistics Center"
+          ],
+          "team2": [
+            "Firebase Anna"
+          ]
+        }
       }
     },
     {
@@ -22993,6 +24483,32 @@
           ],
           "defaultFactionUnit": "VDV_LO_CombinedArms"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Diefenbunker"
+          ],
+          "team2": [
+            "Alma"
+          ]
+        }
       }
     },
     {
@@ -23231,6 +24747,32 @@
             "REDFOR"
           ],
           "defaultFactionUnit": "RGF_LO_CombinedArms"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Gold Mine"
+          ],
+          "team2": [
+            "Dam Inlet"
+          ]
         }
       }
     },
@@ -23627,6 +25169,14 @@
           ],
           "defaultFactionUnit": "RGF_LD_CombinedArms"
         }
+      },
+      "objectives": {
+        "captureTickets": {
+          "gain": 125.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        }
       }
     },
     {
@@ -24022,6 +25572,14 @@
           ],
           "defaultFactionUnit": "CAF_LD_CombinedArms"
         }
+      },
+      "objectives": {
+        "captureTickets": {
+          "gain": 125.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        }
       }
     },
     {
@@ -24260,6 +25818,38 @@
             "REDFOR"
           ],
           "defaultFactionUnit": "RGF_LO_CombinedArms"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": 0.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Diefenbunker",
+            "Gold Mine",
+            "Logging Camp",
+            "Logistics Center"
+          ],
+          "team2": [
+            "Alma",
+            "Dam Inlet",
+            "Firebase Anna",
+            "Firebase Dmitri"
+          ]
         }
       }
     },
@@ -24500,6 +26090,37 @@
           ],
           "defaultFactionUnit": "VDV_LO_CombinedArms"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": 0.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Antenna Compound",
+            "Fermont",
+            "Old Van Doo Garrison",
+            "Patrol Base"
+          ],
+          "team2": [
+            "Dieppe",
+            "Four Corners",
+            "Old Convent"
+          ]
+        }
       }
     },
     {
@@ -24672,6 +26293,32 @@
             "REDFOR"
           ],
           "defaultFactionUnit": "CRF_S_CombinedArms_Seed"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": 0.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 20.0,
+          "loss": 0.0,
+          "initialNeutralGain": 10.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Comeau Gas Station"
+          ],
+          "team2": [
+            "Old Shacks"
+          ]
         }
       }
     },
@@ -24848,6 +26495,32 @@
           ],
           "defaultFactionUnit": "CRF_S_CombinedArms_Seed"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": 0.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 20.0,
+          "loss": 0.0,
+          "initialNeutralGain": 10.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Dieppe Bridge"
+          ],
+          "team2": [
+            "Dam Gatehouse"
+          ]
+        }
       }
     },
     {
@@ -25020,6 +26693,32 @@
             "REDFOR"
           ],
           "defaultFactionUnit": "RGF_S_CombinedArms_Skirmish"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -5.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": true,
+          "overUnevenFlag": true
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 0.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Southern Approach"
+          ],
+          "team2": [
+            "Ridgeline"
+          ]
         }
       }
     },
@@ -25194,6 +26893,32 @@
           ],
           "defaultFactionUnit": "VDV_S_CombinedArms_Skirmish"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -5.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": true,
+          "overUnevenFlag": true
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 0.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Southern Approach"
+          ],
+          "team2": [
+            "Maintenance"
+          ]
+        }
       }
     },
     {
@@ -25366,6 +27091,32 @@
             "REDFOR"
           ],
           "defaultFactionUnit": "RGF_S_CombinedArms_Skirmish"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -5.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": true,
+          "overUnevenFlag": true
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 0.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Stairwell"
+          ],
+          "team2": [
+            "Entry Tunnels"
+          ]
         }
       }
     },
@@ -25551,6 +27302,32 @@
           ],
           "defaultFactionUnit": "IMF_MO_CombinedArms"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Farmstead"
+          ],
+          "team2": [
+            "Armory"
+          ]
+        }
       }
     },
     {
@@ -25734,6 +27511,32 @@
             "REDFOR"
           ],
           "defaultFactionUnit": "RGF_MO_CombinedArms"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Quarry"
+          ],
+          "team2": [
+            "Armory"
+          ]
         }
       }
     },
@@ -26024,6 +27827,14 @@
           ],
           "defaultFactionUnit": "IMF_MO_CombinedArms"
         }
+      },
+      "objectives": {
+        "captureTickets": {
+          "gain": 125.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        }
       }
     },
     {
@@ -26207,6 +28018,34 @@
             "REDFOR"
           ],
           "defaultFactionUnit": "IMF_MO_CombinedArms"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": 0.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Farmstead",
+            "Quarry"
+          ],
+          "team2": [
+            "Armory",
+            "Fortification"
+          ]
         }
       }
     },
@@ -26395,6 +28234,32 @@
             "REDFOR"
           ],
           "defaultFactionUnit": "IMF_S_CombinedArms_Skirmish"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -5.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": true,
+          "overUnevenFlag": true
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 0.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Farmstead"
+          ],
+          "team2": [
+            "Warlord Compound"
+          ]
         }
       }
     },
@@ -26850,6 +28715,32 @@
           ],
           "defaultFactionUnit": "MEI_LO_CombinedArms"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Compound"
+          ],
+          "team2": [
+            "Vineyard"
+          ]
+        }
       }
     },
     {
@@ -27119,6 +29010,32 @@
             "INDEPENDENT"
           ],
           "defaultFactionUnit": "MEI_LO_CombinedArms"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Signals Regiment HQ"
+          ],
+          "team2": [
+            "Staging Area"
+          ]
         }
       }
     },
@@ -27577,6 +29494,14 @@
           ],
           "defaultFactionUnit": "MEI_LD_CombinedArms"
         }
+      },
+      "objectives": {
+        "captureTickets": {
+          "gain": 125.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        }
       }
     },
     {
@@ -27846,6 +29771,35 @@
             "INDEPENDENT"
           ],
           "defaultFactionUnit": "MEI_LO_CombinedArms"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": 0.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "North Orchard",
+            "Road Block",
+            "Zatar Compound"
+          ],
+          "team2": [
+            "South Farm",
+            "Vineyard"
+          ]
         }
       }
     },
@@ -28117,6 +30071,36 @@
           ],
           "defaultFactionUnit": "MEI_LO_CombinedArms"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": 0.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Hydro Station",
+            "North Orchard",
+            "Shamal Compound"
+          ],
+          "team2": [
+            "South Orchard",
+            "Southern Farm",
+            "Village"
+          ]
+        }
       }
     },
     {
@@ -28310,6 +30294,32 @@
           ],
           "defaultFactionUnit": "MEI_S_CombinedArms_Seed"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 0.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Ammo Warehouse"
+          ],
+          "team2": [
+            "Police Station"
+          ]
+        }
       }
     },
     {
@@ -28502,6 +30512,32 @@
             "INDEPENDENT"
           ],
           "defaultFactionUnit": "MEI_S_CombinedArms_Skirmish"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -5.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": true,
+          "overUnevenFlag": true
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 0.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Crash Site"
+          ],
+          "team2": [
+            "Zatar Compound"
+          ]
         }
       }
     },
@@ -29020,6 +31056,32 @@
           ],
           "defaultFactionUnit": "RGF_LO_CombinedArms"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Radio Station"
+          ],
+          "team2": [
+            "Power Plant"
+          ]
+        }
       }
     },
     {
@@ -29267,6 +31329,32 @@
           ],
           "defaultFactionUnit": "VDV_LO_CombinedArms"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Radio Station"
+          ],
+          "team2": [
+            "Power Plant"
+          ]
+        }
       }
     },
     {
@@ -29513,6 +31601,32 @@
             "INDEPENDENT"
           ],
           "defaultFactionUnit": "RGF_LO_CombinedArms"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Abandoned Airfield"
+          ],
+          "team2": [
+            "Narva Castle"
+          ]
         }
       }
     },
@@ -30332,6 +32446,14 @@
           ],
           "defaultFactionUnit": "RGF_LD_CombinedArms"
         }
+      },
+      "objectives": {
+        "captureTickets": {
+          "gain": 125.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        }
       }
     },
     {
@@ -30741,6 +32863,14 @@
           ],
           "defaultFactionUnit": "VDV_LD_CombinedArms"
         }
+      },
+      "objectives": {
+        "captureTickets": {
+          "gain": 125.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        }
       }
     },
     {
@@ -30988,6 +33118,36 @@
           ],
           "defaultFactionUnit": "RGF_LO_CombinedArms"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": 0.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Abandoned Airfield",
+            "Farmstead"
+          ],
+          "team2": [
+            "Ivangorod Outskirts",
+            "Kiriku",
+            "Parusinka",
+            "Russian Border Checkpoint"
+          ]
+        }
       }
     },
     {
@@ -31160,6 +33320,32 @@
             "INDEPENDENT"
           ],
           "defaultFactionUnit": "RGF_S_CombinedArms_Skirmish"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -5.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": true,
+          "overUnevenFlag": true
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 0.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Old Hospital"
+          ],
+          "team2": [
+            "Narva Castle"
+          ]
         }
       }
     },
@@ -31570,6 +33756,32 @@
           ],
           "defaultFactionUnit": "PLANMC_S_CombinedArms"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 0.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Warehouse"
+          ],
+          "team2": [
+            "Old HQ"
+          ]
+        }
       }
     },
     {
@@ -31769,6 +33981,32 @@
             "PAC"
           ],
           "defaultFactionUnit": "PLANMC_S_CombinedArms_Seed"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -300.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 0.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Warehouse"
+          ],
+          "team2": [
+            "Old HQ"
+          ]
         }
       }
     },
@@ -32217,6 +34455,14 @@
           ],
           "defaultFactionUnit": "BAF_LD_CombinedArms"
         }
+      },
+      "objectives": {
+        "captureTickets": {
+          "gain": 125.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        }
       }
     },
     {
@@ -32488,6 +34734,14 @@
           ],
           "defaultFactionUnit": "USA_LD_CombinedArms"
         }
+      },
+      "objectives": {
+        "captureTickets": {
+          "gain": 125.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        }
       }
     },
     {
@@ -32701,6 +34955,14 @@
             "PAC"
           ],
           "defaultFactionUnit": "USA_LD_CombinedArms"
+        }
+      },
+      "objectives": {
+        "captureTickets": {
+          "gain": 125.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
         }
       }
     },
@@ -32949,6 +35211,36 @@
           ],
           "defaultFactionUnit": "RGF_LO_CombinedArms"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": 0.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Adnaklett",
+            "Halsatoppen",
+            "Korsneset"
+          ],
+          "team2": [
+            "Bringedal",
+            "Fish Oil Factory",
+            "Heroysund"
+          ]
+        }
       }
     },
     {
@@ -33121,6 +35413,32 @@
             "INDEPENDENT"
           ],
           "defaultFactionUnit": "RGF_S_CombinedArms_Skirmish"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -5.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": true,
+          "overUnevenFlag": true
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 0.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Cottages"
+          ],
+          "team2": [
+            "EB Petrol"
+          ]
         }
       }
     },
@@ -33306,6 +35624,32 @@
           ],
           "defaultFactionUnit": "MEI_S_CombinedArms"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Compound"
+          ],
+          "team2": [
+            "School"
+          ]
+        }
       }
     },
     {
@@ -33490,6 +35834,32 @@
           ],
           "defaultFactionUnit": "GFI_S_CombinedArms"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Checkpoint"
+          ],
+          "team2": [
+            "Training Camp"
+          ]
+        }
       }
     },
     {
@@ -33673,6 +36043,32 @@
             "INDEPENDENT"
           ],
           "defaultFactionUnit": "MEI_S_CombinedArms"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Compound"
+          ],
+          "team2": [
+            "School"
+          ]
         }
       }
     },
@@ -34022,6 +36418,14 @@
           ],
           "defaultFactionUnit": "MEI_S_CombinedArms"
         }
+      },
+      "objectives": {
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        }
       }
     },
     {
@@ -34205,6 +36609,35 @@
             "INDEPENDENT"
           ],
           "defaultFactionUnit": "MEI_S_CombinedArms"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": 0.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Checkpoint",
+            "Two Story",
+            "Women's Mosque"
+          ],
+          "team2": [
+            "Drug Den",
+            "Training Camp"
+          ]
         }
       }
     },
@@ -34390,6 +36823,32 @@
           ],
           "defaultFactionUnit": "GFI_S_CombinedArms_Seed"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -300.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 0.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Tri Commons"
+          ],
+          "team2": [
+            "Gas Station"
+          ]
+        }
       }
     },
     {
@@ -34573,6 +37032,32 @@
             "INDEPENDENT"
           ],
           "defaultFactionUnit": "MEI_S_CombinedArms_Skirmish"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -5.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": true,
+          "overUnevenFlag": true
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 0.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Tri Commons"
+          ],
+          "team2": [
+            "Gas Station"
+          ]
         }
       }
     },
@@ -35027,6 +37512,32 @@
             "REDFOR"
           ],
           "defaultFactionUnit": "GFI_LO_CombinedArms"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Eridu"
+          ],
+          "team2": [
+            "Batha"
+          ]
         }
       }
     },
@@ -35485,6 +37996,14 @@
           ],
           "defaultFactionUnit": "GFI_LD_CombinedArms"
         }
+      },
+      "objectives": {
+        "captureTickets": {
+          "gain": 125.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        }
       }
     },
     {
@@ -35754,6 +38273,39 @@
             "REDFOR"
           ],
           "defaultFactionUnit": "GFI_LO_CombinedArms"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": 0.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Eridu"
+          ],
+          "team2": [
+            "East Al-Khidhir",
+            "East Batha",
+            "North Al-Khidhir",
+            "North Batha",
+            "South Batha",
+            "Sympathizer's Compound",
+            "West Al-Khidhir",
+            "West Batha"
+          ]
         }
       }
     },
@@ -36025,6 +38577,35 @@
           ],
           "defaultFactionUnit": "MEI_LO_CombinedArms"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": 0.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Mahatt Ur"
+          ],
+          "team2": [
+            "East Batha",
+            "North Batha",
+            "South Batha",
+            "West Batha"
+          ]
+        }
       }
     },
     {
@@ -36217,6 +38798,32 @@
             "REDFOR"
           ],
           "defaultFactionUnit": "GFI_S_CombinedArms_Seed"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -300.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 0.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Riverside Estates"
+          ],
+          "team2": [
+            "Highway Edge"
+          ]
         }
       }
     },
@@ -36411,6 +39018,32 @@
           ],
           "defaultFactionUnit": "GFI_S_CombinedArms_Skirmish"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -5.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": true,
+          "overUnevenFlag": true
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 0.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "East Outskirt"
+          ],
+          "team2": [
+            "Gas Station"
+          ]
+        }
       }
     },
     {
@@ -36604,6 +39237,32 @@
           ],
           "defaultFactionUnit": "GFI_S_CombinedArms_Skirmish"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -5.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": true,
+          "overUnevenFlag": true
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 0.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "VCP"
+          ],
+          "team2": [
+            "Hangar Alpha"
+          ]
+        }
       }
     },
     {
@@ -36796,6 +39455,32 @@
             "INDEPENDENT"
           ],
           "defaultFactionUnit": "MEI_S_CombinedArms_Skirmish"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -5.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": true,
+          "overUnevenFlag": true
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 0.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Alpha"
+          ],
+          "team2": [
+            "Golf"
+          ]
         }
       }
     },
@@ -37406,6 +40091,32 @@
           ],
           "defaultFactionUnit": "RGF_LO_CombinedArms"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "West Novo"
+          ],
+          "team2": [
+            "Upper Petrivka"
+          ]
+        }
       }
     },
     {
@@ -37669,6 +40380,32 @@
           ],
           "defaultFactionUnit": "RGF_LO_CombinedArms"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "West Novo"
+          ],
+          "team2": [
+            "Upper Petrivka"
+          ]
+        }
       }
     },
     {
@@ -37931,6 +40668,32 @@
             "INDEPENDENT"
           ],
           "defaultFactionUnit": "IMF_LO_CombinedArms"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Yeho Airfield"
+          ],
+          "team2": [
+            "Ivanivka"
+          ]
         }
       }
     },
@@ -38769,6 +41532,14 @@
           ],
           "defaultFactionUnit": "RGF_LD_CombinedArms"
         }
+      },
+      "objectives": {
+        "captureTickets": {
+          "gain": 125.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        }
       }
     },
     {
@@ -39205,6 +41976,14 @@
             "INDEPENDENT"
           ],
           "defaultFactionUnit": "RGF_LD_CombinedArms"
+        }
+      },
+      "objectives": {
+        "captureTickets": {
+          "gain": 125.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
         }
       }
     },
@@ -39643,6 +42422,14 @@
           ],
           "defaultFactionUnit": "IMF_LD_CombinedArms"
         }
+      },
+      "objectives": {
+        "captureTickets": {
+          "gain": 125.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        }
       }
     },
     {
@@ -39905,6 +42692,38 @@
             "INDEPENDENT"
           ],
           "defaultFactionUnit": "RGF_LO_CombinedArms"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": 0.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Hilltop Encampment",
+            "Homestead",
+            "Trudove Outskirts"
+          ],
+          "team2": [
+            "Alexei Posad",
+            "Ivanivka",
+            "Kropy",
+            "Zolota",
+            "Zolota Hillside"
+          ]
         }
       }
     },
@@ -40169,6 +42988,38 @@
           ],
           "defaultFactionUnit": "RGF_LO_CombinedArms"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": 0.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Hilltop Encampment",
+            "Homestead",
+            "Trudove Outskirts"
+          ],
+          "team2": [
+            "Alexei Posad",
+            "Ivanivka",
+            "Kropy",
+            "Zolota",
+            "Zolota Hillside"
+          ]
+        }
       }
     },
     {
@@ -40427,6 +43278,35 @@
           "allowedAlliances": [],
           "defaultFactionUnit": "IMF_LO_CombinedArms"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": 0.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Shevchenko",
+            "Shevchenko Quarry"
+          ],
+          "team2": [
+            "Ivanivka",
+            "Peredove",
+            "Petrivka Overpass"
+          ]
+        }
       }
     },
     {
@@ -40610,6 +43490,32 @@
             "INDEPENDENT"
           ],
           "defaultFactionUnit": "RGF_S_CombinedArms_Skirmish"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -5.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": true,
+          "overUnevenFlag": true
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 0.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Alpha"
+          ],
+          "team2": [
+            "Farmstead"
+          ]
         }
       }
     },
@@ -40795,6 +43701,32 @@
           ],
           "defaultFactionUnit": "RGF_S_CombinedArms_Skirmish"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -5.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": true,
+          "overUnevenFlag": true
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 0.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Alpha"
+          ],
+          "team2": [
+            "Farmstead"
+          ]
+        }
       }
     },
     {
@@ -40978,6 +43910,32 @@
             "INDEPENDENT"
           ],
           "defaultFactionUnit": "IMF_S_CombinedArms_Skirmish"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -5.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": true,
+          "overUnevenFlag": true
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 0.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Novo Farm"
+          ],
+          "team2": [
+            "Novo Outskirt"
+          ]
         }
       }
     },
@@ -41784,6 +44742,32 @@
           ],
           "defaultFactionUnit": "MEI_LO_CombinedArms"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Shu' Aiba"
+          ],
+          "team2": [
+            "Hotel International"
+          ]
+        }
       }
     },
     {
@@ -42063,6 +45047,32 @@
           ],
           "defaultFactionUnit": "MEI_LO_CombinedArms"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 40.0,
+          "loss": 0.0,
+          "initialNeutralGain": 10.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Cloverleaf"
+          ],
+          "team2": [
+            "Hotel International"
+          ]
+        }
       }
     },
     {
@@ -42341,6 +45351,32 @@
             "INDEPENDENT"
           ],
           "defaultFactionUnit": "MEI_LO_CombinedArms"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 40.0,
+          "loss": 0.0,
+          "initialNeutralGain": 10.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Compound North"
+          ],
+          "team2": [
+            "Pump Site"
+          ]
         }
       }
     },
@@ -42808,6 +45844,14 @@
           ],
           "defaultFactionUnit": "GFI_LD_CombinedArms"
         }
+      },
+      "objectives": {
+        "captureTickets": {
+          "gain": 125.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        }
       }
     },
     {
@@ -43273,6 +46317,14 @@
             "INDEPENDENT"
           ],
           "defaultFactionUnit": "MEI_LD_CombinedArms"
+        }
+      },
+      "objectives": {
+        "captureTickets": {
+          "gain": 125.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
         }
       }
     },
@@ -43740,6 +46792,14 @@
           ],
           "defaultFactionUnit": "MEI_LD_CombinedArms"
         }
+      },
+      "objectives": {
+        "captureTickets": {
+          "gain": 125.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        }
       }
     },
     {
@@ -44018,6 +47078,52 @@
             "INDEPENDENT"
           ],
           "defaultFactionUnit": "MEI_LO_CombinedArms"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": 0.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Al Badran",
+            "Al Majidia",
+            "Al Yawiyah North",
+            "Civilian ATC Tower",
+            "Garages",
+            "Highway 6 Interchange",
+            "Shu'Aiba",
+            "Shu'Aiba Market",
+            "Terminal Building",
+            "Truck Station",
+            "Truckstop"
+          ],
+          "team2": [
+            "Al Tuwaisa SE",
+            "Al Tuwaisa SW",
+            "Hotel International",
+            "Island Suburbs",
+            "Jaykur",
+            "Kardalan",
+            "Lower Estates",
+            "Shipbreakers",
+            "The Brick",
+            "Uwaysan",
+            "Warehouse"
+          ]
         }
       }
     },
@@ -44298,6 +47404,41 @@
           ],
           "defaultFactionUnit": "GFI_LO_CombinedArms"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": 0.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Ghost Town",
+            "Hill 24",
+            "Oasis",
+            "Transfer Station"
+          ],
+          "team2": [
+            "Al Yawiyah",
+            "Al Yawiyah North",
+            "Al Yawiyah South",
+            "Kibasi Central",
+            "Kibasi Market",
+            "Kibasi North",
+            "Police Station"
+          ]
+        }
       }
     },
     {
@@ -44577,6 +47718,36 @@
           ],
           "defaultFactionUnit": "GFI_LO_CombinedArms"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": 0.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Kardalan",
+            "Shipbreakers Admin",
+            "The Brick"
+          ],
+          "team2": [
+            "Al Yawiyah North",
+            "Bridge Construction",
+            "Canal Farm"
+          ]
+        }
       }
     },
     {
@@ -44769,6 +47940,32 @@
             "INDEPENDENT"
           ],
           "defaultFactionUnit": "MEI_S_CombinedArms_Seed"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": 0.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": 0.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 0.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Blue House"
+          ],
+          "team2": [
+            "Crossroads"
+          ]
         }
       }
     },
@@ -44963,6 +48160,32 @@
           ],
           "defaultFactionUnit": "MEI_S_CombinedArms_Seed"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": 0.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": 0.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 0.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Medical Clinic"
+          ],
+          "team2": [
+            "Oasis Apartments"
+          ]
+        }
       }
     },
     {
@@ -45155,6 +48378,32 @@
             "INDEPENDENT"
           ],
           "defaultFactionUnit": "MEI_S_CombinedArms_Skirmish"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -5.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": true,
+          "overUnevenFlag": true
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 0.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Checkpoint"
+          ],
+          "team2": [
+            "Storage Center"
+          ]
         }
       }
     },
@@ -45349,6 +48598,32 @@
           ],
           "defaultFactionUnit": "MEI_S_CombinedArms_Skirmish"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -5.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": true,
+          "overUnevenFlag": true
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 0.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Checkpoint"
+          ],
+          "team2": [
+            "Oasis Apartments"
+          ]
+        }
       }
     },
     {
@@ -45541,6 +48816,32 @@
             "INDEPENDENT"
           ],
           "defaultFactionUnit": "MEI_S_CombinedArms_Skirmish"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -5.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": true,
+          "overUnevenFlag": true
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 0.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Mosque Compound"
+          ],
+          "team2": [
+            "Canal Residences"
+          ]
         }
       }
     },
@@ -45805,6 +49106,32 @@
           ],
           "defaultFactionUnit": "RGF_LO_CombinedArms"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Torpedo Factory"
+          ],
+          "team2": [
+            "Derevnya"
+          ]
+        }
       }
     },
     {
@@ -46068,6 +49395,32 @@
           ],
           "defaultFactionUnit": "RGF_LO_CombinedArms"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Pipeline"
+          ],
+          "team2": [
+            "VLF Array"
+          ]
+        }
       }
     },
     {
@@ -46309,6 +49662,14 @@
             "INDEPENDENT"
           ],
           "defaultFactionUnit": "RGF_LD_CombinedArms"
+        }
+      },
+      "objectives": {
+        "captureTickets": {
+          "gain": 125.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
         }
       }
     },
@@ -46747,6 +50108,14 @@
           ],
           "defaultFactionUnit": "IMF_LD_CombinedArms"
         }
+      },
+      "objectives": {
+        "captureTickets": {
+          "gain": 125.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        }
       }
     },
     {
@@ -47034,6 +50403,14 @@
           ],
           "defaultFactionUnit": "IMF_LD_CombinedArms"
         }
+      },
+      "objectives": {
+        "captureTickets": {
+          "gain": 125.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        }
       }
     },
     {
@@ -47296,6 +50673,35 @@
             "INDEPENDENT"
           ],
           "defaultFactionUnit": "RGF_LO_CombinedArms"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": 0.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Fortress",
+            "Paseka",
+            "Pipeline"
+          ],
+          "team2": [
+            "Derevnya",
+            "Logging Camp"
+          ]
         }
       }
     },
@@ -47560,6 +50966,34 @@
           ],
           "defaultFactionUnit": "VDV_LO_CombinedArms"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": 0.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Monastery",
+            "Pond Junction",
+            "VLF Array"
+          ],
+          "team2": [
+            "Pig Farm"
+          ]
+        }
       }
     },
     {
@@ -47744,6 +51178,32 @@
           ],
           "defaultFactionUnit": "RGF_S_CombinedArms_Seed"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": 0.0,
+          "intervalSeconds": 5.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": 0.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 0.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Gas Station"
+          ],
+          "team2": [
+            "Anton's Homestead"
+          ]
+        }
       }
     },
     {
@@ -47927,6 +51387,32 @@
             "REDFOR"
           ],
           "defaultFactionUnit": "RGF_S_CombinedArms_Skirmish"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -5.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": true,
+          "overUnevenFlag": true
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 0.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Farmstead"
+          ],
+          "team2": [
+            "Construction Site"
+          ]
         }
       }
     },
@@ -48175,6 +51661,32 @@
           ],
           "defaultFactionUnit": "RGF_LO_CombinedArms"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Power Plant"
+          ],
+          "team2": [
+            "Truck Stop"
+          ]
+        }
       }
     },
     {
@@ -48348,6 +51860,32 @@
           ],
           "defaultFactionUnit": "VDV_MO_CombinedArms"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Scrapyard"
+          ],
+          "team2": [
+            "Trucking Depot"
+          ]
+        }
       }
     },
     {
@@ -48520,6 +52058,32 @@
             "REDFOR"
           ],
           "defaultFactionUnit": "RGF_MO_CombinedArms"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Näkymä"
+          ],
+          "team2": [
+            "Logistics Hub"
+          ]
         }
       }
     },
@@ -48749,6 +52313,14 @@
             "INDEPENDENT"
           ],
           "defaultFactionUnit": "VDV_LD_CombinedArms"
+        }
+      },
+      "objectives": {
+        "captureTickets": {
+          "gain": 125.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
         }
       }
     },
@@ -49159,6 +52731,14 @@
           ],
           "defaultFactionUnit": "RGF_LD_CombinedArms"
         }
+      },
+      "objectives": {
+        "captureTickets": {
+          "gain": 125.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        }
       }
     },
     {
@@ -49567,6 +53147,14 @@
             "INDEPENDENT"
           ],
           "defaultFactionUnit": "BAF_LD_CombinedArms"
+        }
+      },
+      "objectives": {
+        "captureTickets": {
+          "gain": 125.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
         }
       }
     },
@@ -49977,6 +53565,14 @@
           ],
           "defaultFactionUnit": "BAF_LD_CombinedArms"
         }
+      },
+      "objectives": {
+        "captureTickets": {
+          "gain": 125.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        }
       }
     },
     {
@@ -50223,6 +53819,46 @@
             "INDEPENDENT"
           ],
           "defaultFactionUnit": "RGF_LO_CombinedArms"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": 0.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Factory",
+            "Lighthouse",
+            "Mimi's Marsh",
+            "Missile Silos Underground",
+            "Näkymä",
+            "Storage Site South",
+            "Trucking Depot",
+            "Waste Treatment"
+          ],
+          "team2": [
+            "Beach Defenses",
+            "Järvikylä",
+            "Liminka",
+            "Lumber Yard",
+            "Pier One",
+            "Swamp Homestead",
+            "Truck Stop",
+            "Warehouse 21"
+          ]
         }
       }
     },
@@ -50471,6 +54107,33 @@
           ],
           "defaultFactionUnit": "VDV_LO_CombinedArms"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": 0.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Beach Defenses",
+            "Swamp Homestead"
+          ],
+          "team2": [
+            "Training Center"
+          ]
+        }
       }
     },
     {
@@ -50646,6 +54309,37 @@
           ],
           "defaultFactionUnit": "VDV_MO_CombinedArms"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": 0.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Forest House",
+            "Lumber Yard",
+            "Shoreside House",
+            "Waterside Houses"
+          ],
+          "team2": [
+            "Apartments",
+            "Distribution Centre",
+            "Factory"
+          ]
+        }
       }
     },
     {
@@ -50818,6 +54512,32 @@
             "INDEPENDENT"
           ],
           "defaultFactionUnit": "RGF_S_CombinedArms_Seed"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -300.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 0.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Abandoned Homes"
+          ],
+          "team2": [
+            "Construction Site"
+          ]
         }
       }
     },
@@ -50992,6 +54712,32 @@
           ],
           "defaultFactionUnit": "RGF_S_CombinedArms_Skirmish"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -5.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": true,
+          "overUnevenFlag": true
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 20.0,
+          "loss": 0.0,
+          "initialNeutralGain": 10.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "General's House"
+          ],
+          "team2": [
+            "Biochem Lab"
+          ]
+        }
       }
     },
     {
@@ -51164,6 +54910,32 @@
             "INDEPENDENT"
           ],
           "defaultFactionUnit": "VDV_S_CombinedArms_Skirmish"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -5.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": true,
+          "overUnevenFlag": true
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 20.0,
+          "loss": 0.0,
+          "initialNeutralGain": 10.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "MSR Intersection"
+          ],
+          "team2": [
+            "Logistics Hub"
+          ]
         }
       }
     },
@@ -51570,6 +55342,32 @@
           ],
           "defaultFactionUnit": "PLA_LO_CombinedArms"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Farming Community"
+          ],
+          "team2": [
+            "Rentang"
+          ]
+        }
       }
     },
     {
@@ -51801,6 +55599,32 @@
             "REDFOR"
           ],
           "defaultFactionUnit": "PLANMC_LO_CombinedArms"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Logistics Center"
+          ],
+          "team2": [
+            "Chanwan"
+          ]
         }
       }
     },
@@ -52034,6 +55858,32 @@
           ],
           "defaultFactionUnit": "PLAAGF_LO_CombinedArms"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Radar Station"
+          ],
+          "team2": [
+            "Canal Town"
+          ]
+        }
       }
     },
     {
@@ -52234,6 +56084,14 @@
             "REDFOR"
           ],
           "defaultFactionUnit": "PLANMC_LD_CombinedArms"
+        }
+      },
+      "objectives": {
+        "captureTickets": {
+          "gain": 125.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
         }
       }
     },
@@ -52484,6 +56342,14 @@
           ],
           "defaultFactionUnit": "USMC_LD_CombinedArms"
         }
+      },
+      "objectives": {
+        "captureTickets": {
+          "gain": 125.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
+        }
       }
     },
     {
@@ -52670,6 +56536,14 @@
             "INDEPENDENT"
           ],
           "defaultFactionUnit": "USMC_LD_CombinedArms"
+        }
+      },
+      "objectives": {
+        "captureTickets": {
+          "gain": 125.0,
+          "loss": 0.0,
+          "initialNeutralGain": 0.0,
+          "initialNeutralLoss": 0.0
         }
       }
     },
@@ -52903,6 +56777,41 @@
           ],
           "defaultFactionUnit": "PLA_LO_CombinedArms"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": 0.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Wushiwan",
+            "Yueshan",
+            "Yueshan Admin",
+            "Yueshan Warehouse"
+          ],
+          "team2": [
+            "Chanwan",
+            "Chanwan Docks",
+            "Chanwan Warehouse",
+            "Dacun",
+            "Rentang",
+            "Rentang Admin",
+            "Ridgeline Silos"
+          ]
+        }
       }
     },
     {
@@ -53135,6 +57044,42 @@
           ],
           "defaultFactionUnit": "PLAAGF_LO_CombinedArms"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": 0.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Antenna Compound",
+            "Farming Community",
+            "Logistics Center",
+            "Rice Farm",
+            "Taishan",
+            "WW2 Bunkers",
+            "Walled Farm"
+          ],
+          "team2": [
+            "Harbour",
+            "Harbour Town",
+            "Jipashi",
+            "Menzai",
+            "Shipwreck Cove"
+          ]
+        }
       }
     },
     {
@@ -53301,6 +57246,43 @@
           ],
           "defaultFactionUnit": "PLAAGF_LO_CombinedArms"
         }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": 0.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Cliffside",
+            "Farming Community",
+            "Lower Teishan",
+            "Plantations",
+            "Shark Cove",
+            "Taishan",
+            "Teishan Harbour"
+          ],
+          "team2": [
+            "Bridgehead",
+            "Canal Town",
+            "Crossroad",
+            "North Canal",
+            "Old Estate",
+            "RepairShop"
+          ]
+        }
       }
     },
     {
@@ -53464,6 +57446,32 @@
             "REDFOR"
           ],
           "defaultFactionUnit": "PLA_S_CombinedArms_Seed"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": false,
+          "overUnevenFlag": false
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 50.0,
+          "loss": 0.0,
+          "initialNeutralGain": 20.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Coal Shed"
+          ],
+          "team2": [
+            "East Gate"
+          ]
         }
       }
     },
@@ -53630,6 +57638,32 @@
             "INDEPENDENT"
           ],
           "defaultFactionUnit": "PLAAGF_S_CombinedArms_Skirmish"
+        }
+      },
+      "objectives": {
+        "flagBleed": {
+          "tickets": -5.0,
+          "intervalSeconds": 60.0,
+          "countNeutralizedAsLost": true,
+          "overUnevenFlag": true
+        },
+        "mercyBleed": {
+          "tickets": -1.0,
+          "intervalSeconds": 1.0
+        },
+        "captureTickets": {
+          "gain": 20.0,
+          "loss": 0.0,
+          "initialNeutralGain": 10.0,
+          "initialNeutralLoss": 0.0
+        },
+        "firstFlags": {
+          "team1": [
+            "Storage"
+          ],
+          "team2": [
+            "Entrance"
+          ]
         }
       }
     }
@@ -119578,5 +123612,10 @@
     }
   },
   "Roles": {},
-  "MeleeWeapons": []
+  "MeleeWeapons": [],
+  "FobRadio": {
+    "enterBleedingHealth": 24.0,
+    "exitBleedingHealth": 50.0,
+    "bleedOutSeconds": 75.0
+  }
 }

@@ -323,6 +323,14 @@ export class World {
 		return this.playerList().filter((p) => p.teamId === squad.teamId && p.squadId === squad.squadId)
 	}
 
+	captureFlag(teamId: 1 | 2, flagName: string) {
+		this.#chat(Fmt.flagCapturedBody(flagName, teamId))
+	}
+
+	neutralizeFlag(teamId: 1 | 2, flagName: string) {
+		this.#chat(Fmt.flagNeutralizedBody(flagName, teamId, teamId === 1 ? 2 : 1))
+	}
+
 	possessAdminCam(p: EmuPlayer) {
 		this.#chat(Fmt.possessedAdminCamBody(p))
 	}

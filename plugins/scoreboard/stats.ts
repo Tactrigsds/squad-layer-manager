@@ -122,6 +122,7 @@ export function tally(events: readonly MatchHistory.MatchEvent[]): MatchTally {
 				break
 			case 'PLAYER_JOINED_SQUAD':
 			case 'PLAYER_PROMOTED_TO_LEADER':
+			case 'PLAYER_PROMOTED_TO_COMMANDER':
 				nameOf(event.player)
 				trackSquad(event.squad)
 				break

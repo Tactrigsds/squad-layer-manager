@@ -1,4 +1,5 @@
 using CUE4Parse.FileProvider;
+using CUE4Parse.UE4.Assets;
 using CUE4Parse.UE4.Versions;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -407,7 +408,7 @@ string AllianceOf(string factionId)
 var missingWorlds = 0;
 // the mount roots ("/Rassvet") of the worlds that are not on disk, which name the mods they ship in
 var missingWorldRoots = new SortedDictionary<string, int>(StringComparer.Ordinal);
-bool? WorldPartitioned(JObject props)
+IPackage? LoadWorld(JObject props)
 {
 	var world = RefPackage((props["Worlds"] as JArray)?.FirstOrDefault());
 	var file = world == null ? null : CandidateFilePaths(world).Select(p => Path.ChangeExtension(p, ".umap")).FirstOrDefault(provider.Files.ContainsKey);
@@ -421,8 +422,11 @@ bool? WorldPartitioned(JObject props)
 		}
 		return null;
 	}
-	return provider.LoadPackage(file).GetExports().Any(e => e.ExportType == "WorldPartition");
+	return provider.LoadPackage(file);
 }
+
+// the gamemodes whose layers are played over a graph of capture zones linked to the two mains
+var objectiveGamemodes = new HashSet<string> { "AAS", "RAAS", "Invasion", "Skirmish" };
 
 var layerFiles = searchKeys
 	.Where(k =>
@@ -537,12 +541,19 @@ foreach (var layerFile in layerFiles)
 	}
 
 	var gameFlags = props["GameFlags"] as JObject;
-	maps.Add(new JObject
+	var gamemode = props["GameMode"]?["RowName"]?.ToString() ?? "";
+	var world = LoadWorld(props);
+	var objectives = world == null ? null : ExtractObjectives(world, levelName);
+	if (world != null && objectives == null && objectiveGamemodes.Contains(gamemode))
+	{
+		Console.Error.WriteLine($"warn: {levelName} has no capture zones linked to its mains");
+	}
+	var map = new JObject
 	{
 		["Name"] = levelName.Replace('_', ' '),
 		["rawName"] = levelName,
 		["levelName"] = levelName,
-		["gamemode"] = props["GameMode"]?["RowName"]?.ToString() ?? "",
+		["gamemode"] = gamemode,
 		["mapId"] = props["LevelId"]?.ToString() ?? "",
 		["mapName"] = props["LevelId"]?.ToString() ?? "",
 		["biome"] = "",
@@ -550,11 +561,13 @@ foreach (var layerFile in layerFiles)
 		["lightingLevel"] = "",
 		["commander"] = !(gameFlags?["CommanderDisabled"]?.ToObject<bool>() ?? gameFlags?["bCommanderDisabled"]?.ToObject<bool>() ?? false),
 		["persistentLightingType"] = props["PersistentLightingType"]?["RowName"]?.ToString(),
-		["worldPartitioned"] = WorldPartitioned(props),
+		["worldPartitioned"] = world?.GetExports().Any(e => e.ExportType == "WorldPartition"),
 		["factions"] = factions,
 		["separatedFactionsList"] = separated,
 		["teamConfigs"] = teamConfigs,
-	});
+	};
+	if (objectives != null) map["objectives"] = objectives;
+	maps.Add(map);
 }
 
 var sharedRowNames = modPackageNames.Keys
@@ -745,6 +758,227 @@ foreach (var (setupPackage, rowName) in referencedSetups.OrderBy(kv => kv.Value,
 	};
 }
 
+// ---------------------------------------------------------------- objectives
+
+// The exports of a world that describe its objectives. A world holds tens of thousands of exports, so only these are
+// serialized. A world-partitioned layer keeps them in the same package: the cook leaves gameplay actors out of the
+// streamed cells.
+JArray ObjectiveExports(IPackage world)
+{
+	var result = new JArray();
+	var serializer = JsonSerializer.CreateDefault();
+	foreach (var export in world.GetExports())
+	{
+		var type = export.ExportType;
+		var relevant = type.Contains("CaptureZone") || type.Contains("Graph") || type.Contains("Bleed") || type.Contains("Ticket") || type.Contains("Initializer")
+			// a zone's root, whose AttachParent names the RAAS cluster the zone is a candidate for
+			|| (export.Name == "DefaultSceneRoot" && export.Outer?.Load()?.ExportType.Contains("CaptureZone") == true);
+		if (relevant) result.Add(JObject.FromObject(export, serializer));
+	}
+	return result;
+}
+
+// "Type'Level:PersistentLevel.Actor'" or "Type'Level:PersistentLevel.Actor.Component'" -> "Actor"
+string? ActorName(JToken? objectName)
+{
+	const string marker = "PersistentLevel.";
+	var path = QuotedName(objectName);
+	var at = path?.IndexOf(marker, StringComparison.Ordinal) ?? -1;
+	return at < 0 ? null : path![(at + marker.Length)..].Split('.')[0];
+}
+
+void CollectLinks(JToken token, List<(string, string)> links)
+{
+	if (token is JObject obj)
+	{
+		if (obj["NodeA"] is JObject nodeA && obj["NodeB"] is JObject nodeB
+			&& ActorName(nodeA["ObjectName"]) is string a && ActorName(nodeB["ObjectName"]) is string b)
+		{
+			links.Add((a, b));
+		}
+		foreach (var (_, child) in obj) if (child != null) CollectLinks(child, links);
+	}
+	else if (token is JArray array)
+	{
+		foreach (var child in array) CollectLinks(child, links);
+	}
+}
+
+// A component's setting: the layer's override, else the one its template sets. An actor blueprint's component
+// (BP_AASGraph's GraphTicketComponent_GEN_VARIABLE) is the template of the component placed in a layer, and the chain
+// ends at the component class's own default.
+JToken? ComponentSetting(JToken export, string property)
+{
+	for (var depth = 0; depth < 16; depth++)
+	{
+		var value = export["Properties"]?[property];
+		if (value != null) return value;
+		var templatePackage = PackageOfObjectPath(export["Template"]?["ObjectPath"]?.ToString());
+		var templateName = QuotedName(export["Template"]?["ObjectName"])?.Split(':')[^1];
+		if (templatePackage == null || templateName == null || templatePackage.StartsWith("/Script/")) break;
+		var template = LoadExports(templatePackage)?.FirstOrDefault(e => e["Name"]?.ToString() == templateName);
+		if (template == null) break;
+		export = template;
+	}
+	var package = PackageOfObjectPath(QuotedName(export["Class"]));
+	return package == null || package.StartsWith("/Script/") ? null : InheritedDefault(package, property);
+}
+
+// Each team's first flags, the ones linked to its main, and the rules by which the layer's tickets move with its
+// flags. A RAAS layer's first flags are every candidate zone of the clusters linked to the main, since the lane and
+// the zone of each cluster are only picked when the match starts. Null for a layer with no zones linked to its mains.
+JObject? ExtractObjectives(IPackage world, string levelName)
+{
+	var exports = ObjectiveExports(world);
+	var mainTeam = new Dictionary<string, int>();
+	var flagOf = new Dictionary<string, string>();
+	var parentOf = new Dictionary<string, string>();
+	var links = new List<(string, string)>();
+	foreach (var e in exports)
+	{
+		var type = e["Type"]?.ToString() ?? "";
+		if (e["Properties"] is not JObject props) continue;
+		if (type.Contains("Initializer")) CollectLinks(props, links);
+		var outer = e["Outer"]?["ObjectName"];
+		var actor = ActorName(outer);
+		if (actor == null) continue;
+		if (type.StartsWith("SQCaptureZone") && type.EndsWith("Component") && !type.Contains("Resource"))
+		{
+			var actorType = outer!.ToString().Split('\'')[0];
+			if (actorType.Contains("CaptureZoneMain"))
+			{
+				if (props["InitialTeam"]?.ToString() is "1" or "2") mainTeam[actor] = props["InitialTeam"]!.ToObject<int>();
+			}
+			else if (props["FlagName"] != null)
+			{
+				flagOf[actor] = TextToString(props["FlagName"]);
+			}
+		}
+		else if (e["Name"]?.ToString() == "DefaultSceneRoot" && ActorName(props["AttachParent"]?["ObjectName"]) is string parent)
+		{
+			parentOf[actor] = parent;
+		}
+	}
+
+	var firstFlags = new JObject();
+	foreach (var (main, team) in mainTeam.OrderBy(m => m.Value))
+	{
+		var linked = links.Where(l => l.Item1 == main).Select(l => l.Item2)
+			.Concat(links.Where(l => l.Item2 == main).Select(l => l.Item1))
+			.ToHashSet();
+		var names = flagOf
+			.Where(f => linked.Contains(f.Key) || (parentOf.TryGetValue(f.Key, out var cluster) && linked.Contains(cluster)))
+			.Select(f => f.Value)
+			.Distinct()
+			.OrderBy(n => n, StringComparer.Ordinal);
+		firstFlags[$"team{team}"] = new JArray(names);
+	}
+	if (firstFlags["team1"] is not JArray { Count: > 0 } team1 || firstFlags["team2"] is not JArray { Count: > 0 } team2) return null;
+
+	var result = new JObject();
+	JToken? Find(string typePrefix) => exports.FirstOrDefault(e => e["Type"]?.ToString().StartsWith(typePrefix) == true);
+	double? Num(JToken export, string property) => ComponentSetting(export, property)?.ToObject<double>();
+	bool Bool(JToken export, string property) => ComponentSetting(export, property)?.ToObject<bool>() ?? false;
+	if (Find("GraphNodeBasedBleedComponent") is JToken nodeBleed)
+	{
+		result["flagBleed"] = new JObject
+		{
+			["tickets"] = Num(nodeBleed, "TicketBleedPerLostFlagPerTick"),
+			["intervalSeconds"] = Num(nodeBleed, "BleedTickFrequencyInSeconds"),
+			["countNeutralizedAsLost"] = Bool(nodeBleed, "CountNeutralizedFlagAsLost"),
+			["overUnevenFlag"] = Bool(nodeBleed, "BleedOverUnevenFlag"),
+		};
+		result["mercyBleed"] = new JObject
+		{
+			["tickets"] = Num(nodeBleed, "MercyBleedValuePerTick"),
+			["intervalSeconds"] = Num(nodeBleed, "MercyBleedTickFrequencyInSeconds"),
+		};
+	}
+	if (Find("GraphMercyBleedComponent") is JToken mercyBleed)
+	{
+		result["mercyBleed"] = new JObject
+		{
+			["tickets"] = Num(mercyBleed, "TicketLoss"),
+			["intervalSeconds"] = Num(mercyBleed, "TickFrequencyInSeconds"),
+		};
+	}
+	// a layer can switch the component off, which leaves captures worth nothing
+	if (Find("GraphTicketComponent") is JToken tickets && (ComponentSetting(tickets, "bTicketLogicEnabled")?.ToObject<bool>() ?? true))
+	{
+		// the blueprint sets no default for InitialNeutralFlagTicketLoss, so it is the native class's 0
+		result["captureTickets"] = new JObject
+		{
+			["gain"] = Num(tickets, "TicketGain"),
+			["loss"] = Num(tickets, "TicketLoss"),
+			["initialNeutralGain"] = Num(tickets, "InitialNeutralFlagTicketGain"),
+			["initialNeutralLoss"] = Num(tickets, "InitialNeutralFlagTicketLoss") ?? 0,
+		};
+	}
+	// a team bleeds for mercy once the enemy captures its first flag, since flags are captured in lattice order
+	if (result["mercyBleed"] != null)
+	{
+		result["firstFlags"] = firstFlags;
+		var shared = team1.Select(t => t.ToString()).Intersect(team2.Select(t => t.ToString())).ToList();
+		if (shared.Count > 0) Console.Error.WriteLine($"warn: {levelName}: {string.Join(", ", shared)} is a first flag of both teams");
+	}
+	return result;
+}
+
+// ---------------------------------------------------------------- FOB radios
+
+// A blueprint's default for a property, from the nearest class in its inheritance chain that sets it. The chain ends
+// at the first native (/Script) class.
+JToken? InheritedDefault(string package, string property)
+{
+	for (var depth = 0; depth < 16 && package != null; depth++)
+	{
+		var exports = LoadExports(package);
+		if (exports == null) return null;
+		var value = exports.FirstOrDefault(e => e["Name"]?.ToString().StartsWith("Default__") == true)?["Properties"]?[property];
+		if (value != null) return value;
+		var super = exports.FirstOrDefault(e => e["Type"]?.ToString() == "BlueprintGeneratedClass")?["Super"];
+		var superPath = super?["ObjectPath"]?.ToString();
+		if (superPath == null || superPath.StartsWith("/Script/")) return null;
+		package = PackageOfObjectPath(superPath)!;
+	}
+	return null;
+}
+
+// The bleed-out rules of the FOB radios, which SLM uses to time a radio's destruction (the log never reports one).
+// Every radio inherits them from BP_ForwardBase; a radio that overrides them is reported, and the first radio's are kept.
+JObject? ExtractFobRadio()
+{
+	var radios = searchKeys
+		.Where(k => k.EndsWith(".uasset") && k.Contains("/Deployables/Radios/") && BaseName(k).StartsWith("BP_FOBRadio", StringComparison.OrdinalIgnoreCase))
+		.ToList();
+	JObject? rules = null;
+	string? rulesFrom = null;
+	foreach (var radio in radios)
+	{
+		double? Read(string property) => InheritedDefault(radio, property)?.ToObject<double>();
+		var enter = Read("EnterBleedingHealth");
+		var exit = Read("ExitBleedingHealth");
+		var bleedOut = Read("BleedOutTime");
+		if (enter == null || exit == null || bleedOut == null)
+		{
+			Console.Error.WriteLine($"warn: {BaseName(radio)} has no bleed-out rules");
+			continue;
+		}
+		var these = new JObject { ["enterBleedingHealth"] = enter, ["exitBleedingHealth"] = exit, ["bleedOutSeconds"] = bleedOut };
+		if (rules == null)
+		{
+			rules = these;
+			rulesFrom = BaseName(radio);
+		}
+		else if (!JToken.DeepEquals(rules, these))
+		{
+			Console.Error.WriteLine($"warn: {BaseName(radio)} bleeds out differently from {rulesFrom}: {these.ToString(Formatting.None)}; keeping {rules.ToString(Formatting.None)}");
+		}
+	}
+	if (rules == null) Console.Error.WriteLine("warn: no FOB radio bleed-out rules found");
+	return rules;
+}
+
 // ---------------------------------------------------------------- output
 
 var output = new JObject
@@ -755,6 +989,8 @@ var output = new JObject
 	["Roles"] = new JObject(),
 	["MeleeWeapons"] = new JArray(),
 };
+var fobRadio = ExtractFobRadio();
+if (fobRadio != null) output["FobRadio"] = fobRadio;
 
 if (missingWorlds > 0)
 {

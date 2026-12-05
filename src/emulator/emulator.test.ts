@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { matchLog } from '@/lib/log-parsing'
 import * as DSTR from '@/models/destruction.models'
+import * as GLD from '@/models/game-layer-data.models'
 import * as SR from '@/models/squad-rcon.models'
 import * as SM from '@/models/squad.models'
 import * as VS from '@/models/vehicle-seats.models'
@@ -200,6 +201,13 @@ describe('chat-stream packets parse via RCON_EVENT_MATCHERS', () => {
 		expect(event).toMatchObject({ type: 'SQUAD_RENAMED', oldSquadName: 'BRAVO', newSquadName: `Squad ${p.squadId}` })
 	})
 
+	it('FLAG_CAPTURED and FLAG_NEUTRALIZED, with a flag name holding spaces and an apostrophe', async () => {
+		const captured = await expectEvent(() => emu.world.captureFlag(2, "Boar Hunter's Club"), 'FLAG_CAPTURED')
+		expect(captured).toMatchObject({ flagName: "Boar Hunter's Club", teamId: 2 })
+		const neutralized = await expectEvent(() => emu.world.neutralizeFlag(1, "Boar Hunter's Club"), 'FLAG_NEUTRALIZED')
+		expect(neutralized).toMatchObject({ flagName: "Boar Hunter's Club", teamId: 1, previousTeamId: 2 })
+	})
+
 	it('POSSESSED/UNPOSSESSED_ADMIN_CAMERA', async () => {
 		const p = emu.world.findPlayer('grey275')!
 		await expectEvent(() => emu.world.possessAdminCam(p), 'POSSESSED_ADMIN_CAMERA')
@@ -295,7 +303,7 @@ describe('log lines parse via LogEvents matchers', () => {
 				if (outcome.destruction) destructions.push(outcome.destruction)
 			}
 			if (event.type === 'DEPLOYABLE_HEALTH_CHANGED') {
-				const outcome = DSTR.onDeployableHealthChanged(tracker, event)
+				const outcome = DSTR.onDeployableHealthChanged(tracker, event, GLD.DEFAULT_FOB_RADIO)
 				if (outcome?.kind === 'destroyed') destructions.push(outcome)
 				if (outcome?.kind === 'radio-damaged') radioDamage.push(outcome)
 			}

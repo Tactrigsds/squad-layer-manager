@@ -5,6 +5,7 @@ import zlib from 'node:zlib'
 
 import { z } from '@/lib/zod'
 import type * as CS from '@/models/context-shared.models'
+import * as GLD from '@/models/game-layer-data.models'
 import * as LC from '@/models/layer-columns.models'
 import * as L from '@/models/layer.models'
 import { initModule } from '@/server/logger'
@@ -43,6 +44,7 @@ export async function loadComponents(): Promise<{ file: L.LayerDataFile; path: s
 		// the layer db's extra columns are described by the artifact that ships them, so nothing but preprocess
 		// ever reads layer-db.json
 		extraColumns: z.array(LC.ColumnDefSchema).parse(file.extraColumns),
+		fobRadio: GLD.FobRadioSchema.optional().parse(file.fobRadio),
 	})
 	return { file, path: layerDataPath }
 }
@@ -61,4 +63,5 @@ export async function setup() {
 		}),
 	])
 	log.info('loaded %s (%d bytes, hash %s)', path, raw.length, hash.slice(0, 12))
+	if (!file.fobRadio) log.warn('%s has no FOB radio rules; using those of Squad v10.6.3', path)
 }

@@ -110,8 +110,9 @@ export function vehicleTypeName(vehicleId: number, components: VehicleComponents
 
 // What the layer data knows of a vehicle blueprint, keyed by its class name without the `_C` suffix, which is
 // how the game log spells the actor (BP_M60T_WPMC). `vehicle` is the canonical name, undefined where no unit row
-// using the blueprint resolved to exactly one canonical vehicle.
-export type ClassInfo = { vehicle: string | undefined; vehicleType: string | undefined }
+// using the blueprint resolved to exactly one canonical vehicle. `ticketValue` is undefined where no row gives one, or
+// the rows disagree.
+export type ClassInfo = { vehicle: string | undefined; vehicleType: string | undefined; ticketValue: number | undefined }
 
 const classIndexCache = new WeakMap<Record<string, GLD.Unit>, Map<string, ClassInfo>>()
 
@@ -132,11 +133,14 @@ export function classIndex(factionUnits: Record<string, GLD.Unit>, components: P
 			const info: ClassInfo = {
 				vehicle: id === undefined ? undefined : withData!.vehicles[id],
 				vehicleType: id === undefined ? undefined : vehicleTypeName(id, withData!),
+				ticketValue: row.ticketValue,
 			}
 			for (const className of row.classNames) {
 				const key = className.replace(/_C$/, '')
 				const existing = index!.get(key)
-				if (!existing || (existing.vehicle === undefined && info.vehicle !== undefined)) index!.set(key, info)
+				const ticketValue = existing && existing.ticketValue !== info.ticketValue ? undefined : info.ticketValue
+				if (!existing || (existing.vehicle === undefined && info.vehicle !== undefined)) index!.set(key, { ...info, ticketValue })
+				else if (existing.ticketValue !== ticketValue) index!.set(key, { ...existing, ticketValue })
 			}
 		})
 	}
