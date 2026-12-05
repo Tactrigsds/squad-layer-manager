@@ -7,7 +7,8 @@ export { getCurrentMatch, getMatchById, getPublicMatchHistoryState, getRecentMat
 
 /**
  * One entry of a match's activity feed: a server event with its players resolved to the roster as it stood then,
- * team and squad included, or an app event SLM recorded against the match.
+ * team and squad included, or an app event SLM recorded against the match. Open: a version your range accepts may
+ * add members.
  */
 export type MatchEvent = CHAT.EventEnriched
 

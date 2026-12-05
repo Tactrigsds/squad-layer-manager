@@ -667,6 +667,7 @@ export const AppEventSchema = z.discriminatedUnion('type', [
 	ScheduledJobFailedSchema,
 	ScheduledJobCancelledSchema,
 ])
+/** Open: new members may be added without a breaking plugin API bump (see API_VERSION). */
 export type AppEvent = z.infer<typeof AppEventSchema>
 
 // Whether this event belongs in the live activity feed, as opposed to being audit-log-only. The audit log records

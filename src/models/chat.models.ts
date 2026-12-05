@@ -260,7 +260,7 @@ export type EnrichedMapSet = SE.MapSet & { actorPlayer?: SM.Player }
 // a round end enriched with the in-game admin who ended it, when one did
 export type EnrichedRoundEnded = SE.RoundEnded & { actorPlayer?: SM.Player }
 
-// event enriched with relevant data
+/** A feed event enriched with relevant data. Open: new members may be added without a breaking plugin API bump (see API_VERSION). */
 export type EventEnriched =
 	| EnrichedAppEvent
 	| NoopEvent
