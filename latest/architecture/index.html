@@ -940,13 +940,16 @@ zod schema, and rendered by the same schema-driven settings form as every other 
 <code>export ... from</code> reaches nobody, since TypeScript resolves a re-export to its original. Declarations are documented
 where a plugin author would otherwise guess wrong (the team1/team2 &lt;-&gt; A/B normalization, what <code>getRecentMatches</code>
 holds, <code>dispatchOp</code> going through the same path as the web client), and left alone where the name already states it.</p>
-<p><strong>The contract is versioned mechanically.</strong> <code>src/plugin-api/api-report.md</code> is a generated snapshot of every export
-reachable through the <code>slm/*</code> entries, with values carrying their resolved signatures. <code>pnpm api:report</code> regenerates it
-and refuses to write unless <code>API_VERSION</code> moved to match the diff (changed or removed lines are breaking, added lines
-additive). The diff is judged against origin/main&#x27;s copy, so a branch bumps once. CI and the pre-push hook run
-<code>pnpm api:report:check</code>, which fails on a stale report or a missing bump. The report records exports and signatures,
-not the internal structure of named types. Reshaping a model type without renaming it is review&#x27;s to catch, and the
-report diff flags the PR as touching the plugin API at all. <a href="/squad-layer-manager/latest/writing-plugins/#api-versions">API versions</a> describes
+<p><strong>The contract is versioned by hand, and a change to it is caught mechanically.</strong> <code>src/plugin-api/api-report.md</code> is a
+generated snapshot of every export reachable through the <code>slm/*</code> entries, with values carrying their resolved
+signatures. <code>pnpm api:report</code> regenerates it and refuses to write unless <code>API_VERSION</code> moved: any changed line needs a
+bump, and a removed line needs a breaking one. Which component moves is chosen by the author, following the rules in
+the <code>API_VERSION</code> docstring (<code>src/models/plugins.models.ts</code>). The diff alone cannot decide that, since a new union
+member or a new field breaks plugins in one direction and not in the other. The diff is judged against origin/main&#x27;s
+copy, so a branch bumps once. CI and the pre-push hook run <code>pnpm api:report:check</code>, which fails on a stale report or
+a missing bump. The report records exports and signatures, not the internal structure of named types. Reshaping a
+model type without renaming it, or changing behavior alone, is review&#x27;s to catch, and the report diff flags the PR as
+touching the plugin API at all. <a href="/squad-layer-manager/latest/writing-plugins/#api-versions">API versions</a> describes
 how a manifest&#x27;s range is matched.</p>
 <p><strong>Plugin rpc.</strong> A plugin&#x27;s router is never mounted on the core router, which is frozen at module evaluation. Both
 plugin clients are oRPC clients over a custom link that tunnels through the generic <code>plugins.rpcCall</code> and
