@@ -277,6 +277,18 @@ export const PLAYER_PROMOTED_TO_LEADER_META = meta<PlayerPromotedToLeader<AnyPla
 	squads: [{ get: (e) => e.uniqueId }],
 })
 
+// The leader of a squad renamed to SM.COMMAND_SQUAD_NAME, which is the only sign the game gives of a commander.
+// `uniqueId` is the command squad's.
+export type PlayerPromotedToCommander<P = SM.PlayerId> = {
+	type: 'PLAYER_PROMOTED_TO_COMMANDER'
+	uniqueId: number
+} & SM.PlayerAssoc<'player', P> &
+	Base
+export const PLAYER_PROMOTED_TO_COMMANDER_META = meta<PlayerPromotedToCommander<AnyPlayer>>({
+	players: [{ assocType: 'player', get: (e) => e.player }],
+	squads: [{ get: (e) => e.uniqueId }],
+})
+
 export type TeamsPolledUpdate = {
 	type: 'TEAMS_POLLED_UPDATE'
 } & Base
@@ -300,6 +312,21 @@ export type QueueChanged = {
 } & Base
 
 export const QUEUE_CHANGED_META = meta<QueueChanged>()
+// `flagName` is the capture zone's display name, which is not unique within a layer: RAAS repeats names across lanes
+export type FlagCaptured = {
+	type: 'FLAG_CAPTURED'
+	flagName: string
+	teamId: SM.TeamId
+} & Base
+export const FLAG_CAPTURED_META = meta<FlagCaptured>()
+
+export type FlagNeutralized = {
+	type: 'FLAG_NEUTRALIZED'
+	flagName: string
+	teamId: SM.TeamId
+	previousTeamId: SM.TeamId
+} & Base
+export const FLAG_NEUTRALIZED_META = meta<FlagNeutralized>()
 
 export type PlayerKicked<P = SM.PlayerId> = {
 	type: 'PLAYER_KICKED'
@@ -545,6 +572,8 @@ export type SyntheticEvent<P = SM.PlayerId> =
 /** Open: new members may be added without a breaking plugin API bump (see API_VERSION). */
 export type Event<P = SM.PlayerId> =
 	| MapSet
+	| FlagCaptured
+	| FlagNeutralized
 	| IngameVoteStarted
 	| NewGame
 	| Reset
@@ -580,6 +609,7 @@ export type Event<P = SM.PlayerId> =
 	| SquadRenamed
 	| PlayerJoinedSquad<P>
 	| PlayerPromotedToLeader<P>
+	| PlayerPromotedToCommander<P>
 	| TeamsPolledUpdate
 	| TicketsChanged
 	| QueueChanged
@@ -749,9 +779,19 @@ export const SquadRenamedSchema = event('SQUAD_RENAMED', {
 })
 export const PlayerJoinedSquadSchema = event('PLAYER_JOINED_SQUAD', { uniqueId: z.number(), player: SM.PlayerIdSchema })
 export const PlayerPromotedToLeaderSchema = event('PLAYER_PROMOTED_TO_LEADER', { uniqueId: z.number(), player: SM.PlayerIdSchema })
+export const PlayerPromotedToCommanderSchema = event('PLAYER_PROMOTED_TO_COMMANDER', {
+	uniqueId: z.number(),
+	player: SM.PlayerIdSchema,
+})
 export const TeamsPolledUpdateSchema = event('TEAMS_POLLED_UPDATE', {})
 export const TicketsChangedSchema = event('TICKETS_CHANGED', { team1Tickets: z.number(), team2Tickets: z.number() })
 export const QueueChangedSchema = event('QUEUE_CHANGED', { publicQueue: z.number(), reservedQueue: z.number() })
+export const FlagCapturedSchema = event('FLAG_CAPTURED', { flagName: z.string(), teamId: SM.TeamIdSchema })
+export const FlagNeutralizedSchema = event('FLAG_NEUTRALIZED', {
+	flagName: z.string(),
+	teamId: SM.TeamIdSchema,
+	previousTeamId: SM.TeamIdSchema,
+})
 
 export const EventSchema = z.discriminatedUnion('type', [
 	MapSetSchema,
@@ -788,9 +828,12 @@ export const EventSchema = z.discriminatedUnion('type', [
 	SquadRenamedSchema,
 	PlayerJoinedSquadSchema,
 	PlayerPromotedToLeaderSchema,
+	PlayerPromotedToCommanderSchema,
 	TeamsPolledUpdateSchema,
 	TicketsChangedSchema,
 	QueueChangedSchema,
+	FlagCapturedSchema,
+	FlagNeutralizedSchema,
 ])
 
 // The schemas above and the `Event` union have to describe the same shape, but neither can be derived from the
@@ -822,6 +865,7 @@ export const EVENT_META = {
 	SQUAD_RENAMED: SQUAD_RENAMED_META,
 	PLAYER_JOINED_SQUAD: PLAYER_JOINED_SQUAD_META,
 	PLAYER_PROMOTED_TO_LEADER: PLAYER_PROMOTED_TO_LEADER_META,
+	PLAYER_PROMOTED_TO_COMMANDER: PLAYER_PROMOTED_TO_COMMANDER_META,
 	PLAYER_KICKED: PLAYER_KICKED_META,
 	POSSESSED_ADMIN_CAMERA: POSSESSED_ADMIN_CAMERA_META,
 	UNPOSSESSED_ADMIN_CAMERA: UNPOSSESSED_ADMIN_CAMERA_META,
@@ -838,6 +882,8 @@ export const EVENT_META = {
 	TEAMS_POLLED_UPDATE: TEAMS_POLLED_UPDATE_META,
 	TICKETS_CHANGED: TICKETS_CHANGED_META,
 	QUEUE_CHANGED: QUEUE_CHANGED_META,
+	FLAG_CAPTURED: FLAG_CAPTURED_META,
+	FLAG_NEUTRALIZED: FLAG_NEUTRALIZED_META,
 	// checked per key rather than against one widened EventMeta, so a declaration whose extractor reads a field
 	// its own event does not have fails here
 } satisfies { [K in Event['type']]: EventMeta<Extract<Event<AnyPlayer>, { type: K }>> }

@@ -2,11 +2,13 @@ import { describe, expect, it, vi } from 'vitest'
 
 import * as Gen from '@/lib/generator-utils'
 import type * as CS from '@/models/context-shared.models'
+import * as GLD from '@/models/game-layer-data.models'
 import * as L from '@/models/layer.models'
 import type * as MH from '@/models/match-history.models'
 import * as PendingEvents from '@/models/pending-events.models'
 import type * as SE from '@/models/server-events.models'
 import * as SM from '@/models/squad.models'
+import * as TLG from '@/models/ticket-ledger.models'
 
 // --- Layer IDs (from layer.test.ts) ---
 // Gorodok_RAAS_v1, Faction_1=RGF ('Russian Ground Forces'), Faction_2=ADF ('Australian Defence Force')
@@ -1583,6 +1585,180 @@ describe('PendingEvents', () => {
 			recording.currentMatch = { historyEntryId: 1, layerId: TRAINING }
 			recording.hooks.skipDestroyedOnTrainingLayers = () => false
 			expect((await destroyVehicle(recording)).filter((e) => e.type === 'VEHICLE_DESTROYED')).toHaveLength(1)
+		})
+	})
+
+	it('records flag captures and neutralizations from RCON', async () => {
+		const state = makeSyncedState([makePlayer('eos-a', 1)], [])
+		PendingEvents.onRconEvent(state, { type: 'FLAG_NEUTRALIZED', time: 1200, flagName: 'Fruit Farm', teamId: 2, previousTeamId: 1 })
+		PendingEvents.onRconEvent(state, { type: 'FLAG_CAPTURED', time: 1300, flagName: 'Fruit Farm', teamId: 2 })
+		PendingEvents.onLogEvent(state, makeUnknownLogEvent(1400))
+		const events = (await collect(state)).filter((e) => e.type === 'FLAG_CAPTURED' || e.type === 'FLAG_NEUTRALIZED')
+		expect(events).toMatchObject([
+			{ type: 'FLAG_NEUTRALIZED', time: 1200, flagName: 'Fruit Farm', teamId: 2, previousTeamId: 1 },
+			{ type: 'FLAG_CAPTURED', time: 1300, flagName: 'Fruit Farm', teamId: 2 },
+		])
+	})
+
+	describe('FOB radio bleed-out', () => {
+		const BLEED_OUT_MS = GLD.DEFAULT_FOB_RADIO.bleedOutSeconds * 1000
+		const BOTTOMED_AT = 1100
+		const DEADLINE = BOTTOMED_AT + BLEED_OUT_MS
+		const defender = makePlayer('eos-def', 1)
+		const attacker = makePlayer('eos-atk', 2)
+
+		// eos-atk takes a radio down to the health it starts bleeding out at
+		function bottomOutRadio(state: PendingEvents.State, blueprint: string) {
+			PendingEvents.onLogEvent(state, {
+				type: 'DEPLOYABLE_HEALTH_CHANGED',
+				time: BOTTOMED_AT,
+				chainID: 1,
+				raw: '',
+				actor: `${blueprint}_C_2147400000`,
+				damage: 276,
+				causer: 'BP_RPG7_Tandem_Heat_Proj2_C_2147399999',
+				instigatorIds: { eos: 'eos-atk' },
+				health: GLD.DEFAULT_FOB_RADIO.enterBleedingHealth,
+			})
+		}
+
+		// a ticket poll answered 100ms after it was sent, with a log line after it so it is processed
+		function poll(state: PendingEvents.State, time: number, tickets: SM.Tickets) {
+			PendingEvents.onTeamsPolled(state, makeTeams([defender, attacker]), time, time - 100, tickets)
+			PendingEvents.onLogEvent(state, makeUnknownLogEvent(time + 1))
+		}
+
+		function defenderDied(state: PendingEvents.State, time: number) {
+			PendingEvents.onLogEvent(state, {
+				type: 'PLAYER_DIED',
+				time,
+				chainID: 2,
+				raw: '',
+				victimIds: { username: defender.ids.username },
+				attackerIds: { eos: 'eos-atk', playerController: 'ctrl_eos-atk' },
+				damage: 100,
+				damageSource: 'BP_AK74M',
+				deathVariant: 'killed',
+			})
+		}
+
+		async function radiosDestroyed(state: PendingEvents.State) {
+			return (await collect(state)).filter((e) => e.type === 'DEPLOYABLE_DESTROYED')
+		}
+
+		it('records a radio once its team loses its cost at the deadline, beyond the deaths the log accounts for', async () => {
+			const state = makeSyncedState([defender, attacker], [])
+			bottomOutRadio(state, 'BP_FOBRadio_RGF')
+			poll(state, DEADLINE - 3000, [300, 300])
+			defenderDied(state, DEADLINE - 1000)
+			poll(state, DEADLINE + 2000, [300 - 21, 300])
+			const destroyed = await radiosDestroyed(state)
+			expect(destroyed).toHaveLength(1)
+			expect(destroyed[0]).toMatchObject({
+				time: DEADLINE + 2000,
+				teamId: 1,
+				attacker: 'eos-atk',
+				variant: 'normal',
+				deployable: { className: 'BP_FOBRadio_RGF', targetType: 'RADIO' },
+			})
+		})
+
+		it("charges a death at the commander's cost to the leader of the squad renamed to the command squad", async () => {
+			const leader = makePlayer('eos-def', 1, { squadId: 1, isLeader: true })
+			const state = makeSyncedState([leader, attacker], [makeSquad(1, 1, 'eos-def', 100)])
+			PendingEvents.onRconEvent(state, {
+				type: 'SQUAD_RENAMED',
+				time: 1200,
+				squadId: 1,
+				teamId: 1,
+				oldSquadName: 'Alpha',
+				newSquadName: SM.COMMAND_SQUAD_NAME,
+			})
+			defenderDied(state, 1300)
+			const events = await collect(state)
+			expect(events.find((e) => e.type === 'PLAYER_PROMOTED_TO_COMMANDER')).toMatchObject({ player: 'eos-def', uniqueId: 100 })
+			expect(state.ticketLedger.losses).toEqual([{ time: 1300, teamId: 1, tickets: 2 }])
+		})
+
+		it('reports every ticket change between polls that the log does not account for, with no tolerance', () => {
+			const ledger = TLG.init()
+			TLG.onPoll(ledger, { polledAt: 900, time: 1000, tickets: [300, 300] })
+			TLG.onLoss(ledger, { time: 2000, teamId: 1, tickets: 1 })
+			TLG.onLoss(ledger, { time: 3000, teamId: 2, tickets: 1 })
+			const { unaccounted } = TLG.onPoll(ledger, { polledAt: 5900, time: 6000, tickets: [298, 349] })
+			expect(unaccounted).toEqual([
+				{ teamId: 1, from: 950, to: 5950, change: 2, explained: { min: 1, max: 1 } },
+				{ teamId: 2, from: 950, to: 5950, change: -49, explained: { min: 1, max: 1 } },
+			])
+			expect(TLG.onPoll(ledger, { polledAt: 10_900, time: 11_000, tickets: [298, 349] }).unaccounted).toEqual([])
+		})
+
+		it("explains capture gains, and mercy bleed from the enemy's capture of a first flag until its neutralization", () => {
+			const ledger = TLG.init()
+			TLG.resetForMatch(ledger, 1, {
+				firstFlags: { team1: ['Fruit Farm'], team2: ['Industrial Park'] },
+				mercyBleed: { tickets: -1, intervalSeconds: 1 },
+				captureTickets: { gain: 50, loss: 0, initialNeutralGain: 20, initialNeutralLoss: 0 },
+			})
+			const poll = (time: number, tickets: SM.Tickets) => TLG.onPoll(ledger, { polledAt: time - 100, time, tickets }).unaccounted
+
+			poll(1000, [300, 300])
+			// a first capture earns the initial neutral gain, and team 1 starts bleeding 3 to 4 ticks before the poll
+			TLG.onFlagCaptured(ledger, { time: 2000, flagName: 'Fruit Farm', teamId: 2 })
+			expect(poll(6000, [296, 320])).toEqual([])
+			// team 1 stops bleeding once it neutralizes its first flag, 1 to 2 ticks into this window
+			TLG.onFlagNeutralized(ledger, { time: 7000, flagName: 'Fruit Farm', teamId: 1, previousTeamId: 2 })
+			expect(poll(11_000, [295, 320])).toEqual([])
+			// a flag neutralized from the opponent earns the full gain
+			TLG.onFlagCaptured(ledger, { time: 12_000, flagName: 'Fruit Farm', teamId: 1 })
+			expect(poll(16_000, [345, 320])).toEqual([])
+			// team 2 retaking a flag it held earns the initial gain, and a loss nothing explains is reported
+			TLG.onFlagNeutralized(ledger, { time: 17_000, flagName: 'Industrial Park', teamId: 1, previousTeamId: 2 })
+			TLG.onFlagCaptured(ledger, { time: 18_000, flagName: 'Industrial Park', teamId: 2 })
+			expect(poll(21_000, [334, 340])).toEqual([{ teamId: 1, from: 15_950, to: 20_950, change: 11, explained: { min: 0, max: 0 } }])
+		})
+
+		it('does not record a radio whose team lost nothing for it, as when it was repaired between hits', async () => {
+			const state = makeSyncedState([defender, attacker], [])
+			bottomOutRadio(state, 'BP_FOBRadio_RGF')
+			poll(state, DEADLINE - 3000, [300, 300])
+			defenderDied(state, DEADLINE - 1000)
+			poll(state, DEADLINE + 2000, [300 - 1, 300])
+			expect(await radiosDestroyed(state)).toEqual([])
+		})
+
+		it('does not record a radio when the polls around its deadline are too far apart to rule out bleed', async () => {
+			const state = makeSyncedState([defender, attacker], [])
+			bottomOutRadio(state, 'BP_FOBRadio_RGF')
+			poll(state, DEADLINE - 20_000, [300, 300])
+			poll(state, DEADLINE + 2000, [300 - 20, 300])
+			expect(await radiosDestroyed(state)).toEqual([])
+		})
+
+		it('gives a radio whose blueprint names no faction to the team that lost its cost', async () => {
+			const state = makeSyncedState([defender, attacker], [])
+			bottomOutRadio(state, 'BP_FOBRadio_Woodland')
+			poll(state, DEADLINE - 3000, [300, 300])
+			poll(state, DEADLINE + 2000, [300 - 20, 300])
+			const destroyed = await radiosDestroyed(state)
+			expect(destroyed).toHaveLength(1)
+			expect(destroyed[0]).toMatchObject({ teamId: 1, deployable: { className: 'BP_FOBRadio_Woodland' } })
+		})
+
+		it('does not record a radio still bleeding when the round ends', async () => {
+			const state = makeSyncedState([defender, attacker], [])
+			bottomOutRadio(state, 'BP_FOBRadio_RGF')
+			poll(state, DEADLINE - 3000, [300, 300])
+			PendingEvents.onLogEvent(
+				state,
+				makeRoundEndedChain(
+					DEADLINE - 2000,
+					{ team: 1, tickets: 300, faction: 'RGF', unit: 'CombinedArms' },
+					{ team: 2, tickets: 150, faction: 'ADF', unit: 'Mechanized' },
+				),
+			)
+			poll(state, DEADLINE + 2000, [300 - 20, 300])
+			expect(await radiosDestroyed(state)).toEqual([])
 		})
 	})
 

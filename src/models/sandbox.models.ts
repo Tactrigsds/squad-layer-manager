@@ -316,6 +316,26 @@ export const SANDBOX_VERBS = {
 		},
 		mutatesWorld: true,
 	}),
+	'capture-flag': def({
+		usage: 'capture-flag <1|2> <flag name>',
+		summary: 'a team fully captures a flag, named as the game shows it, e.g. Fruit Farm',
+		input: z.object({ teamId: z.union([z.literal(1), z.literal(2)]), flagName: z.string().min(1) }),
+		tokens: ([team, ...flag]) => {
+			if ((team !== '1' && team !== '2') || flag.length === 0) throw new Error('usage: capture-flag <1|2> <flag name>')
+			return { teamId: Number(team) as 1 | 2, flagName: flag.join(' ') }
+		},
+		mutatesWorld: true,
+	}),
+	'neutralize-flag': def({
+		usage: 'neutralize-flag <1|2> <flag name>',
+		summary: 'a team neutralizes a flag the other team held',
+		input: z.object({ teamId: z.union([z.literal(1), z.literal(2)]), flagName: z.string().min(1) }),
+		tokens: ([team, ...flag]) => {
+			if ((team !== '1' && team !== '2') || flag.length === 0) throw new Error('usage: neutralize-flag <1|2> <flag name>')
+			return { teamId: Number(team) as 1 | 2, flagName: flag.join(' ') }
+		},
+		mutatesWorld: true,
+	}),
 	end: def({
 		usage: 'end [1|2]',
 		summary: 'end the match, optionally naming the winning team',

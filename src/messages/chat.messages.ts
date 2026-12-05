@@ -236,6 +236,14 @@ export const playerJoinedSquad = def((player: Rendered, squad: Rendered) => rt('
 
 export const playerPromotedToLeader = def((player: Rendered) => rt('{player} promoted to squad leader', { player }))
 
+export const playerPromotedToCommander = def((player: Rendered) => rt('{player} became commander', { player }))
+
+export const flagCaptured = def((team: Rendered, flag: Rendered) => rt('{team} captured {flag}', { team, flag }))
+
+export const flagNeutralized = def((team: Rendered, flag: Rendered, previousTeam: Rendered) =>
+	rt('{team} neutralized {flag}, which {previousTeam} held', { team, flag, previousTeam }),
+)
+
 export const squadWasDisbanded = def((squad: Rendered) => rt('{squad} was disbanded', { squad }))
 
 export const squadLockChanged = def((squad: Rendered, locked: boolean) =>

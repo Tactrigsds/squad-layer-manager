@@ -280,9 +280,12 @@ export type EventEnriched =
 	| (SE.PlayerChangedTeam<SM.Player> & { prevTeamId: SM.TeamId | null })
 	| (SE.PlayerJoinedSquad<SM.Player> & { squad: SM.UniqueSquad })
 	| (SE.PlayerPromotedToLeader<SM.Player> & { squad: SM.UniqueSquad })
+	| (SE.PlayerPromotedToCommander<SM.Player> & { squad: SM.UniqueSquad })
 	| SE.TeamsPolledUpdate
 	| SE.TicketsChanged
 	| SE.QueueChanged
+	| SE.FlagCaptured
+	| SE.FlagNeutralized
 	| (SE.SquadDisbanded & { squad: SM.UniqueSquad })
 	| (SE.PlayerLeftSquad<SM.Player> & { wasLeader: boolean; squad: SM.UniqueSquad })
 	| (SE.SquadCreated & { creator: SM.Player; squad: SM.UniqueSquad })
@@ -380,11 +383,14 @@ const RENDERS_IN_FEED = {
 	SQUAD_DISBANDED: () => true,
 	PLAYER_JOINED_SQUAD: () => true,
 	PLAYER_PROMOTED_TO_LEADER: () => true,
+	PLAYER_PROMOTED_TO_COMMANDER: () => true,
 	TEAMS_POLLED_UPDATE: () => false,
 	// drawn by the scoreline and Match History instead
 	TICKETS_CHANGED: () => false,
 	// drawn by the population chart instead
 	QUEUE_CHANGED: () => false,
+	FLAG_CAPTURED: () => true,
+	FLAG_NEUTRALIZED: () => true,
 	PLAYER_DIED: () => true,
 	PLAYER_WOUNDED: () => true,
 	PLAYER_REVIVED: () => true,
@@ -443,6 +449,7 @@ export namespace Wire {
 		PLAYER_JOINED_SQUAD: { players: ['player'], squads: ['squad'] },
 		PLAYER_LEFT_SQUAD: { players: ['player'], squads: ['squad'] },
 		PLAYER_PROMOTED_TO_LEADER: { players: ['player'], squads: ['squad'] },
+		PLAYER_PROMOTED_TO_COMMANDER: { players: ['player'], squads: ['squad'] },
 		SQUAD_CREATED: { players: ['creator'], squads: ['squad'] },
 		SQUAD_DISBANDED: { squads: ['squad'] },
 		SQUAD_DETAILS_CHANGED: { squads: ['squad'] },
@@ -464,6 +471,8 @@ export namespace Wire {
 		TEAMS_POLLED_UPDATE: {},
 		TICKETS_CHANGED: {},
 		QUEUE_CHANGED: {},
+		FLAG_CAPTURED: {},
+		FLAG_NEUTRALIZED: {},
 		INGAME_VOTE_STARTED: {},
 		RCON_CONNECTED: {},
 		RCON_DISCONNECTED: {},
@@ -1066,6 +1075,8 @@ export function interpolateEvent(state: InterpolableState, event: SE.Event, opts
 		case 'TEAMS_POLLED_UPDATE':
 		case 'TICKETS_CHANGED':
 		case 'QUEUE_CHANGED':
+		case 'FLAG_CAPTURED':
+		case 'FLAG_NEUTRALIZED':
 		case 'INGAME_VOTE_STARTED': {
 			if (event.type === 'INGAME_VOTE_STARTED' && event.container !== 'Vote_NextLayer')
 				return noop("Skipping INGAME_VOTE_STARTED that doesn't have container Vote_NextLayer")
@@ -1197,6 +1208,17 @@ export function interpolateEvent(state: InterpolableState, event: SE.Event, opts
 			const promoted = state.players.get(event.player)
 			if (!promoted || promoted.squadId !== squad.squadId || promoted.teamId !== squad.teamId) {
 				return noop(`Player ${SM.PlayerIds.prettyPrint(event.player)} promoted to leader but was not found in the player list`)
+			}
+			applyEventTeamMutations(chatLog, InterpolableState.writableTeams(state), event)
+			return { ...event, player: state.players.get(event.player)!, squad }
+		}
+
+		case 'PLAYER_PROMOTED_TO_COMMANDER': {
+			const squad = state.squads.get(event.uniqueId)
+			if (!squad) return noop(`Squad ${event.uniqueId} not found for PLAYER_PROMOTED_TO_COMMANDER`)
+			const promoted = state.players.get(event.player)
+			if (!promoted) {
+				return noop(`Player ${SM.PlayerIds.prettyPrint(event.player)} promoted to commander but was not found in the player list`)
 			}
 			applyEventTeamMutations(chatLog, InterpolableState.writableTeams(state), event)
 			return { ...event, player: state.players.get(event.player)!, squad }

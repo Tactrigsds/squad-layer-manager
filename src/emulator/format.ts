@@ -178,6 +178,14 @@ export function squadRenamedBody(squadId: number, teamId: number, oldName: strin
 	return `Remote admin renamed squad ${squadId} on team ${teamId}, named "${oldName}", to "${newName}"`
 }
 
+export function flagCapturedBody(flagName: string, teamId: number): string {
+	return `Capture zone ${flagName} was fully captured by team ${teamId}`
+}
+
+export function flagNeutralizedBody(flagName: string, teamId: number, previousTeamId: number): string {
+	return `Capture zone ${flagName} was neutralized by team ${teamId} (was owned by team ${previousTeamId})`
+}
+
 export function possessedAdminCamBody(p: PlayerLike): string {
 	// note the lowercase 'Ids' -- the real packet differs from the unpossessed variant
 	return `[Online Ids:${idsStr(p)}] ${p.name.trim()} has possessed admin camera.`

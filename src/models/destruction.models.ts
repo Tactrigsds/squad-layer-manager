@@ -1,3 +1,4 @@
+import type * as GLD from '@/models/game-layer-data.models'
 import type * as SM from '@/models/squad.models'
 
 // Vehicles and deployables being destroyed, and FOB radios being attacked, worked out from the game log. Squad logs
@@ -15,11 +16,11 @@ import type * as SM from '@/models/squad.models'
 //   engine spawns a vehicle's turrets just after it, and hands out instance ids in descending order.
 // - Wrecks (`Loach_Destroyed_CAS`, `CTM131_Obliterate`) are actors of their own and take damage too.
 // - Level-placed objects (`BP_SandBagWall_3`) have no instance suffix, and are not anyone's to lose.
-// - FOB radios bottom out at RADIO_MIN_HEALTH and are never logged reaching zero, so a radio is never destroyed
-//   here. Each hit that costs one health is reported instead, and the feed folds a run of them into one burst.
-
-// the health a FOB radio stops losing at, measured across every radio in two days of production logs
-export const RADIO_MIN_HEALTH = 24
+// - A FOB radio never reaches zero. Damage stops at GLD.FobRadio's enterBleedingHealth, where the radio starts
+//   bleeding out, and nothing is logged when it is destroyed bleedOutSeconds later. Each hit that costs health is
+//   reported, and the feed folds a run of them into one burst. A repair is not logged either, and only shows in the
+//   health of the next hit, so a bleed that runs out (radioBleedOuts) is only a candidate destruction, which
+//   ticket-ledger.models.ts confirms against the team's tickets.
 
 export const DEPLOYABLE_TYPES = [
 	'MINE',
@@ -125,7 +126,11 @@ export type State = {
 	// the DAMAGE_APPLIED lines of the tick being read. A tick's key is its time and chainID together, since the
 	// chainID alone wraps at 1000.
 	tick: { key: string; hits: Hit[] }
+	// by actor name, the radios bleeding out, with the hit that started the bleed
+	radioBleeds: Map<string, RadioBleed>
 }
+
+type RadioBleed = { since: number; actor: Actor; damageType: string | null; weapon: string | null; attacker: SM.PlayerId | null }
 
 export function init(): State {
 	return {
@@ -134,6 +139,7 @@ export function init(): State {
 		vehiclesByClass: new Map(),
 		occupants: new Map(),
 		tick: { key: '', hits: [] },
+		radioBleeds: new Map(),
 	}
 }
 
@@ -145,6 +151,12 @@ export function resetForMatch(state: State, matchId: number) {
 	state.vehiclesByClass.clear()
 	state.occupants.clear()
 	state.tick = { key: '', hits: [] }
+	state.radioBleeds.clear()
+}
+
+// a radio bleeding when the round ends is not destroyed
+export function onRoundEnded(state: State) {
+	state.radioBleeds.clear()
 }
 
 function tickKey(event: { time: number; chainID: number }) {
@@ -298,13 +310,17 @@ export type RadioDamage = {
 	// the health the hit took
 	damage: number
 	health: number
-	// this hit took the radio down to RADIO_MIN_HEALTH
+	// this hit took the radio down to the health it starts bleeding out at
 	bottomedOut: boolean
 }
 
 export type DeployableOutcome = ({ kind: 'destroyed' } & Destruction) | ({ kind: 'radio-damaged' } & RadioDamage)
 
-export function onDeployableHealthChanged(state: State, event: SM.LogEvents.DeployableHealthChanged): DeployableOutcome | null {
+export function onDeployableHealthChanged(
+	state: State,
+	event: SM.LogEvents.DeployableHealthChanged,
+	fobRadio: GLD.FobRadio,
+): DeployableOutcome | null {
 	const actor = parseActor(event.actor)
 	if (!actor || isWreck(actor.className)) return null
 	const previous = recordHealth(state, event.actor, event.damage, event.health)
@@ -313,17 +329,25 @@ export function onDeployableHealthChanged(state: State, event: SM.LogEvents.Depl
 	const weapon = () => (event.causer === event.actor ? null : weaponOf(state, event.causer))
 
 	if (deployableType(actor.className) === 'RADIO') {
+		// above the floor the hit took all it reports, which gives the health before it. At the floor it may have
+		// taken less, so a hit there shows nothing about a repair.
+		const repairedOutOfBleed = event.health > fobRadio.enterBleedingHealth && event.health + event.damage >= fobRadio.exitBleedingHealth
+		if (repairedOutOfBleed) state.radioBleeds.delete(event.actor)
 		if (!lostHealth) return null
-		return {
-			kind: 'radio-damaged',
+		const damage: RadioDamage = {
 			actor,
 			damageType: hit()?.damageType ?? null,
 			weapon: weapon(),
 			attacker: event.instigatorIds?.eos ?? null,
 			damage: previous - event.health,
 			health: event.health,
-			bottomedOut: previous > RADIO_MIN_HEALTH && event.health <= RADIO_MIN_HEALTH,
+			bottomedOut: previous > fobRadio.enterBleedingHealth && event.health <= fobRadio.enterBleedingHealth,
 		}
+		if (event.health <= fobRadio.enterBleedingHealth && !state.radioBleeds.has(event.actor)) {
+			const { damageType, weapon, attacker } = damage
+			state.radioBleeds.set(event.actor, { since: event.time, actor, damageType, weapon, attacker })
+		}
+		return { kind: 'radio-damaged', ...damage }
 	}
 
 	if (!(lostHealth && previous > 0 && event.health <= 0)) return null
@@ -337,4 +361,19 @@ export function onDeployableHealthChanged(state: State, event: SM.LogEvents.Depl
 		attacker: event.instigatorIds?.eos ?? null,
 		crew: [],
 	}
+}
+
+export type RadioBleedOut = Destruction & { time: number }
+
+// Removes and returns the radios whose bleed ran out at or before `time`, in the order their bleeds ran out.
+export function radioBleedOuts(state: State, time: number, fobRadio: GLD.FobRadio): RadioBleedOut[] {
+	const out: RadioBleedOut[] = []
+	for (const [name, bleed] of state.radioBleeds) {
+		const destroyedAt = bleed.since + fobRadio.bleedOutSeconds * 1000
+		if (destroyedAt > time) continue
+		state.radioBleeds.delete(name)
+		const { actor, damageType, weapon, attacker } = bleed
+		out.push({ time: destroyedAt, actor, damageType, cause: causeOf(damageType), weapon, attacker, crew: [] })
+	}
+	return out.sort((a, b) => a.time - b.time)
 }
