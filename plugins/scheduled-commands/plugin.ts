@@ -83,7 +83,7 @@ export default definePlugin({
 	id: 'scheduled-commands',
 	name: 'Scheduled Commands',
 	version: '1.1.0',
-	apiVersion: '^0.24',
+	apiVersion: '^0.25',
 	description: 'Runs RCON commands on a timer, at set times, or a set time after a match starts or ends.',
 	configSchema: z.object({
 		tasks: z

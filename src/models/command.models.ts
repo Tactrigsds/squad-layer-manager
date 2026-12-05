@@ -396,6 +396,13 @@ export const COMMAND_DECLARATIONS = {
 		args: [],
 		defaults: { allowedChats: ['admin'], triggers: ['tickets'], enabled: true, quickReference: false },
 	}),
+	...declareCommand('fogOff', {
+		label: t('Fog Off', undefined, { context: 'command' }),
+		section: 'general',
+		access: onServer('squad-server:turn-fog-off'),
+		args: [],
+		defaults: { allowedChats: ['admin'], triggers: ['fogoff'], enabled: true, quickReference: false },
+	}),
 	...declareCommand('enableSlmUpdates', {
 		label: t('Enable SLM Updates', undefined, { context: 'command' }),
 		section: 'votes',

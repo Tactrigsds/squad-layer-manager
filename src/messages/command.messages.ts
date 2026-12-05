@@ -185,6 +185,7 @@ export const descriptions = {
 	simpleVote: t('Start a vote between text choices that does not change the queue'),
 	showNext: t('Show the next item in the queue'),
 	tickets: t("Show each team's tickets and K/D in the current match"),
+	fogOff: t('Turn off fog of war for the current match and broadcast that every point is visible'),
 	enableSlmUpdates: t('Allow SLM to set the next layer'),
 	disableSlmUpdates: t('Prevent SLM from setting the next layer'),
 	getSlmUpdatesEnabled: t('Check if SLM is allowed to set the next layer'),
