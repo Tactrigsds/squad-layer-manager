@@ -1687,8 +1687,8 @@ describe('PendingEvents', () => {
 			TLG.onLoss(ledger, { time: 3000, teamId: 2, tickets: 1 })
 			const { unaccounted } = TLG.onPoll(ledger, { polledAt: 5900, time: 6000, tickets: [298, 349] })
 			expect(unaccounted).toEqual([
-				{ teamId: 1, from: 950, to: 5950, change: 2, explained: { min: 1, max: 1 } },
-				{ teamId: 2, from: 950, to: 5950, change: -49, explained: { min: 1, max: 1 } },
+				{ teamId: 1, from: 950, to: 5950, change: 2, explained: 1 },
+				{ teamId: 2, from: 950, to: 5950, change: -49, explained: 1 },
 			])
 			expect(TLG.onPoll(ledger, { polledAt: 10_900, time: 11_000, tickets: [298, 349] }).unaccounted).toEqual([])
 		})
@@ -1703,19 +1703,19 @@ describe('PendingEvents', () => {
 			const poll = (time: number, tickets: SM.Tickets) => TLG.onPoll(ledger, { polledAt: time - 100, time, tickets }).unaccounted
 
 			poll(1000, [300, 300])
-			// a first capture earns the initial neutral gain, and team 1 starts bleeding 3 to 4 ticks before the poll
+			// a first capture earns the initial neutral gain, and team 1 bleeds at 3000, 4000 and 5000
 			TLG.onFlagCaptured(ledger, { time: 2000, flagName: 'Fruit Farm', teamId: 2 })
-			expect(poll(6000, [296, 320])).toEqual([])
-			// team 1 stops bleeding once it neutralizes its first flag, 1 to 2 ticks into this window
-			TLG.onFlagNeutralized(ledger, { time: 7000, flagName: 'Fruit Farm', teamId: 1, previousTeamId: 2 })
-			expect(poll(11_000, [295, 320])).toEqual([])
+			expect(poll(6000, [297, 320])).toEqual([])
+			// team 1 bleeds at 6000, then stops once it neutralizes its first flag
+			TLG.onFlagNeutralized(ledger, { time: 6500, flagName: 'Fruit Farm', teamId: 1, previousTeamId: 2 })
+			expect(poll(11_000, [296, 320])).toEqual([])
 			// a flag neutralized from the opponent earns the full gain
 			TLG.onFlagCaptured(ledger, { time: 12_000, flagName: 'Fruit Farm', teamId: 1 })
-			expect(poll(16_000, [345, 320])).toEqual([])
+			expect(poll(16_000, [346, 320])).toEqual([])
 			// team 2 retaking a flag it held earns the initial gain, and a loss nothing explains is reported
 			TLG.onFlagNeutralized(ledger, { time: 17_000, flagName: 'Industrial Park', teamId: 1, previousTeamId: 2 })
 			TLG.onFlagCaptured(ledger, { time: 18_000, flagName: 'Industrial Park', teamId: 2 })
-			expect(poll(21_000, [334, 340])).toEqual([{ teamId: 1, from: 15_950, to: 20_950, change: 11, explained: { min: 0, max: 0 } }])
+			expect(poll(21_000, [335, 340])).toEqual([{ teamId: 1, from: 15_950, to: 20_950, change: 11, explained: 0 }])
 		})
 
 		it('does not record a radio whose team lost nothing for it, as when it was repaired between hits', async () => {

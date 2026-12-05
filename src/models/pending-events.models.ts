@@ -2093,11 +2093,10 @@ function logUnaccountedTickets(state: State, matchId: number, unaccounted: TLG.U
 			from: new Date(u.from).toISOString(),
 			to: new Date(u.to).toISOString(),
 			ticketsLost: u.change,
-			explainedMin: u.explained?.min ?? null,
-			explainedMax: u.explained?.max ?? null,
+			ticketsExplained: u.explained,
 		}
 		if (u.explained === null) state.log.info(fields, 'ticket change in a window holding a loss of unknown cost')
-		else if (u.change < u.explained.min) state.log.info(fields, 'unaccounted ticket gain')
+		else if (u.change < u.explained) state.log.info(fields, 'unaccounted ticket gain')
 		else state.log.warn(fields, 'unaccounted ticket loss')
 	}
 }

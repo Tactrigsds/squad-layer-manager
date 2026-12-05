@@ -15,8 +15,8 @@ import type * as SM from '@/models/squad.models'
 // A friendly dismantling a radio costs nothing, and leaves nothing to confirm.
 //
 // Mercy bleed runs from the enemy's capture of one of a team's first flags (GLD.Objectives.firstFlags) until the team
-// neutralizes it. Flags fall in lattice order, so that capture leaves the enemy holding every flag. Its ticks fall at an
-// unknown phase, so a window explains a range of losses rather than one number.
+// neutralizes it. Flags fall in lattice order, so that capture leaves the enemy holding every flag. Every bleed ticks at
+// the end of each interval, counted from when it starts, and not at the instant it stops.
 //
 // onPoll also reports every ticket change between consecutive polls that falls outside the explained range.
 
@@ -137,12 +137,9 @@ function snapshotMid(poll: Poll) {
 	return (poll.polledAt + poll.time) / 2
 }
 
-// The range of losses the window's bleed and logged events account for, a gain counting as a negative loss
-export type Explained = { min: number; max: number }
-
-// What the log accounts for of the team's ticket change between two polls. `explained` is null when the window holds
-// a loss of unknown cost or team.
-function accountFor(state: State, teamId: SM.TeamId, from: Poll, to: Poll): { change: number; explained: Explained | null } {
+// What the log and the bleed account for of the team's ticket change between two polls, a gain counting as a negative
+// loss. `explained` is null when the window holds a loss of unknown cost or team.
+function accountFor(state: State, teamId: SM.TeamId, from: Poll, to: Poll): { change: number; explained: number | null } {
 	const start = snapshotMid(from)
 	const end = snapshotMid(to)
 	const change = from.tickets[teamId - 1] - to.tickets[teamId - 1]
@@ -153,32 +150,34 @@ function accountFor(state: State, teamId: SM.TeamId, from: Poll, to: Poll): { ch
 		if (loss.teamId === null || loss.tickets === null) return { change, explained: null }
 		logged += loss.tickets
 	}
-	const bleed = mercyBleed(state, teamId, start, end)
-	return { change, explained: { min: logged + bleed.min, max: logged + bleed.max } }
+	return { change, explained: logged + mercyBleed(state, teamId, start, end) }
 }
 
-function mercyBleed(state: State, teamId: SM.TeamId, start: number, end: number): Explained {
+function mercyBleed(state: State, teamId: SM.TeamId, start: number, end: number): number {
 	const rule = state.objectives?.mercyBleed
-	const bleed = { min: 0, max: 0 }
-	if (!rule || rule.tickets === 0) return bleed
+	if (!rule || rule.tickets === 0) return 0
+	const interval = rule.intervalSeconds * 1000
+	let bleed = 0
 	for (const span of state.mercy[teamId - 1]) {
-		const overlap = Math.min(end, span.end ?? end) - Math.max(start, span.start)
-		if (overlap <= 0) continue
-		const ticks = overlap / (rule.intervalSeconds * 1000)
-		bleed.min += Math.floor(ticks) * -rule.tickets
-		bleed.max += Math.ceil(ticks) * -rule.tickets
+		bleed += ticksBetween(span, interval, start, end) * -rule.tickets
 	}
 	return bleed
 }
 
-function isExplained(change: number, explained: Explained) {
-	return change >= explained.min && change <= explained.max
+// the ticks of a bleed span that fall in the window (start, end]
+function ticksBetween(span: MercySpan, interval: number, start: number, end: number): number {
+	// the last tick at or before the window's end, and before the span's end
+	const lastByWindow = Math.floor((end - span.start) / interval)
+	const last = span.end === null ? lastByWindow : Math.min(lastByWindow, Math.ceil((span.end - span.start) / interval) - 1)
+	// the first tick after the window's start, never the span's start itself
+	const first = Math.max(1, Math.floor((start - span.start) / interval) + 1)
+	return Math.max(0, last - first + 1)
 }
 
 // the team's loss across the window that the log does not account for, or null when it cannot be worked out
 function unexplainedLoss(state: State, teamId: SM.TeamId, from: Poll, to: Poll): number | null {
 	const { change, explained } = accountFor(state, teamId, from, to)
-	return explained === null ? null : change - (explained.min + explained.max) / 2
+	return explained === null ? null : change - explained
 }
 
 function coversRadios(loss: number | null, radios: number): boolean {
@@ -195,7 +194,7 @@ export type Unaccounted = {
 	to: number
 	// tickets lost, negative for a gain
 	change: number
-	explained: Explained | null
+	explained: number | null
 }
 
 export type PollOutcome = { confirmed: Confirmation[]; unaccounted: Unaccounted[] }
@@ -209,7 +208,7 @@ export function onPoll(state: State, poll: Poll): PollOutcome {
 	if (previous) {
 		for (const teamId of [1, 2] as const) {
 			const { change, explained } = accountFor(state, teamId, previous, poll)
-			if (explained !== null && isExplained(change, explained)) continue
+			if (explained !== null && change === explained) continue
 			if (explained === null && change === 0) continue
 			unaccounted.push({ teamId, from: snapshotMid(previous), to: snapshotMid(poll), change, explained })
 		}
