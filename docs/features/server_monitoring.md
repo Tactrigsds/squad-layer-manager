@@ -68,8 +68,8 @@ to show them. Spoilers show by themselves once a match ends.
 
 The _Population_ chart plots how many players were on the server, over one match or over the last 6 hours, 24 hours or
 7 days. The chart splits the players into active and idle players (see
-[Idle players](../guide/configuring/players.md#idle-players)), or plots how many more players one team had than the
-other. Lines mark where each match
+[Idle players](../guide/configuring/players.md#idle-players)), with the players waiting in the join queue on top, or
+plots how many more players one team had than the other. Lines mark where each match
 started and where its round ended, and a match picked on the chart opens in the panel and the activity feed.
 
 ![the player count across a match, split into active and idle players](../images/features/population.png)

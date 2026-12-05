@@ -282,6 +282,7 @@ export type EventEnriched =
 	| (SE.PlayerPromotedToLeader<SM.Player> & { squad: SM.UniqueSquad })
 	| SE.TeamsPolledUpdate
 	| SE.TicketsChanged
+	| SE.QueueChanged
 	| (SE.SquadDisbanded & { squad: SM.UniqueSquad })
 	| (SE.PlayerLeftSquad<SM.Player> & { wasLeader: boolean; squad: SM.UniqueSquad })
 	| (SE.SquadCreated & { creator: SM.Player; squad: SM.UniqueSquad })
@@ -382,6 +383,8 @@ const RENDERS_IN_FEED = {
 	TEAMS_POLLED_UPDATE: () => false,
 	// drawn by the scoreline and Match History instead
 	TICKETS_CHANGED: () => false,
+	// drawn by the population chart instead
+	QUEUE_CHANGED: () => false,
 	PLAYER_DIED: () => true,
 	PLAYER_WOUNDED: () => true,
 	PLAYER_REVIVED: () => true,
@@ -460,6 +463,7 @@ export namespace Wire {
 		RESET: { rosters: ['state'] },
 		TEAMS_POLLED_UPDATE: {},
 		TICKETS_CHANGED: {},
+		QUEUE_CHANGED: {},
 		INGAME_VOTE_STARTED: {},
 		RCON_CONNECTED: {},
 		RCON_DISCONNECTED: {},
@@ -1061,6 +1065,7 @@ export function interpolateEvent(state: InterpolableState, event: SE.Event, opts
 		case 'RCON_DISCONNECTED':
 		case 'TEAMS_POLLED_UPDATE':
 		case 'TICKETS_CHANGED':
+		case 'QUEUE_CHANGED':
 		case 'INGAME_VOTE_STARTED': {
 			if (event.type === 'INGAME_VOTE_STARTED' && event.container !== 'Vote_NextLayer')
 				return noop("Skipping INGAME_VOTE_STARTED that doesn't have container Vote_NextLayer")

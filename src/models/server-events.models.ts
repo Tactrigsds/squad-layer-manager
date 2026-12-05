@@ -292,6 +292,15 @@ export type TicketsChanged = {
 
 export const TICKETS_CHANGED_META = meta<TicketsChanged>()
 
+// The players waiting in the server's join queues, as ShowServerInfo last reported them, emitted when either changes.
+export type QueueChanged = {
+	type: 'QUEUE_CHANGED'
+	publicQueue: number
+	reservedQueue: number
+} & Base
+
+export const QUEUE_CHANGED_META = meta<QueueChanged>()
+
 export type PlayerKicked<P = SM.PlayerId> = {
 	type: 'PLAYER_KICKED'
 	reason?: string
@@ -531,6 +540,7 @@ export type SyntheticEvent<P = SM.PlayerId> =
 	| PlayerPromotedToLeader<P>
 	| TeamsPolledUpdate
 	| TicketsChanged
+	| QueueChanged
 
 export type Event<P = SM.PlayerId> =
 	| MapSet
@@ -571,6 +581,7 @@ export type Event<P = SM.PlayerId> =
 	| PlayerPromotedToLeader<P>
 	| TeamsPolledUpdate
 	| TicketsChanged
+	| QueueChanged
 
 // An event before it has been written to the db. `id` is serverEvents.id, allocated by the insert, so it only
 // exists once the row does -- see the createEvent hook in pending-events.models.ts.
@@ -739,6 +750,7 @@ export const PlayerJoinedSquadSchema = event('PLAYER_JOINED_SQUAD', { uniqueId: 
 export const PlayerPromotedToLeaderSchema = event('PLAYER_PROMOTED_TO_LEADER', { uniqueId: z.number(), player: SM.PlayerIdSchema })
 export const TeamsPolledUpdateSchema = event('TEAMS_POLLED_UPDATE', {})
 export const TicketsChangedSchema = event('TICKETS_CHANGED', { team1Tickets: z.number(), team2Tickets: z.number() })
+export const QueueChangedSchema = event('QUEUE_CHANGED', { publicQueue: z.number(), reservedQueue: z.number() })
 
 export const EventSchema = z.discriminatedUnion('type', [
 	MapSetSchema,
@@ -777,6 +789,7 @@ export const EventSchema = z.discriminatedUnion('type', [
 	PlayerPromotedToLeaderSchema,
 	TeamsPolledUpdateSchema,
 	TicketsChangedSchema,
+	QueueChangedSchema,
 ])
 
 // The schemas above and the `Event` union have to describe the same shape, but neither can be derived from the
@@ -823,6 +836,7 @@ export const EVENT_META = {
 	FOB_RADIO_DAMAGED: FOB_RADIO_DAMAGED_META,
 	TEAMS_POLLED_UPDATE: TEAMS_POLLED_UPDATE_META,
 	TICKETS_CHANGED: TICKETS_CHANGED_META,
+	QUEUE_CHANGED: QUEUE_CHANGED_META,
 	// checked per key rather than against one widened EventMeta, so a declaration whose extractor reads a field
 	// its own event does not have fails here
 } satisfies { [K in Event['type']]: EventMeta<Extract<Event<AnyPlayer>, { type: K }>> }
