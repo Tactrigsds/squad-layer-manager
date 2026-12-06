@@ -77,7 +77,7 @@ export default definePlugin({
 	id: 'my-plugin',
 	name: 'My Plugin',
 	version: '1.0.0',
-	apiVersion: '^1.1',
+	apiVersion: '^1.2',
 	description: 'One line, shown to admins in settings.',
 	configSchema: z.object({
 		greeting: z.string().prefault('hello').describe('What the plugin answers with'),
@@ -90,7 +90,8 @@ export default definePlugin({
 `configSchema` must be a `z.object`. SLM renders it as a form on the settings page, taking each field's help text
 from `.describe()` and its default from `.prefault()`. A field whose schema the form has no control for, such as a
 `z.bigint()`, renders as a raw JSON editor, and `pnpm plugin:pack` names each such field. Read the values with `PluginConfig.get(ctx)`, which always
-returns the latest saved config, so a config change needs no restart.
+returns the latest saved config, so a config change needs no restart. `PluginConfig.changes(ctx)` emits the config
+after each save that changes it, for work that has to react to a change rather than read it at its next use.
 
 `apiVersion` is the range of slm API versions the plugin is built against. See [API versions](#api-versions).
 
@@ -634,6 +635,10 @@ on its own: it is what the audit log shows, and what the feed shows while your p
 
 A client entry can render the feed line itself. See [Feed lines](plugin_ui.md#feed-lines).
 
+`AppEvents.events$(sctx)` emits every app event recorded against the server: queue saves, votes, matches ended,
+other plugins' events. Like `SquadServer.events$`, it is hot, so subscribe in `Servers.setup` and wrap it in
+`durableSub`. `AppEvent` is an open union, so a `switch` over its `type` needs a default branch.
+
 ## In-game commands
 
 A plugin can contribute a command admins run from in-game chat. The host owns trigger matching, the
@@ -929,7 +934,7 @@ absent.
 | `slm/systems/tags`                                         | layer and rotation tags, found or created    |
 | `slm/systems/settings`                                     | global and server settings, reads and writes |
 | `slm/systems/layer-queries`                                | asking the layer table what matches          |
-| `slm/systems/app-events`                                   | writing to the audit log                     |
+| `slm/systems/app-events`                                   | the audit log, written and as it is recorded |
 | `slm/systems/post-roll-reminders`                          | lines warned to admins after a roll          |
 | `slm/systems/rbac`                                         | whether a caller may do this                 |
 | `slm/models/layer`, `slm/models/match-history`             | the domain types and their helpers           |

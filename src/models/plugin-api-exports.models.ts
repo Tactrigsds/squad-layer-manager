@@ -223,7 +223,7 @@ export const PLUGIN_API_EXPORTS: Record<string, readonly string[]> = {
 	'slm/models/squad': [],
 	'slm/plugin/client': ['definePluginClient'],
 	'slm/plugin/commands': ['register'],
-	'slm/plugin/config': ['get'],
+	'slm/plugin/config': ['changes', 'get'],
 	'slm/plugin/decorations': ['register'],
 	'slm/plugin/events': ['register'],
 	'slm/plugin/fields': ['Fields'],
@@ -238,7 +238,7 @@ export const PLUGIN_API_EXPORTS: Record<string, readonly string[]> = {
 	'slm/server/instrumentation': ['durableSub', 'recordGenericError', 'setSpanOpAttrs', 'setSpanStatus', 'spanOp'],
 	'slm/server/logger': ['childModule'],
 	'slm/server/svg-raster': ['FONT_FAMILIES', 'svgToPng'],
-	'slm/systems/app-events': ['emit'],
+	'slm/systems/app-events': ['emit', 'events$'],
 	'slm/systems/discord': ['deleteMessage', 'isEnabled', 'postMessage', 'sendMessage'],
 	'slm/systems/filter-entity': [
 		'addContributor',
