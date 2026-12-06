@@ -35,6 +35,7 @@ the patch. A plugin that declares <code>^1.0</code> keeps loading on every later
 </ul>
 <details><summary>Smaller fixes and tweaks</summary>
 <ul>
+<li><strong>Added:</strong> Plugin API 1.2 lets plugins react to SLM&#x27;s app events as they are recorded, such as queue saves and votes, through <code>AppEvents.events$</code>, and to saves of their own settings through <code>PluginConfig.changes</code>.</li>
 <li><strong>Added:</strong> Plugin API 1.1 sends plugins the <code>FLAG_CAPTURED</code>, <code>FLAG_NEUTRALIZED</code> and <code>PLAYER_PROMOTED_TO_COMMANDER</code> server events, and marks the commander on each player with <code>isCommander</code>.</li>
 <li><strong>Added:</strong> Plugins receive a <code>QUEUE_CHANGED</code> server event with the players waiting in the public and reserved join queues, whenever either count changes during a match.</li>
 </ul>
