@@ -20,6 +20,7 @@ import * as PlayerDiscordRoles from '@/systems/player-discord-roles.server'
 const module = initModule('squad-rcon')
 let log!: CS.Logger
 let reportedUnmatchedListPlayers = false
+let reportedListPlayersWithoutIds = false
 
 const envBuilder = Env.getEnvBuilder({ ...Env.groups.general })
 
@@ -179,6 +180,13 @@ async function fetchPlayers(ctx: SR.Ctx.Rcon & CS.ServerId & CS.AbortSignal) {
 			ids = SM.PlayerIds.parse(idsInput)
 		} catch (e) {
 			log.error(e, 'Failed to parse player ids. row: %o, input: %o', row, idsInput)
+			continue
+		}
+		// a 10.7 server lists a nameless, teamless ID 0 with `INVALID ID` on every poll
+		if (!ids.eos) {
+			const level = reportedListPlayersWithoutIds ? 'debug' : 'warn'
+			reportedListPlayersWithoutIds = true
+			log[level]('ListPlayers row with no online ids, left out of the roster: %o', row)
 			continue
 		}
 		data.ids = ids
