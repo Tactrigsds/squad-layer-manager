@@ -562,12 +562,15 @@ export function createOrpcSessionBase(ctx: C.FastifyRequestFull & C.AuthedUser, 
 	const wsClientId = UserPresence.reclaimClientId(ctx.user.discordId, priorClientId) ?? createId(32)
 	// the hash of the layer data the client loaded, sent on every connect (see resolveWsUrl in orpc.client.ts)
 	const clientLayerData = (ctx.req.query as { layerData?: unknown })?.layerData
+	let layerData: C.LayerDataSession['layerData'] = 'stale'
+	if (clientLayerData === LayerData.hash) layerData = 'current'
+	else if (clientLayerData === AR.NO_LAYER_DATA) layerData = 'none'
 
 	const wsCtx: C.OrpcBase = {
 		wsClientId,
 		...ctx,
 		ws: websocket,
-		layerDataCurrent: clientLayerData === LayerData.hash,
+		layerData,
 	}
 
 	WsSessionSys.registerClient(wsCtx)

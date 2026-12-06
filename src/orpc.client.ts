@@ -28,8 +28,12 @@ const wsUrl = `${wsHostname}${AR.route('/orpc')}`
 // "other active session". partysocket re-invokes this per connect; empty on the first connect (no id yet).
 // Every connect also names the layer data this page loaded (see C.LayerDataSession).
 async function resolveWsUrl(): Promise<string> {
-	await LayerDataClient.setup()
-	const params = new URLSearchParams({ layerData: LayerDataClient.hash! })
+	let layerData = AR.NO_LAYER_DATA
+	if (LayerDataClient.PAGE_LOADS_LAYER_DATA) {
+		await LayerDataClient.setup()
+		layerData = LayerDataClient.hash!
+	}
+	const params = new URLSearchParams({ layerData })
 	const priorClientId = ConfigClient.getConfig()?.wsClientId
 	if (priorClientId) params.set('prior', priorClientId)
 	return `${wsUrl}?${params}`
@@ -276,7 +280,7 @@ ConfigClient.Store.subscribe((config) => {
 		console.log(`%cSLM version ${config.version} (${formatVersion(config.PUBLIC_GIT_BRANCH, config.PUBLIC_GIT_SHA)})`, 'color: limegreen')
 	} else if (previous.sha !== config.PUBLIC_GIT_SHA) {
 		reloadForSkew(`Version skew detected (${previous.sha} -> ${config.PUBLIC_GIT_SHA})`, RPC_Msgs.upgrading(), { upgraded: true })
-	} else if (previous.layerDataHash !== config.layerDataHash) {
+	} else if (LayerDataClient.PAGE_LOADS_LAYER_DATA && previous.layerDataHash !== config.layerDataHash) {
 		reloadForSkew(`Layer pool changed (${previous.layerDataHash} -> ${config.layerDataHash})`, RPC_Msgs.layerPoolUpdated())
 	}
 })

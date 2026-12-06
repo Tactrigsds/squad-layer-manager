@@ -4,11 +4,9 @@ import * as Obj from '@/lib/object-utils'
 import * as ReactRx from '@/lib/react-rxjs'
 import * as RSel from '@/lib/reselect'
 import * as Zus from '@/lib/zustand'
-import * as F from '@/models/filter.models'
 import type * as USR from '@/models/users.models'
 import * as RPC from '@/orpc.client'
 import * as RBAC from '@/rbac.models'
-import * as FilterEntityClient from '@/systems/filter-entity.client'
 import * as PartsSys from '@/systems/parts.client'
 import * as RbacClient from '@/systems/rbac.client'
 
@@ -124,7 +122,8 @@ const [_, userInvalidation$] = ReactRx.bind(
 	{ firstEmitTimeoutMs: false },
 )
 
-export function setup() {
+// what a page needs to check the logged-in user's permissions
+export function setupLoggedInUser() {
 	userInvalidation$.subscribe(() => {
 		invalidateUsers()
 		// perms travel on this channel too (see users.server), so refresh the rbac-derived role lists
@@ -133,15 +132,11 @@ export function setup() {
 	})
 	// every suspending perms hook hangs on this one, so it starts before the first render rather than with it
 	void RPC.queryClient.prefetchQuery(loggedInUserQueryOptions)
+}
+
+export function setup() {
+	setupLoggedInUser()
 	void RPC.queryClient.prefetchQuery(RPC.orpc.users.getMyLinkedSteamAccounts.queryOptions())
-	FilterEntityClient.filterMutation$.subscribe(async (s) => {
-		const loggedInUser = await fetchLoggedInUser()
-		if (!loggedInUser) return
-		// the filter-owner role moves with ownership, so both the previous and the new owner's perms change
-		const owners = [s.value.owner, s.prev?.owner].map((owner) => owner && F.ownerUserId(owner))
-		if (!owners.includes(loggedInUser.discordId)) return
-		invalidateLoggedInUser()
-	})
 }
 
 export function useMyLinkedSteamAccounts() {

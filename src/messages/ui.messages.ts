@@ -86,6 +86,8 @@ export const maximizeWindow = def('Maximize window')
 
 export const restoreWindow = def('Restore window')
 
+export const popoutWindow = def('Open in a new browser window')
+
 export const cancel = def('Cancel')
 
 export const apply = def('Apply')

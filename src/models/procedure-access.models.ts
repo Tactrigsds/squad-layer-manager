@@ -35,6 +35,10 @@ const PLAYER_LOOKUP = Access.req(Req.any(Req.perm('history:query'), Req.viewAnyS
 // The client reloads on it.
 export const STALE_LAYER_DATA = 'stale-layer-data'
 
+// The message a call is refused with when its client loaded no layer data and the procedure is not in
+// WITHOUT_LAYER_DATA. Unlike STALE_LAYER_DATA, reloading would not help.
+export const NEEDS_LAYER_DATA = 'needs-layer-data'
+
 export const PROCEDURE_ACCESS = {
 	'battlemetrics.getPlayerBmData': PLAYER_LOOKUP,
 	'battlemetrics.refreshPlayerBmData': Access.req(Req.viewAnyServer()),
@@ -261,6 +265,16 @@ export const PROCEDURE_ACCESS = {
 	'changelog.markSeen': Access.SELF,
 	'changelog.setPrefs': Access.SELF,
 } satisfies { [P in ProcedurePath]: RBAC.Access<ProcedureInput<P>> }
+
+// What a client that loaded no layer data may call (C.LayerDataSession): the procedures the server console popout
+// makes, none of which carry layer ids.
+export const WITHOUT_LAYER_DATA: ReadonlySet<string> = new Set<ProcedurePath>([
+	'config.watchConfig',
+	'users.getLoggedInUser',
+	'users.watchUserInvalidation',
+	'serverConsole.watch',
+	'serverConsole.execute',
+])
 
 // ---------------------------------------------------------------- types ----------------------------------------------------------------
 

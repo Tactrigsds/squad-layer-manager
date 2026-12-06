@@ -2,6 +2,10 @@ import * as AR from '@/app-routes'
 import * as LC from '@/models/layer-columns.models'
 import * as L from '@/models/layer.models'
 
+// Whether this document loads layer data, by the route it was loaded on. A page that does not connects its socket
+// without it, and never calls setup().
+export const PAGE_LOADS_LAYER_DATA = AR.resolveRoute(window.location.pathname)?.def.layerData ?? true
+
 let loaded: Promise<L.LayerData> | null = null
 // the content hash of the layer-data.json this page runs on. Null until loaded
 export let hash: string | null = null

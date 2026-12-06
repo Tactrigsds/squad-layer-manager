@@ -1,3 +1,4 @@
+import * as AR from '@/app-routes'
 import { useFrameLifecycle, useFrameTeardownOnUnmount } from '@/frames/frame-manager'
 import * as ConsoleFrame from '@/frames/server-console.frame'
 import * as SC_Msgs from '@/messages/server-console.messages'
@@ -12,6 +13,7 @@ import {
 	DraggableWindowDragBar,
 	DraggableWindowMaximizeToggle,
 	DraggableWindowPinToggle,
+	DraggableWindowPopout,
 	DraggableWindowTitle,
 	useDraggableWindow,
 } from './ui/draggable-window'
@@ -40,6 +42,7 @@ function ServerConsoleWindow(props: ServerConsoleWindowProps) {
 		<div className="min-w-0 min-h-0 flex-1 flex flex-col">
 			<DraggableWindowDragBar>
 				<DraggableWindowTitle>{tr.text(SC_Msgs.windowTitle(props.serverId))}</DraggableWindowTitle>
+				<DraggableWindowPopout href={AR.link('/servers/:id/console', props.serverId)} />
 				<DraggableWindowPinToggle />
 				<DraggableWindowMaximizeToggle />
 				<DraggableWindowClose />

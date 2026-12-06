@@ -6,7 +6,6 @@
 import * as Rx from '@/lib/rxjs'
 import * as RPC from '@/orpc.client'
 import * as ConfigClient from '@/systems/config.client'
-import * as LayerQueriesClient from '@/systems/layer-queries.client'
 
 // what every page needs before it can show anything that is true
 export const CORE_SIGNALS = ['ws', 'config', 'layer-data'] as const
@@ -30,11 +29,14 @@ function set(signal: Signal, ready: boolean) {
 	document.dispatchEvent(new CustomEvent<ReadyChangeDetail>(READY_CHANGE_EVENT, { detail: { signal, ready, appReady } }))
 }
 
-export function setup(layerDataLoaded: Promise<unknown>) {
+// layerDataLoaded is null on a page that loads no layer data, where the signal holds from the start
+export function setup(layerDataLoaded: Promise<unknown> | null) {
 	RPC.connectStatus$.subscribe((status) => set('ws', status === 'open'))
 	ConfigClient.config$.pipe(Rx.take(1)).subscribe(() => set('config', true))
-	void layerDataLoaded.then(() => set('layer-data', true))
-	const engineReady = () => set('layer-engine', LayerQueriesClient.Store.getState().status === 'ready')
-	engineReady()
-	LayerQueriesClient.Store.subscribe(engineReady)
+	if (layerDataLoaded) void layerDataLoaded.then(() => set('layer-data', true))
+	else set('layer-data', true)
+}
+
+export function setLayerEngineReady(ready: boolean) {
+	set('layer-engine', ready)
 }

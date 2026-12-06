@@ -10,7 +10,7 @@ import * as AppEvents_Msgs from '@/messages/app-events.messages'
 import * as F_Msgs from '@/messages/filter.messages'
 import * as FPM from '@/models/filter-problems.models'
 import type * as FR from '@/models/filter-references.models'
-import type * as F from '@/models/filter.models'
+import * as F from '@/models/filter.models'
 import * as LQY from '@/models/layer-queries.models'
 import type * as USR from '@/models/users.models'
 import * as RPC from '@/orpc.client'
@@ -21,6 +21,7 @@ import * as LayerQueriesClient from '@/systems/layer-queries.client'
 import { tr } from '@/systems/messages.client'
 import * as PartsSys from '@/systems/parts.client'
 import * as PluginsClient from '@/systems/plugins.client'
+import * as UsersClient from '@/systems/users.client'
 
 export const getFilterContributorsBase = (filterId: string) =>
 	RPC.orpc.filters.getFilterContributors.queryOptions({
@@ -166,7 +167,14 @@ export function useOwnerName(owner: F.FilterOwner, user?: USR.User): string | un
 }
 
 export function setup() {
-	filterMutation$.subscribe()
+	filterMutation$.subscribe(async (s) => {
+		const loggedInUser = await UsersClient.fetchLoggedInUser()
+		if (!loggedInUser) return
+		// the filter-owner role moves with ownership, so both the previous and the new owner's perms change
+		const owners = [s.value.owner, s.prev?.owner].map((owner) => owner && F.ownerUserId(owner))
+		if (!owners.includes(loggedInUser.discordId)) return
+		UsersClient.invalidateLoggedInUser()
+	})
 	filterEntities$.subscribe()
 	filterReferences$.subscribe()
 	problems$.subscribe()
