@@ -132,7 +132,6 @@ export const userMenu = def('User menu')
 export const navMore = def('More')
 export const navPages = def('Pages')
 export const navLinks = def('Links')
-export const switchServer = def('Switch server')
 
 // -------- the phone layout --------
 
