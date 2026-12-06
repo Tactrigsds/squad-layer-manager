@@ -66,6 +66,7 @@ export const routes = [
 	defRoute('/servers/:id', ['id'] as const, 'page'),
 	// a server's console on its own, for a popup window. Served by its own client entry (see main.tsx)
 	defRoute('/servers/:id/console', ['id'] as const, 'page', { layerData: false }),
+	// a layer's details on their own, for a popup window. Served by its own client entry (see main.tsx)
 	defRoute('/layers/:id/scores', ['id'] as const, 'page'),
 	defRoute('/layers/:id/details', ['id'] as const, 'page'),
 	// the page, or its results as plain text for a request asking for that (see HQ.negotiateContentType)

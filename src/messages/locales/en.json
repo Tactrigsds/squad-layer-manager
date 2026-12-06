@@ -2690,6 +2690,7 @@
 	"This is the layer selection dialog. It looks busy at first, so here it is piece by piece.": "This is the layer selection dialog. It looks busy at first, so here it is piece by piece.",
 	"This is the match history panel. Right now it holds one entry: the current match.": "This is the match history panel. Right now it holds one entry: the current match.",
 	"This is the posted next layer on the server.": "This is the posted next layer on the server.",
+	"This layer does not exist.": "This layer does not exist.",
 	"This layer is unknown and was not able to be fully parsed:": "This layer is unknown and was not able to be fully parsed:",
 	"This layer misses the filter, and the filter exempts it from the miss indicator.": "This layer misses the filter, and the filter exempts it from the miss indicator.",
 	"This layer was not set from the queue, so only its match events are shown.": "This layer was not set from the queue, so only its match events are shown.",

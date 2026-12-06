@@ -10,7 +10,7 @@ import * as L from '@/models/layer.models'
 import * as Clipboard from '@/systems/clipboard.client'
 import * as ConfigClient from '@/systems/config.client'
 import { useOpenOrFocusWindow } from '@/systems/draggable-window.client'
-import * as LayerQueriesClient from '@/systems/layer-queries.client'
+import * as LayerInfoClient from '@/systems/layer-info.client'
 import { tr } from '@/systems/messages.client'
 
 import type { MenuSlots } from './player-context-menu-options'
@@ -50,7 +50,7 @@ function copyHistoryEntryIds(historyEntryIds: number[]) {
 function SingleLayerItems({ layerId, slots }: { layerId: L.LayerId; slots: MenuSlots }) {
 	const { Item } = slots
 	const openOrFocusWindow = useOpenOrFocusWindow()
-	const layerRes = useQuery(LayerQueriesClient.getLayerInfoQueryOptions(layerId))
+	const layerRes = useQuery(LayerInfoClient.getLayerInfoQueryOptions(layerId))
 	const cfg = ConfigClient.useEffectiveColConfig()
 	const squadcalcUrl = Zus.useStore(ConfigClient.Store, (config) =>
 		config ? L.getSquadcalcUrl(config.PUBLIC_SQUADCALC_URL, layerId) : undefined,

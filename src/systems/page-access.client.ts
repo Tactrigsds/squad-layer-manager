@@ -37,7 +37,6 @@ export const PAGE_ACCESS = {
 	'/_app/filters/$filterId': Access.PUBLIC,
 	'/_app/filters/new': Access.req(Req.perm('filters:create')),
 	'/_app/servers/$serverId': Access.req((params: { serverId: string }) => Req.viewServer(params.serverId)),
-	'/layers/$layerId/$tab': Access.PUBLIC,
 	'/_app/filters/': Access.PUBLIC,
 	'/_app/rotations/': Access.PUBLIC,
 	'/_app/rotations/$rotationId': Access.PUBLIC,

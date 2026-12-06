@@ -23,7 +23,7 @@ import * as UP from '@/models/user-presence.models'
 import * as ClientOnlySettings from '@/systems/client-only-settings.client'
 import * as ConfigClient from '@/systems/config.client'
 import { DraggableWindowStore, openOrFocusWindow } from '@/systems/draggable-window.client'
-import * as LayerQueriesClient from '@/systems/layer-queries.client'
+import * as LayerInfoClient from '@/systems/layer-info.client'
 import { tr } from '@/systems/messages.client'
 import * as SettingsClient from '@/systems/settings.client'
 import * as Tour from '@/systems/tour.client'
@@ -300,7 +300,7 @@ function resetClient(run: Tour.RunStores) {
 // and that layer is a constant of the scenario.
 async function scoreSupport(): Promise<{ any: boolean; builtin: boolean; categories: boolean; balance: number; asymmetry: number }> {
 	try {
-		const layer = await LayerQueriesClient.fetchLayerInfo(TUT.lqTutorialLayers().initial[0])
+		const layer = await LayerInfoClient.fetchLayerInfo(TUT.lqTutorialLayers().initial[0])
 		const scores = LC.partitionScores(layer, LC.getEffectiveColumnConfig())
 		const balance = scores.diffs['Balance_Differential']
 		const asymmetry = scores.other['Asymmetry_Score']
