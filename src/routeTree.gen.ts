@@ -25,7 +25,6 @@ import { Route as AppRotationsRotationIdRouteImport } from './routes/_app/rotati
 import { Route as AppRotationsNewRouteImport } from './routes/_app/rotations/new'
 import { Route as AppServersIndexRouteImport } from './routes/_app/servers.index'
 import { Route as AppServersServerIdRouteImport } from './routes/_app/servers.$serverId'
-import { Route as LayersLayerIdTabRouteImport } from './routes/layers.$layerId.$tab'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -106,11 +105,6 @@ const AppServersServerIdRoute = AppServersServerIdRouteImport.update({
   path: '/servers/$serverId',
   getParentRoute: () => AppRouteRoute,
 } as any)
-const LayersLayerIdTabRoute = LayersLayerIdTabRouteImport.update({
-  id: '/layers/$layerId/$tab',
-  path: '/layers/$layerId/$tab',
-  getParentRoute: () => rootRouteImport,
-} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -125,7 +119,6 @@ export interface FileRoutesByFullPath {
   '/rotations/$rotationId': typeof AppRotationsRotationIdRoute
   '/rotations/new': typeof AppRotationsNewRoute
   '/servers/$serverId': typeof AppServersServerIdRoute
-  '/layers/$layerId/$tab': typeof LayersLayerIdTabRoute
   '/filters/': typeof AppFiltersIndexRoute
   '/rotations/': typeof AppRotationsIndexRoute
   '/servers/': typeof AppServersIndexRoute
@@ -143,7 +136,6 @@ export interface FileRoutesByTo {
   '/rotations/$rotationId': typeof AppRotationsRotationIdRoute
   '/rotations/new': typeof AppRotationsNewRoute
   '/servers/$serverId': typeof AppServersServerIdRoute
-  '/layers/$layerId/$tab': typeof LayersLayerIdTabRoute
   '/filters': typeof AppFiltersIndexRoute
   '/rotations': typeof AppRotationsIndexRoute
   '/servers': typeof AppServersIndexRoute
@@ -163,7 +155,6 @@ export interface FileRoutesById {
   '/_app/rotations/$rotationId': typeof AppRotationsRotationIdRoute
   '/_app/rotations/new': typeof AppRotationsNewRoute
   '/_app/servers/$serverId': typeof AppServersServerIdRoute
-  '/layers/$layerId/$tab': typeof LayersLayerIdTabRoute
   '/_app/filters/': typeof AppFiltersIndexRoute
   '/_app/rotations/': typeof AppRotationsIndexRoute
   '/_app/servers/': typeof AppServersIndexRoute
@@ -183,7 +174,6 @@ export interface FileRouteTypes {
     | '/rotations/$rotationId'
     | '/rotations/new'
     | '/servers/$serverId'
-    | '/layers/$layerId/$tab'
     | '/filters/'
     | '/rotations/'
     | '/servers/'
@@ -201,7 +191,6 @@ export interface FileRouteTypes {
     | '/rotations/$rotationId'
     | '/rotations/new'
     | '/servers/$serverId'
-    | '/layers/$layerId/$tab'
     | '/filters'
     | '/rotations'
     | '/servers'
@@ -220,7 +209,6 @@ export interface FileRouteTypes {
     | '/_app/rotations/$rotationId'
     | '/_app/rotations/new'
     | '/_app/servers/$serverId'
-    | '/layers/$layerId/$tab'
     | '/_app/filters/'
     | '/_app/rotations/'
     | '/_app/servers/'
@@ -229,7 +217,6 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AppRouteRoute: typeof AppRouteRouteWithChildren
-  LayersLayerIdTabRoute: typeof LayersLayerIdTabRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -346,13 +333,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppServersServerIdRouteImport
       parentRoute: typeof AppRouteRoute
     }
-    '/layers/$layerId/$tab': {
-      id: '/layers/$layerId/$tab'
-      path: '/layers/$layerId/$tab'
-      fullPath: '/layers/$layerId/$tab'
-      preLoaderRoute: typeof LayersLayerIdTabRouteImport
-      parentRoute: typeof rootRouteImport
-    }
   }
 }
 
@@ -397,7 +377,6 @@ const AppRouteRouteWithChildren = AppRouteRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AppRouteRoute: AppRouteRouteWithChildren,
-  LayersLayerIdTabRoute: LayersLayerIdTabRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

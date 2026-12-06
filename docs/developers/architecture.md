@@ -729,7 +729,10 @@ Ids are dense in memory and over the socket, and canonical text at rest:
 
 - **Over the socket**, a socket names the hash of the layer data its page loaded, and the server refuses everything
   but the config to a socket on any other (`C.LayerDataSession`), so both ends always read one id as one layer. The
-  page reloads when refused.
+  page reloads when refused. A page whose route sets `layerData: false` in app-routes.ts loads no layer data, and its
+  socket names `AR.NO_LAYER_DATA` instead. The server lets that socket call only the procedures in
+  `PA.WITHOUT_LAYER_DATA`, none of which carry layer ids. `main.tsx` picks the client entry by route, so a popout
+  page (the server console, a layer's details) runs without the router and the systems it does not use.
 - **At rest**, rows read through the same schema they are written with (`z.encode` on app events and rotations), or through a
   targeted encoder where the schema cannot encode (server events, the saved queue), and plain text columns convert
   explicitly (`L.readStoredLayerId`, `L.toLayerText`). Filters keep the layers they select as canonical text.

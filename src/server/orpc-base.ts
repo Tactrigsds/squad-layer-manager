@@ -5,6 +5,7 @@ import type Pino from 'pino'
 import type { OtelModule } from '@/lib/otel.ts'
 import * as Prom from '@/lib/promise-utils'
 import * as Rx from '@/lib/rxjs'
+import { assertNever } from '@/lib/type-guards'
 import * as AppEvents from '@/models/app-events.models'
 import * as ATTRS from '@/models/otel-attrs.models'
 import * as PA from '@/models/procedure-access.models'
@@ -78,15 +79,24 @@ export const getOrpcBase = (module: OtelModule) => {
 		return res
 	})
 
-	// the config carries the layer data hash a stale client reloads on, so it is the one thing still served
-	const staleLayerDataMiddleware = base.middleware(({ context: ctx, path, next }) => {
-		if (!ctx.layerDataCurrent && path[0] !== 'config') {
-			throw new ORPCError('PRECONDITION_FAILED', { message: PA.STALE_LAYER_DATA })
+	const layerDataMiddleware = base.middleware(({ context: ctx, path, next }) => {
+		switch (ctx.layerData) {
+			case 'current':
+				break
+			case 'stale':
+				// the config carries the layer data hash a stale client reloads on, so it is the one thing still served
+				if (path[0] !== 'config') throw new ORPCError('PRECONDITION_FAILED', { message: PA.STALE_LAYER_DATA })
+				break
+			case 'none':
+				if (!PA.WITHOUT_LAYER_DATA.has(path.join('.'))) throw new ORPCError('FORBIDDEN', { message: PA.NEEDS_LAYER_DATA })
+				break
+			default:
+				assertNever(ctx.layerData)
 		}
 		return next()
 	})
 
-	return base.use(spanOpMiddleware).use(staleLayerDataMiddleware).use(accessMiddleware)
+	return base.use(spanOpMiddleware).use(layerDataMiddleware).use(accessMiddleware)
 }
 
 type AccessCheck = () => Promise<RBAC.PermissionDeniedResponse | null>

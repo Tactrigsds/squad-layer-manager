@@ -5,6 +5,9 @@ the console when the dashboard does not match what is happening on the server.
 
 Open it from **Server Actions -> Server Console**.
 
+To keep the console open beside the game or another tab, click the popout button at the top of the console window. The
+console moves to a browser window of its own, which can be moved to another screen.
+
 ![the console, showing a switch-request trade as RCON commands and log lines](../../images/operations/server_console.png)
 
 ## Channels

@@ -7,7 +7,7 @@ import * as L from '@/models/layer.models'
 import { GlobalSettingsStore } from '@/systems/client-only-settings.client'
 
 import * as Atoms from './feed/atoms'
-import LayerInfoDialog from './layer-info'
+import LayerInfoDialog from './layer-info-window'
 
 void import('./layer-info')
 

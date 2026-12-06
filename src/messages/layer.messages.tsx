@@ -149,6 +149,8 @@ export const copySetNextCommand = def('Copy AdminSetNextLayer command')
 
 export const openInPopoutWindow = def('Open in popout window')
 
+export const layerNotFound = def('This layer does not exist.')
+
 export const openInSquadCalc = def('Open in SquadCalc')
 
 export const detailsTab = def('Details')

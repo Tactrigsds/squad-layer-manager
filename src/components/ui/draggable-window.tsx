@@ -25,6 +25,7 @@ import {
 	DrawingPinIcon,
 	EnterFullScreenIcon,
 	ExitFullScreenIcon,
+	ExternalLinkIcon,
 } from '@radix-ui/react-icons'
 import * as React from 'react'
 import { createPortal } from 'react-dom'
@@ -601,6 +602,39 @@ export function DraggableWindowMaximizeToggle({ className, ref, ...props }: Drag
 			{...props}
 		>
 			{isMaximized ? <ExitFullScreenIcon /> : <EnterFullScreenIcon />}
+		</button>
+	)
+}
+
+interface DraggableWindowPopoutProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+	// the page that shows the window's content on its own
+	href: string
+	ref?: React.Ref<HTMLButtonElement>
+}
+
+// Moves the window's content into a browser popup the size of the window, and closes the window.
+export function DraggableWindowPopout({ href, className, ref, ...props }: DraggableWindowPopoutProps) {
+	const { close } = useDraggableWindow()
+	const phone = Browser.useIsSmallViewport()
+	if (phone) return null
+
+	return (
+		<button
+			ref={ref}
+			type="button"
+			data-window-control="popout"
+			onClick={(e) => {
+				const rect = e.currentTarget.closest('[role="dialog"]')?.getBoundingClientRect()
+				const size = rect ? `,width=${Math.round(rect.width)},height=${Math.round(rect.height)}` : ''
+				window.open(href, '_blank', `popup=yes${size}`)
+				close()
+			}}
+			className={cn('fd-btn fd-btn-ghost fd-btn-ico fd-btn-sm', className)}
+			aria-label={tr.text(UI_Msgs.popoutWindow())}
+			title={tr.text(UI_Msgs.popoutWindow())}
+			{...props}
+		>
+			<ExternalLinkIcon />
 		</button>
 	)
 }

@@ -14,11 +14,8 @@ import * as RPC_Msgs from '@/messages/rpc.messages'
 import * as PA from '@/models/procedure-access.models'
 import * as SM from '@/models/squad.models'
 import * as RBAC from '@/rbac.models'
-import * as ConfigClient from '@/systems/config.client'
 import * as LayerDataClient from '@/systems/layer-data.client'
 import { tr } from '@/systems/messages.client'
-
-import { formatVersion } from './lib/versioning'
 
 const wsHostname = window.location.origin.replace(/^http/, 'ws').replace(/\/$/, '')
 const wsUrl = `${wsHostname}${AR.route('/orpc')}`
@@ -27,10 +24,19 @@ const wsUrl = `${wsHostname}${AR.route('/orpc')}`
 // locks) and evicts our stale socket, instead of minting a fresh id and leaving a ghost that reads as an
 // "other active session". partysocket re-invokes this per connect; empty on the first connect (no id yet).
 // Every connect also names the layer data this page loaded (see C.LayerDataSession).
+let priorClientId: string | undefined
+// the client id the server assigned this page's socket, from the config (see ConfigClient.setup)
+export function setPriorClientId(id: string) {
+	priorClientId = id
+}
+
 async function resolveWsUrl(): Promise<string> {
-	await LayerDataClient.setup()
-	const params = new URLSearchParams({ layerData: LayerDataClient.hash! })
-	const priorClientId = ConfigClient.getConfig()?.wsClientId
+	let layerData = AR.NO_LAYER_DATA
+	if (LayerDataClient.PAGE_LOADS_LAYER_DATA) {
+		await LayerDataClient.setup()
+		layerData = LayerDataClient.hash!
+	}
+	const params = new URLSearchParams({ layerData })
 	if (priorClientId) params.set('prior', priorClientId)
 	return `${wsUrl}?${params}`
 }
@@ -262,24 +268,6 @@ export function reloadForSkew(reason: string, message: Parameters<typeof tr.toas
 		window.location.reload()
 	}, 500)
 }
-
-let previous: { sha: string; layerDataHash: string } | undefined
-ConfigClient.Store.subscribe((config) => {
-	if (!config) return
-	if (!previous) {
-		previous = { sha: config.PUBLIC_GIT_SHA, layerDataHash: config.layerDataHash }
-		// the page may have fetched its layer data before a deploy and connected after it, so the first config is held
-		// against what the page actually loaded rather than taken as the baseline
-		if (LayerDataClient.hash !== null && LayerDataClient.hash !== config.layerDataHash) {
-			reloadForSkew(`Layer pool changed (${LayerDataClient.hash} -> ${config.layerDataHash})`, RPC_Msgs.layerPoolUpdated())
-		}
-		console.log(`%cSLM version ${config.version} (${formatVersion(config.PUBLIC_GIT_BRANCH, config.PUBLIC_GIT_SHA)})`, 'color: limegreen')
-	} else if (previous.sha !== config.PUBLIC_GIT_SHA) {
-		reloadForSkew(`Version skew detected (${previous.sha} -> ${config.PUBLIC_GIT_SHA})`, RPC_Msgs.upgrading(), { upgraded: true })
-	} else if (previous.layerDataHash !== config.layerDataHash) {
-		reloadForSkew(`Layer pool changed (${previous.layerDataHash} -> ${config.layerDataHash})`, RPC_Msgs.layerPoolUpdated())
-	}
-})
 
 error$.subscribe(() => {
 	console.error('Websocket encountered an error')

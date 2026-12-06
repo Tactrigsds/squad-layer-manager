@@ -11,6 +11,7 @@ type GenericRouteDefinition = {
 	websocket: boolean
 	params: ParamsBase
 	authed: boolean
+	layerData: boolean
 	link: (...paramValues: ToGenericStrings<ParamsBase>) => string
 	regex: RegExp
 }
@@ -29,6 +30,8 @@ export type RouteDefinition<Params extends ParamsBase, Handle extends 'page' | '
 	websocket: boolean
 	params: Params
 	authed: boolean
+	// whether the page loads layer data. One that does not connects its socket without it (see C.LayerDataSession)
+	layerData: boolean
 	link: GetLink<Params>
 	regex: RegExp
 }
@@ -61,6 +64,9 @@ export const routes = [
 
 	defRoute('/', [], 'page'),
 	defRoute('/servers/:id', ['id'] as const, 'page'),
+	// a server's console on its own, for a popup window. Served by its own client entry (see main.tsx)
+	defRoute('/servers/:id/console', ['id'] as const, 'page', { layerData: false }),
+	// a layer's details on their own, for a popup window. Served by its own client entry (see main.tsx)
 	defRoute('/layers/:id/scores', ['id'] as const, 'page'),
 	defRoute('/layers/:id/details', ['id'] as const, 'page'),
 	// the page, or its results as plain text for a request asking for that (see HQ.negotiateContentType)
@@ -90,7 +96,7 @@ function defRoute<T extends string, Params extends ParamsBase, Handle extends 'p
 	str: T,
 	params: Params,
 	handle: Handle,
-	options?: { websocket?: boolean; link?: GetLink<Params>; authed?: boolean },
+	options?: { websocket?: boolean; link?: GetLink<Params>; authed?: boolean; layerData?: boolean },
 ) {
 	const getLink: GetLink<Params> =
 		options?.link ??
@@ -115,6 +121,7 @@ function defRoute<T extends string, Params extends ParamsBase, Handle extends 'p
 		id: str,
 		params: params as Params,
 		authed: options?.authed ?? true,
+		layerData: options?.layerData ?? true,
 
 		link: getLink,
 
@@ -252,6 +259,9 @@ export function parseContentHashEtag(etag: string | null): string | null {
 	const match = etag?.match(/^(?:W\/)?"([0-9a-f]{64})"$/)
 	return match ? match[1] : null
 }
+
+// What a page that loads no layer data sends as its socket's layer data hash (see C.LayerDataSession)
+export const NO_LAYER_DATA = 'none'
 
 // Sent with every /layers.bin.gz response, 304s included: the content hash of the layer-data.json the artifact pairs with
 export const LAYER_DATA_HASH_HEADER = 'X-Layer-Data-Hash'

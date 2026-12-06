@@ -51,7 +51,8 @@ export function layerDataHash(app: AppFixture): Promise<string> {
 	return hash
 }
 
-// `layerDataHash` names other layer data than the app's, for a test of how a stale page is refused
+// `layerDataHash` names other layer data than the app's, or AR.NO_LAYER_DATA, for a test of how the server limits a
+// stale page or one without layer data
 export async function createOrpcClient(
 	app: AppFixture,
 	user: TestUser = ADMIN_USER,

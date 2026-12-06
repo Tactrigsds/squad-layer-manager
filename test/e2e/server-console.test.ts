@@ -1,7 +1,10 @@
 import type { Page } from '@playwright/test'
 
+import * as AR from '@/app-routes'
 import { makePlayer } from '@/emulator'
+import * as PA from '@/models/procedure-access.models'
 
+import { createOrpcClient, firstYield } from '../harness/orpc-client'
 import { expect, sharedAppTest } from './fixtures'
 
 // The console is the one view that claims to show what actually crossed the wire rather than what the app
@@ -140,6 +143,40 @@ sharedAppTest.describe('server console', () => {
 		await hideNoise.click()
 		await expect(hideNoise).toBeChecked()
 		await expect(tickRate).toHaveCount(0)
+	})
+
+	sharedAppTest('pops out into its own browser window, which loads no layer data', async ({ page, app }) => {
+		await openConsole(page)
+		const requested: string[] = []
+		page.context().once('page', (popup) => popup.on('request', (req) => requested.push(new URL(req.url()).pathname)))
+		const [popup] = await Promise.all([
+			page.waitForEvent('popup'),
+			page.getByRole('button', { name: 'Open in a new browser window' }).click(),
+		])
+		await expect(page.getByRole('tabpanel', { name: /console output$/ })).toBeHidden()
+
+		expect(new URL(popup.url()).pathname).toBe(AR.link('/servers/:id/console', app.serverId))
+		await expect(popup.locator('html')).toHaveAttribute('data-app-ready')
+		const output = popup.getByRole('tabpanel', { name: /console output$/ })
+		const input = popup.getByRole('textbox', { name: 'RCON command' })
+		await input.fill('ShowCurrentMap')
+		await input.press('Enter')
+		await expect(output.getByText(/^ShowCurrentMap$/).first()).toBeVisible({ timeout: 30_000 })
+		await expect(input).toHaveValue('')
+		// the popout is already a window of its own
+		await expect(popup.getByRole('button', { name: 'Open in a new browser window' })).toHaveCount(0)
+		// the listener saw the popup's own loads, so the absence below means something
+		expect(requested.some((p) => p.startsWith('/assets/'))).toBe(true)
+		expect(requested.filter((p) => p === AR.route('/layer-data.json') || p === AR.route('/layers.bin.gz'))).toEqual([])
+
+		// a socket without layer data reaches the console, and nothing that could carry a layer id
+		const noLayerData = await createOrpcClient(app, undefined, { layerDataHash: AR.NO_LAYER_DATA })
+		await firstYield((signal) => noLayerData.serverConsole.watch({ serverId: app.serverId }, { signal }), { label: 'the console' })
+		await expect(noLayerData.squadServer.listAdminListGroups()).rejects.toMatchObject({
+			code: 'FORBIDDEN',
+			message: PA.NEEDS_LAYER_DATA,
+		})
+		await popup.close()
 	})
 
 	sharedAppTest('follows the tail until the reader scrolls away from it', async ({ page }) => {
