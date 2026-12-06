@@ -615,6 +615,22 @@ export function getConfig<M extends PLG.Manifest<any>>(ctx: { plugin: PluginRef<
 	return rt.config as PLG.Config<M>
 }
 
+/** The plugin's config each time a settings save changes it. Does not emit the current value. */
+export function configChanges<M extends PLG.Manifest<any>>(ctx: { plugin: PluginRef<M> } & CS.AbortSignal): Rx.Observable<PLG.Config<M>> {
+	const id = ctx.plugin.id
+	return Rx.defer(() => {
+		// update$ also pulses on status changes, which leave the config as it was
+		let last = plugins.get(id)?.config ?? null
+		return update$.pipe(
+			Rx.filter((pulsed) => pulsed === id),
+			Rx.map(() => plugins.get(id)?.config ?? null),
+			Rx.filter((config) => config !== null && config !== last),
+			Rx.tap((config) => (last = config)),
+			Rx.map((config) => config as PLG.Config<M>),
+		)
+	}).pipe(Rx.Ext.withAbortSignal(ctx.signal))
+}
+
 // ---- rpc bridge (client <-> plugin server code) ----
 
 // What a plugin procedure requires of the signed-in caller, on the server the call is made against. The host has

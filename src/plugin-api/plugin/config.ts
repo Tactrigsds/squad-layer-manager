@@ -1,1 +1,1 @@
-export { getConfig as get } from '@/systems/plugins.server'
+export { configChanges as changes, getConfig as get } from '@/systems/plugins.server'

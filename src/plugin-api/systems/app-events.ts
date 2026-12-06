@@ -1,4 +1,7 @@
+import * as Rx from '@/lib/rxjs'
 import * as AppEvents from '@/models/app-events.models'
+import type * as CS from '@/models/context-shared.models'
+import type * as SQS from '@/models/squad-server.models'
 import * as MatchHistory from '@/systems/match-history.server'
 import type * as PluginsSys from '@/systems/plugins.server'
 import * as SquadServerActions from '@/systems/squad-server-actions.server'
@@ -28,3 +31,14 @@ export async function emit(ctx: PluginsSys.ServerCtx<any>, name: string, payload
 		}),
 	)
 }
+
+/**
+ * Every app event recorded against this server, as it is recorded: queue saves, votes, matches ended, other
+ * plugins' events. Hot and unbuffered, so a subscriber sees only what happens after it subscribes. Wrap it in
+ * `durableSub`.
+ */
+export function events$(ctx: SQS.Ctx & CS.ServerId): Rx.Observable<AppEvents.AppEvent> {
+	return ctx.server.appEvent$.pipe(Rx.map(([_otel, event]) => event))
+}
+
+export type { AppEvent } from '@/models/app-events.models'
