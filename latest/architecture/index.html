@@ -749,7 +749,10 @@ engine, which only indexes them. A table and layer data that do not belong toget
 <ul>
 <li><strong>Over the socket</strong>, a socket names the hash of the layer data its page loaded, and the server refuses everything
 but the config to a socket on any other (<code>C.LayerDataSession</code>), so both ends always read one id as one layer. The
-page reloads when refused.</li>
+page reloads when refused. A page whose route sets <code>layerData: false</code> in app-routes.ts loads no layer data, and its
+socket names <code>AR.NO_LAYER_DATA</code> instead. The server lets that socket call only the procedures in
+<code>PA.WITHOUT_LAYER_DATA</code>, none of which carry layer ids. <code>main.tsx</code> picks the client entry by route, so a popout
+page (the server console, a layer&#x27;s details) runs without the router and the systems it does not use.</li>
 <li><strong>At rest</strong>, rows read through the same schema they are written with (<code>z.encode</code> on app events and rotations), or through a
 targeted encoder where the schema cannot encode (server events, the saved queue), and plain text columns convert
 explicitly (<code>L.readStoredLayerId</code>, <code>L.toLayerText</code>). Filters keep the layers they select as canonical text.</li>
