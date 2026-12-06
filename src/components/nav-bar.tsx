@@ -74,7 +74,7 @@ type PageLink = { key: string; label: string; to: string; params?: Record<string
  * labels, fold from the right into a More menu, or into a Pages menu when none fit. Below 1100 the dashboard's tab
  * switch takes the Server link's place, Server Actions becomes an icon and the server picker narrows. Below 900
  * Explore Layers is an icon. Below 640 the bar is the phone top bar: menu, the server name (or page title), Server
- * Actions and the avatar.
+ * Actions and the avatar. With several servers, the server picker takes the server name's place.
  */
 export default function NavBar() {
 	const flags = FeatureFlags.useFeatureFlags()
@@ -344,7 +344,7 @@ export default function NavBar() {
 						className={cn(
 							'fd-sel font-semibold',
 							selectedServer.color && 'fd-tint',
-							isDesktop ? 'w-[190px]' : isMedium ? 'w-[150px]' : 'w-[120px]',
+							isDesktop ? 'w-[190px]' : isMedium ? 'w-[150px]' : isSmall ? 'max-w-full' : 'w-[120px]',
 						)}
 						style={SettingsClient.serverTintStyle(selectedServer.color)}
 					>
@@ -398,16 +398,19 @@ export default function NavBar() {
 					onExploreLayersIntent={() => setExploreLayersMounted(true)}
 					serverName={selectedServer?.displayName}
 					squadServerKey={isOnServerDashboard ? squadServerKey : undefined}
-					servers={settings?.servers ?? []}
-					selectedServerId={selectedServer?.id}
+					serverColor={selectedServer?.color ?? null}
 					globalLinks={settings?.navLinks}
 					serverLinks={serverNavLinks}
 				>
 					{userMenuContent}
 				</PhoneMenu>
-				<span className="fd-cond font-bold text-base truncate min-w-0 flex-1">
-					{isOnServerDashboard && selectedServer ? selectedServer.displayName : <CurrentPageTitle links={pageLinks} />}
-				</span>
+				{isOnServerDashboard && selectedServer && settings && settings.servers.length > 1 ? (
+					<div className="flex min-w-0 flex-1">{serverPicker}</div>
+				) : (
+					<span data-tour="server-name" className="fd-cond font-bold text-base truncate min-w-0 flex-1">
+						{isOnServerDashboard && selectedServer ? selectedServer.displayName : <CurrentPageTitle links={pageLinks} />}
+					</span>
+				)}
 				{statusCluster}
 				{isOnServerDashboard && squadServerKey && <ServerActionsDropdown stores={{ squadServer: squadServerKey }} iconOnly />}
 				<ExploreLayersDialog mounted={exploreLayersMounted} open={exploreLayersOpen} onOpenChange={setExploreLayersOpen} />
@@ -725,7 +728,7 @@ function ExploreLayersDialogBody(props: { open: boolean; onOpenChange: (open: bo
 	)
 }
 
-// The phone top bar's one menu: pages, Explore Layers, the server's actions, links and switch, the account
+// The phone top bar's one menu: pages, Explore Layers, the server's actions and links, the account
 // items, and the way to the desktop site. Controlled by the shared openState so the appended user-menu dialogs
 // keep it open.
 function PhoneMenu(props: {
@@ -736,14 +739,12 @@ function PhoneMenu(props: {
 	onExploreLayersIntent: () => void
 	serverName?: string
 	squadServerKey?: SquadServerFrame.Key
-	servers: { id: string; displayName: string; enabled: boolean; broken?: boolean; color: string | null }[]
-	selectedServerId?: string
+	serverColor: string | null
 	globalLinks?: { label: string; url: string }[]
 	serverLinks?: { label: string; url: string }[]
 	children?: React.ReactNode
 }) {
 	const hasLinks = (props.globalLinks?.length ?? 0) + (props.serverLinks?.length ?? 0) > 0
-	const serverColor = props.servers.find((server) => server.id === props.selectedServerId)?.color ?? null
 	return (
 		<DropdownMenu modal={false} open={props.open} onOpenChange={props.onOpenChange}>
 			<DropdownMenuTrigger asChild>
@@ -767,8 +768,8 @@ function PhoneMenu(props: {
 					<>
 						<DropdownMenuSeparator />
 						<DropdownMenuLabel
-							className={cn('truncate', serverColor && 'fd-tint')}
-							style={SettingsClient.serverTintStyle(serverColor)}
+							className={cn('truncate', props.serverColor && 'fd-tint')}
+							style={SettingsClient.serverTintStyle(props.serverColor)}
 						>
 							{props.serverName}
 						</DropdownMenuLabel>
@@ -779,11 +780,6 @@ function PhoneMenu(props: {
 						{hasLinks && (
 							<DropdownMenuAccordion label={tr.text(APP_Msgs.navLinks())}>
 								<NavLinkItems globalLinks={props.globalLinks} serverLinks={props.serverLinks} />
-							</DropdownMenuAccordion>
-						)}
-						{props.servers.length > 1 && props.selectedServerId && (
-							<DropdownMenuAccordion label={tr.text(APP_Msgs.switchServer())}>
-								<ServerMenuItems servers={props.servers} selectedServerId={props.selectedServerId} />
 							</DropdownMenuAccordion>
 						)}
 					</>
