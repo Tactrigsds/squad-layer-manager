@@ -63,16 +63,30 @@ export function PopulationChart(props: {
 	const top = TOP_PAD + (showBandStarts ? BAND_LABEL_HEIGHT : 0)
 	const plotHeight = height - AXIS_HEIGHT - top
 	const targetYTicks = Math.max(2, Math.floor(plotHeight / 32))
+	const capValue = props.cap?.value ?? 0
+	// A queue stacked past the cap tops the axis at its labelled peak, as rounding up to the next step could add half a
+	// server.
+	const queuePeak = showQueue && capValue > 0 && maxY > capValue ? Math.ceil(maxY) : null
 	const yAxis = signed
 		? Chart.signedAxis(Math.max(1, maxY), Math.max(1, Math.floor(targetYTicks / 2)))
-		: { min: 0, ...Chart.axis(Math.max(maxY, props.yMax ?? 0), targetYTicks, { integer: true }) }
+		: queuePeak !== null
+			? {
+					min: 0,
+					max: queuePeak,
+					ticks: Chart.axis(queuePeak, targetYTicks, { integer: true }).ticks.filter((tick) => tick <= queuePeak),
+				}
+			: { min: 0, ...Chart.axis(Math.max(maxY, props.yMax ?? 0), targetYTicks, { integer: true }) }
 	const formatY = (value: number) => (signed && value > 0 ? `+${value}` : String(value))
 	const cap = !signed && props.cap && props.cap.value > 0 && props.cap.value <= yAxis.max ? props.cap : null
-	// the cap takes the place of any tick too close to it to label
+	// the cap and the queue peak take the place of any tick too close to them to label, and the cap wins over the peak
 	const minTickGap = ((AXIS_FONT + 2) * (yAxis.max - yAxis.min)) / Math.max(1, plotHeight)
-	const yTicks = cap
-		? [...yAxis.ticks.filter((tick) => tick === 0 || Math.abs(tick - cap.value) >= minTickGap), cap.value].sort((a, b) => a - b)
-		: yAxis.ticks
+	const pinned: number[] = []
+	if (cap) pinned.push(cap.value)
+	if (queuePeak !== null && (!cap || queuePeak - cap.value >= minTickGap)) pinned.push(queuePeak)
+	const yTicks = [
+		...yAxis.ticks.filter((tick) => tick === 0 || pinned.every((value) => Math.abs(tick - value) >= minTickGap)),
+		...pinned,
+	].sort((a, b) => a - b)
 	const left = Math.ceil(Math.max(...yTicks.map((tick) => Chart.estimateNumeralsWidth(formatY(tick), AXIS_FONT)))) + 6
 	const right = 6
 	const plotWidth = width - left - right
