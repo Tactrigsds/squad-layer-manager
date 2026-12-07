@@ -134,6 +134,20 @@ function ServerChatEvents(props: {
 	)
 }
 
+// the teams view of the historical match the panel has selected
+function SelectedMatchTeams(props: { stores: SquadServerFrame.KeyProp; events: CHAT.EventEnriched[] | null }) {
+	const squadServer = props.stores.squadServer!
+	const serverId = squadServer.serverId
+	const match = Zus.useStore_Susp(
+		squadServer,
+		MatchHistoryClient.currentMatch$(serverId),
+		MatchHistoryClient.recentMatches$(serverId),
+		ChatPrt.Sel.displayMatch,
+	)
+	if (!match || !props.events) return null
+	return <HistoricalTeamsView stores={{ ...props.stores, historicalTeams: squadServer }} match={match} events={props.events} />
+}
+
 function ServerCounts(props: { stores: SquadServerFrame.KeyProp }) {
 	const serverId = props.stores.squadServer!.serverId
 	const serverInfoStatusRes = SquadServerClient.useServerInfoRes(serverId)
@@ -383,7 +397,7 @@ export default function ServerActivityPanel(props: { stores: SquadServerFrame.Ke
 								</div>
 							) : (
 								<div className="flex-1 min-h-0 pt-2">
-									<HistoricalTeamsView stores={stores} events={historicalEventsQuery.data?.events ?? null} />
+									<SelectedMatchTeams stores={stores} events={historicalEventsQuery.data?.events ?? null} />
 								</div>
 							)}
 						</div>

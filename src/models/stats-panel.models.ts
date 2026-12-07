@@ -465,6 +465,31 @@ export type Breakdown = {
 	ungroupedLabel: string
 }
 
+// how the two teams of a match are named and coloured: raw slots, or normalized to A/B by the match's parity
+export function teamDisplays(layerId: L.LayerId | undefined, ordinal: number | undefined, normalized: boolean): [TeamDisplay, TeamDisplay] {
+	const layer = layerId ? L.toLayer(layerId) : null
+	const factions = layer && L.isKnownLayer(layer) ? [layer.Faction_1, layer.Faction_2] : [null, null]
+	if (!normalized) {
+		return [
+			{ label: I18n.ambient.text(L_Msgs.teamName(1, factions[0])), color: DH.TEAM_COLORS.team1 },
+			{ label: I18n.ambient.text(L_Msgs.teamName(2, factions[1])), color: DH.TEAM_COLORS.team2 },
+		]
+	}
+	const parity = ordinal ?? 0
+	const normedLabels = ['A', 'B'] as const
+	const normedColors = [DH.TEAM_COLORS.teamA, DH.TEAM_COLORS.teamB]
+	return ([1, 2] as const).map((teamId) => {
+		const normedIdx = (parity + teamId - 1) % 2
+		return {
+			label: I18n.ambient.text(L_Msgs.teamName(normedLabels[normedIdx], factions[teamId - 1])),
+			color: normedColors[normedIdx],
+		}
+	}) as [TeamDisplay, TeamDisplay]
+}
+
+// Team attribution replayed from a historical match's events. Memoized here so every view of one match shares a replay.
+export const attributionOf = RSel.memoizeFactory(TA.computeTeamAttribution)
+
 export namespace Sel {
 	type TeamInputs = [
 		store: ChatPrt.Store,
@@ -485,26 +510,7 @@ export namespace Sel {
 			(...args: TeamInputs) => displayMatch(...args)?.ordinal,
 			(...[, , , clientSettings]: TeamInputs) => clientSettings.displayTeamsNormalized,
 		],
-		(layerId, ordinal, normalized): [TeamDisplay, TeamDisplay] => {
-			const layer = layerId ? L.toLayer(layerId) : null
-			const factions = layer && L.isKnownLayer(layer) ? [layer.Faction_1, layer.Faction_2] : [null, null]
-			if (!normalized) {
-				return [
-					{ label: I18n.ambient.text(L_Msgs.teamName(1, factions[0])), color: DH.TEAM_COLORS.team1 },
-					{ label: I18n.ambient.text(L_Msgs.teamName(2, factions[1])), color: DH.TEAM_COLORS.team2 },
-				]
-			}
-			const parity = ordinal ?? 0
-			const normedLabels = ['A', 'B'] as const
-			const normedColors = [DH.TEAM_COLORS.teamA, DH.TEAM_COLORS.teamB]
-			return ([1, 2] as const).map((teamId) => {
-				const normedIdx = (parity + teamId - 1) % 2
-				return {
-					label: I18n.ambient.text(L_Msgs.teamName(normedLabels[normedIdx], factions[teamId - 1])),
-					color: normedColors[normedIdx],
-				}
-			}) as [TeamDisplay, TeamDisplay]
-		},
+		teamDisplays,
 	)
 
 	// The current match's scoreline, tallied by the chat state as the match plays. A finished match carries its own,
@@ -549,8 +555,7 @@ export namespace Sel {
 	export const attribution = RSel.memoizeFactory((historicalEvents: CHAT.EventEnriched[] | null) =>
 		RSel.createSelector(
 			[(...[, , , , , , settings]: BreakdownInputs) => settings?.teamAttribution],
-			(config): TA.MatchAttribution | null =>
-				historicalEvents ? TA.computeTeamAttribution(historicalEvents, config ?? TA.DEFAULT_SETTINGS) : null,
+			(config): TA.MatchAttribution | null => (historicalEvents ? attributionOf(historicalEvents, config ?? TA.DEFAULT_SETTINGS) : null),
 		),
 	)
 

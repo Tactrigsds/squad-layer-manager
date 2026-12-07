@@ -1,15 +1,22 @@
+import * as Icons from 'lucide-react'
 import * as React from 'react'
 
 import * as Zus from '@/lib/zustand'
+import * as CHAT_Msgs from '@/messages/chat.messages'
+import { WINDOW_ID } from '@/models/draggable-windows.models'
+import type * as MH from '@/models/match-history.models'
 import { BaseZIndexContext } from '@/models/zindex.models'
 import { GlobalSettingsStore } from '@/systems/client-only-settings.client'
-import { DraggableWindowOutletContext } from '@/systems/draggable-window.client'
+import { DraggableWindowOutletContext, useOpenOrFocusWindow } from '@/systems/draggable-window.client'
+import * as MatchHistoryClient from '@/systems/match-history.client'
+import { tr } from '@/systems/messages.client'
 
+import type { HistoricalTeamsWindowProps } from '../historical-teams-window.helpers'
 import LayerContextMenuOptions from '../layer-context-menu-options'
 import PlayerContextMenuOptions from '../player-context-menu-options'
 import SquadContextMenuOptions from '../squad-context-menu-options'
 import TimeContextMenuOptions from '../time-context-menu-options'
-import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '../ui/context-menu'
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '../ui/context-menu'
 import { TrackingTooltip } from '../ui/tooltip'
 import * as Interactions from './interactions'
 import MatchTip from './match-tip'
@@ -44,7 +51,7 @@ function MenuOverlay() {
 		// the row's own stacking context, so a menu opened from inside a draggable window clears it
 		<BaseZIndexContext.Provider value={menu?.zIndexBase ?? 0}>
 			<DraggableWindowOutletContext.Provider value={OUTLET}>
-				<ContextMenu>
+				<ContextMenu onOpenChange={Interactions.setMenuOpen}>
 					<ContextMenuTrigger ref={anchor} aria-hidden style={ANCHOR_STYLE} />
 					<ContextMenuContent>
 						{menu?.target.kind === 'player' && <PlayerContextMenuOptions playerId={menu.target.playerId} stores={menu.stores} />}
@@ -54,11 +61,34 @@ function MenuOverlay() {
 						{menu?.target.kind === 'layer' && (
 							<LayerContextMenuOptions layerIds={menu.target.layerIds} historyEntryIds={menu.target.historyEntryIds} />
 						)}
+						{menu?.target.kind === 'layer' && menu.match && (
+							<React.Suspense fallback={null}>
+								<MatchTeamsMenuItem match={menu.match} />
+							</React.Suspense>
+						)}
 						{menu?.target.kind === 'time' && <TimeContextMenuOptions target={menu.target} />}
 					</ContextMenuContent>
 				</ContextMenu>
 			</DraggableWindowOutletContext.Provider>
 		</BaseZIndexContext.Provider>
+	)
+}
+
+function MatchTeamsMenuItem(props: { match: MH.MatchDetails }) {
+	const openOrFocusWindow = useOpenOrFocusWindow()
+	if (!MatchHistoryClient.useIsPastMatch(props.match)) return null
+	return (
+		<>
+			<ContextMenuSeparator />
+			<ContextMenuItem
+				onClick={() =>
+					openOrFocusWindow(WINDOW_ID.enum['historical-teams'], { match: props.match } satisfies HistoricalTeamsWindowProps)
+				}
+			>
+				<Icons.Users />
+				{tr.text(CHAT_Msgs.openTeamsInWindow())}
+			</ContextMenuItem>
+		</>
 	)
 }
 

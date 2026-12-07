@@ -13,6 +13,7 @@ import * as Zus from '@/lib/zustand'
 import * as APP_Msgs from '@/messages/app.messages'
 import * as HistoryMsgs from '@/messages/history.messages'
 import * as SM_Msgs from '@/messages/squad.messages'
+import type * as MH from '@/models/match-history.models'
 import * as Clipboard from '@/systems/clipboard.client'
 import { DraggableWindowStore } from '@/systems/draggable-window.client'
 import * as KBClient from '@/systems/keybinds.client'
@@ -35,7 +36,15 @@ const INTENT_DELAY = 150
 type OverlayState = {
 	// stores are absent where the scope has no frame to offer, which the menu's own options answer for: the
 	// layer target never wanted one, and a player's menu falls back to what is true off any server
-	menu: { target: RC.MenuTarget | TimeMenuTarget; stores: SquadServerFrame.KeyProp | undefined; zIndexBase: number } | null
+	menu: {
+		target: RC.MenuTarget | TimeMenuTarget
+		stores: SquadServerFrame.KeyProp | undefined
+		zIndexBase: number
+		// the one match a layer target names, resolved from the scope's page of matches
+		match?: MH.MatchDetails
+	} | null
+	// an open menu dismisses the tooltip and keeps it from reopening until the menu closes
+	menuOpen: boolean
 	tip: { content: RC.TipContent; zIndexBase: number } | null
 	tipOpen: boolean
 	// where a pinned tooltip is parked. Null means it follows the pointer, which also means the pointer
@@ -54,7 +63,13 @@ export type TimeMenuTarget = {
 	link?: { url: string; caveat?: string }
 }
 
-export const OverlayStore = Zus.createStore<OverlayState>(() => ({ menu: null, tip: null, tipOpen: false, tipAnchor: null }))
+export const OverlayStore = Zus.createStore<OverlayState>(() => ({
+	menu: null,
+	menuOpen: false,
+	tip: null,
+	tipOpen: false,
+	tipAnchor: null,
+}))
 
 // The hidden trigger the overlay host parks for the context menu. Radix positions and opens a menu from its own
 // trigger, so rather than reimplement any of that, this one is re-fired at whatever the pointer is actually on
@@ -63,6 +78,11 @@ let menuAnchor: HTMLElement | null = null
 
 export function setMenuAnchor(node: HTMLElement | null) {
 	menuAnchor = node
+}
+
+export function setMenuOpen(menuOpen: boolean) {
+	if (menuOpen) closeTip()
+	OverlayStore.setState({ menuOpen })
 }
 
 // a row that isn't inside a registered scope opens into the page's own window outlet, which is where a window
@@ -171,6 +191,17 @@ function onClickCapture(event: MouseEvent) {
 // -------- context menu --------
 
 function onContextMenu(event: MouseEvent) {
+	// before the gutter, which the badge sits in
+	const matchBadge = elementAt(event, RC.TIP_MATCH_ATTR)
+	if (matchBadge && menuAnchor) {
+		const ctx = RC.scopeOf(matchBadge)
+		const match = ctx?.matchById(Number(matchBadge.getAttribute(RC.TIP_MATCH_ATTR)))
+		if (!ctx || !match) return
+		event.preventDefault()
+		const target: RC.MenuTarget = { kind: 'layer', layerIds: [match.layerId], historyEntryIds: [match.historyEntryId] }
+		openMenu({ target, stores: storesAt(matchBadge), zIndexBase: ctx.zIndexBase, match }, event)
+		return
+	}
 	// a selectable feed's gutter first, which covers more than its timestamps do; a timestamp anywhere else is
 	// only its own element
 	const time = gutterAt(event)?.time ?? elementAt(event, RC.TIP_TIME_ATTR)
@@ -187,7 +218,8 @@ function onContextMenu(event: MouseEvent) {
 	// a squad only exists on a server, so its menu has nothing to say without one
 	if (!target || !ctx || (target.kind === 'squad' && !stores)) return
 	event.preventDefault()
-	openMenu({ target, stores, zIndexBase: ctx.zIndexBase }, event)
+	const matchId = target.kind === 'layer' && target.historyEntryIds?.length === 1 ? target.historyEntryIds[0] : undefined
+	openMenu({ target, stores, zIndexBase: ctx.zIndexBase, match: ctx.matchById(matchId) }, event)
 }
 
 function openMenu(menu: NonNullable<OverlayState['menu']>, event: MouseEvent) {
@@ -435,6 +467,7 @@ export function closeTip() {
 }
 
 function showTip(element: Element) {
+	if (OverlayStore.getState().menuOpen) return
 	// a real tooltip supersedes the copy feedback, and the feedback's timer must not take it down with it
 	clearCopied()
 	if (element === tipElement) return
