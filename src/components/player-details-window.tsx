@@ -304,6 +304,8 @@ function FramedPlayerDetails({ playerId, stores }: { playerId: string; stores: N
 	const livePlayer = Zus.useStore(squadServerFrameKey, (s) => ChatPrt.Sel.player(playerId)(s) ?? null)
 	const recentPlayer = Zus.useStore(squadServerFrameKey, (s) => ChatPrt.Sel.recentPlayer(playerId)(s) ?? null)
 	const ids = livePlayer?.ids ?? recentPlayer?.ids
+	// the chat state only knows who has taken part in the current match, so anyone else falls back to their latest recorded name
+	const username = ids?.username ?? data?.usernames[0]?.username
 	const groupColor = usePlayerGroupColor(playerId, livePlayer ?? recentPlayer ?? undefined)
 	const groupings = BattlemetricsClient.usePlayerGroupings(playerId, livePlayer ?? recentPlayer ?? undefined)
 
@@ -378,7 +380,7 @@ function FramedPlayerDetails({ playerId, stores }: { playerId: string; stores: N
 		<div data-tour="player-details-window" className="min-w-0 min-h-0 flex-1 flex flex-col">
 			<DraggableWindowDragBar>
 				<DraggableWindowTitle style={groupColor ? { color: groupColor } : undefined}>
-					{ids?.username ?? tr.text(SM_Msgs.playerDetailsTitle())}
+					{username ?? tr.text(SM_Msgs.playerDetailsTitle())}
 					{livePlayer && (livePlayer.teamId !== null || livePlayer.squadId !== null) && (
 						<span className="text-muted-foreground font-normal ms-1">
 							(
@@ -430,7 +432,7 @@ function FramedPlayerDetails({ playerId, stores }: { playerId: string; stores: N
 						<PlayerTimeoutStatus playerId={playerId} />
 						<div className="flex flex-col ">
 							<div className="inline-flex gap-2 items-baseline">
-								{ids?.username && <CopyIdButton kind="username" id={ids?.username} />}
+								{username && <CopyIdButton kind="username" id={username} />}
 								{data && <PreviousUsernamesButton periods={data.usernames} />}
 								{(ids?.steam ?? profile?.playerIds.steam) && (
 									<CopyIdButton kind="steam" id={(ids?.steam ?? profile?.playerIds.steam)!} />
@@ -479,7 +481,7 @@ function FramedPlayerDetails({ playerId, stores }: { playerId: string; stores: N
 					</div>
 					<PlayerTags
 						playerId={playerId}
-						username={ids?.username}
+						username={username}
 						isAdmin={data?.isAdmin}
 						adminGroups={data?.adminGroups ?? []}
 						adminListUrls={data?.adminListUrls ?? {}}
