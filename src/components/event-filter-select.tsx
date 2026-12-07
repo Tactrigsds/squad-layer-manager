@@ -35,9 +35,9 @@ export default function EventFilterSelect(props: {
 		<DropdownMenu open={props.open} onOpenChange={props.onOpenChange}>
 			<DropdownMenuTrigger asChild>
 				<Button variant={props?.variant ?? 'outline'} size="sm" className={cn('h-8 max-phone:h-(--ctl-sm) gap-2', props.className)}>
-					<Icons.Filter className="h-4 w-4" />
-					<span className="text-xs">{tr.text(labels[props.value])}</span>
-					<Icons.ChevronDown className="h-3 w-3 ms-1" />
+					<Icons.Filter className="h-4 w-4 shrink-0" />
+					<span className="min-w-0 truncate text-xs">{tr.text(labels[props.value])}</span>
+					<Icons.ChevronDown className="h-3 w-3 ms-1 shrink-0" />
 				</Button>
 			</DropdownMenuTrigger>
 			<DropdownMenuContent align="end">

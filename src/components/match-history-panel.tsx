@@ -253,7 +253,7 @@ export function MatchHistoryPanelContent(props: { stores: SquadServerFrame.KeyPr
 				<CardTitle className="max-phone:w-full">{tr.text(MH_Msgs.title())}</CardTitle>
 				<span className="flex-1 max-phone:hidden" />
 				{/* gap-2 is the header's own gap, so grouping the pager for the tour does not move it */}
-				<span data-tour="mh-days" className="flex items-center gap-2">
+				<span data-tour="mh-days" className="flex items-center gap-2 max-phone:flex-wrap max-phone:justify-center max-phone:gap-y-1">
 					<span className="fd-grp">
 						<Button size="icon-sm" onClick={goToLastPage} disabled={onLastPage}>
 							<Icons.ChevronsLeft className="rtl:-scale-x-100" />
