@@ -1,13 +1,12 @@
-import * as ChatPrt from '@/frame-partials/chat.partial'
+import * as HistoricalTeamsPrt from '@/frame-partials/historical-teams.partial'
 import * as TeamsPanelPrt from '@/frame-partials/teams-panel.partial'
 import * as RSel from '@/lib/reselect'
 import { assertNever } from '@/lib/type-guards'
-import type * as BM from '@/models/battlemetrics.models'
 import * as CHAT from '@/models/chat.models'
-import type * as MH from '@/models/match-history.models'
+import type * as L from '@/models/layer.models'
 import type * as SM from '@/models/squad.models'
 import * as StatsModels from '@/models/stats-panel.models'
-import type * as TA from '@/models/team-attribution.models'
+import * as TA from '@/models/team-attribution.models'
 import type { ClientOnlySettingsStore } from '@/systems/client-only-settings.client'
 import type { PublicSettings } from '@/systems/settings.server'
 
@@ -136,35 +135,19 @@ function sortTeam(team: HistoricalTeam, sort: CHAT.HistoricalTeamsSort, query: s
 }
 
 export namespace Sel {
-	// same tuple as the stats panel's breakdown inputs, so its attribution/teams selectors compose here
-	type Inputs = [
-		store: ChatPrt.Store,
-		currentMatch: MH.MatchDetails | undefined,
-		recentMatches: readonly MH.MatchDetails[],
-		clientSettings: ClientOnlySettingsStore,
-		bmData: BM.PublicPlayerBmData,
-		bmStore: BM.StoreState,
-		settings: PublicSettings | undefined,
-	]
+	export const attributionSettings = (settings: PublicSettings | undefined) => settings?.teamAttribution ?? TA.DEFAULT_SETTINGS
+
+	type Inputs = [store: HistoricalTeamsPrt.Store, clientSettings: ClientOnlySettingsStore, settings: PublicSettings | undefined]
 
 	// The full roster of a historical match, by attributed team and by the squad each player was in at the end of the round.
 	// Ineligible players are present and flagged: the roster is the one place carved-out players stay visible.
-	const teams = RSel.memoizeFactory((historicalEvents: CHAT.EventEnriched[] | null) =>
+	const teams = RSel.memoizeFactory((historicalEvents: CHAT.EventEnriched[], layerId: L.LayerId, ordinal: number) =>
 		RSel.createDeepSelector(
 			[
-				StatsModels.Sel.attribution(historicalEvents),
-				(...args: Inputs) =>
-					StatsModels.Sel.teams(
-						...(args.slice(0, 4) as [
-							ChatPrt.Store,
-							MH.MatchDetails | undefined,
-							readonly MH.MatchDetails[],
-							ClientOnlySettingsStore,
-						]),
-					),
+				(...[, , settings]: Inputs) => StatsModels.attributionOf(historicalEvents, settings?.teamAttribution ?? TA.DEFAULT_SETTINGS),
+				(...[, clientSettings]: Inputs) => StatsModels.teamDisplays(layerId, ordinal, clientSettings.displayTeamsNormalized),
 			],
-			(attribution, teamDisplays): [HistoricalTeam, HistoricalTeam] | null => {
-				if (!attribution) return null
+			(attribution, teamDisplays): [HistoricalTeam, HistoricalTeam] => {
 				const groups: Map<number | null, { squad: SM.RecentSquad | null; members: HistoricalMember[] }>[] = [new Map(), new Map()]
 
 				for (const attr of attribution.players) {
@@ -202,16 +185,18 @@ export namespace Sel {
 		),
 	)
 
-	export const sortedTeams = RSel.memoizeFactory((historicalEvents: CHAT.EventEnriched[] | null) =>
+	export const sortedTeams = RSel.memoizeFactory((historicalEvents: CHAT.EventEnriched[], layerId: L.LayerId, ordinal: number) =>
 		RSel.createSelector(
 			[
-				teams(historicalEvents),
-				(...[store]: Inputs) => ChatPrt.Sel.historicalTeamsSort(store),
-				(...[store]: Inputs) => ChatPrt.Sel.historicalTeamsSearch(store),
-				(...[store]: Inputs) => ChatPrt.Sel.historicalTeamsCountedOnly(store),
+				teams(historicalEvents, layerId, ordinal),
+				(...[store]: Inputs) => HistoricalTeamsPrt.Sel.sort(store),
+				(...[store]: Inputs) => HistoricalTeamsPrt.Sel.search(store),
+				(...[store]: Inputs) => HistoricalTeamsPrt.Sel.countedOnly(store),
 			],
-			(teams, sort, query, countedOnly): [SortedHistoricalTeam, SortedHistoricalTeam] | null =>
-				teams && [sortTeam(teams[0], sort, query, countedOnly), sortTeam(teams[1], sort, query, countedOnly)],
+			(teams, sort, query, countedOnly): [SortedHistoricalTeam, SortedHistoricalTeam] => [
+				sortTeam(teams[0], sort, query, countedOnly),
+				sortTeam(teams[1], sort, query, countedOnly),
+			],
 		),
 	)
 }

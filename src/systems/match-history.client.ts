@@ -40,6 +40,13 @@ export const [useInitializedRecentMatches, initializedRecentMatches$] = ReactRx.
 	(serverId: string) => initialized$.pipe(Rx.map(() => recentMatches$(serverId).getValue())),
 )
 
+// Whether a match is over: not the server's current match. Asks the server, because the history page maps every
+// unfinished match to a finished one with an unknown outcome. Suspends until the server's match history arrives.
+export function useIsPastMatch(details: MH.MatchDetails) {
+	const currentMatch = useCurrentMatch(details.serverId)
+	return !details.isCurrentMatch && currentMatch?.historyEntryId !== details.historyEntryId
+}
+
 export async function resolveInitializedRecentMatches(serverId: string) {
 	const recentMatches = await Rx.firstValueFrom(initializedRecentMatches$(serverId).pipe(Rx.filter((v) => !!v)))
 	return recentMatches

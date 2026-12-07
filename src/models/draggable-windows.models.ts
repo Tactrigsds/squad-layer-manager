@@ -15,6 +15,7 @@ export const WINDOW_ID = z.enum([
 	'server-console',
 	'chart',
 	'layer-history',
+	'historical-teams',
 ])
 
 export type WindowId = z.infer<typeof WINDOW_ID>

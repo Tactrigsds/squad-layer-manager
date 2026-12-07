@@ -68,8 +68,36 @@ export const teamsViewLabel = def('Teams')
 
 export const historicalTeamsTitle = def('Historical teams')
 
-export const historicalTeamsDescription = def(
-	'Everyone who played this match, on the team they spent the most time on. Flagged players are not counted in the team breakdown chart.',
+export const showTeams = def('Show teams')
+
+export const openTeamsInWindow = def('Open teams in window')
+
+export const matchNumber = def('Match {id}', (id: number) => ({ id }))
+
+export const historicalTeamsHelpTeam = def(
+	'Everyone who played this match, listed under the team they spent the most time on. Time on a team runs from when the player joined it until they switched teams, left, or the round ended.',
+)
+
+export const historicalTeamsHelpCounted = def('The Teams Breakdown chart counts a player only when all of these hold:')
+
+export const historicalTeamsHelpMinTime = def(
+	'{minutes, plural, one {# minute} other {# minutes}} or more on that team',
+	(minutes: number) => ({ minutes }),
+)
+
+export const historicalTeamsHelpMinShare = def(
+	'{percent}% or more of their time on that team, if they switched teams',
+	(share: number) => ({ percent: Math.round(share * 100) }),
+)
+
+export const historicalTeamsHelpSquad = def('in a squad on that team at the end of the round, or when they left')
+
+export const historicalTeamsHelpCombat = def(
+	'took part in combat: killed, wounded or was wounded by another player, or destroyed a vehicle, deployable or FOB radio',
+)
+
+export const historicalTeamsHelpFlagged = def(
+	'Players the chart leaves out are dimmed and carry a warning icon. Hover the icon to see why. Counted only hides them.',
 )
 
 export const unassignedSquad = def('Unassigned')

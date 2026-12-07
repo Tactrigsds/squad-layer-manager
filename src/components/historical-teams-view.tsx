@@ -12,7 +12,7 @@ import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import * as ChatPrt from '@/frame-partials/chat.partial'
+import * as HistoricalTeamsPrt from '@/frame-partials/historical-teams.partial'
 import type * as SquadServerFrame from '@/frames/squad-server.frame'
 import * as Str from '@/lib/string-utils'
 import { useDebounced } from '@/lib/use-debounce'
@@ -22,43 +22,31 @@ import * as CHAT_Msgs from '@/messages/chat.messages'
 import * as MsgFmt from '@/messages/format'
 import * as SM_Msgs from '@/messages/squad.messages'
 import * as CHAT from '@/models/chat.models'
-import * as BattlemetricsClient from '@/systems/battlemetrics.client'
+import type * as MH from '@/models/match-history.models'
 import * as ClientOnlySettings from '@/systems/client-only-settings.client'
-import * as MatchHistoryClient from '@/systems/match-history.client'
 import { tr } from '@/systems/messages.client'
 import * as SettingsClient from '@/systems/settings.client'
 
 import { type HistoricalMember, type HistoricalSquadGroup, Sel, type SortedHistoricalTeam } from './historical-teams-view.helpers'
 
-export default function HistoricalTeamsView(props: { stores: SquadServerFrame.KeyProp; events: CHAT.EventEnriched[] | null }) {
-	const squadServer = props.stores.squadServer!
-	const serverId = squadServer.serverId
-	const teams = Zus.useStore_Susp(
-		squadServer,
-		MatchHistoryClient.currentMatch$(serverId),
-		MatchHistoryClient.recentMatches$(serverId),
+export type Stores = SquadServerFrame.KeyProp & HistoricalTeamsPrt.KeyProp
+
+export default function HistoricalTeamsView(props: { stores: Stores; match: MH.MatchDetails; events: CHAT.EventEnriched[] }) {
+	const teams = Zus.useStore(
+		props.stores.historicalTeams,
 		ClientOnlySettings.Store,
-		BattlemetricsClient.playerBmData$,
-		BattlemetricsClient.Store,
 		SettingsClient.PublicSettingsStore,
-		Sel.sortedTeams(props.events),
+		Sel.sortedTeams(props.events, props.match.layerId, props.match.ordinal),
 	)
-	const displayMatch = Zus.useStore_Susp(
-		squadServer,
-		MatchHistoryClient.currentMatch$(serverId),
-		MatchHistoryClient.recentMatches$(serverId),
-		ChatPrt.Sel.displayMatch,
-	)
-	if (!teams) return null
+	const matchId = props.match.historyEntryId
 
 	return (
 		<ScrollArea className="h-full">
 			<div className="pe-4 @container">
-				<p className="text-xs text-muted-foreground px-1 pb-2">{tr.text(CHAT_Msgs.historicalTeamsDescription())}</p>
 				<HistoricalTeamsControls stores={props.stores} />
 				<div className="grid grid-cols-1 @[560px]:grid-cols-2 gap-x-6 gap-y-4 items-start">
 					{teams.map((team) => (
-						<TeamColumn key={team.display.label} team={team} matchId={displayMatch?.historyEntryId ?? 0} stores={props.stores} />
+						<TeamColumn key={team.display.label} team={team} matchId={matchId} stores={props.stores} />
 					))}
 				</div>
 			</div>
@@ -68,19 +56,41 @@ export default function HistoricalTeamsView(props: { stores: SquadServerFrame.Ke
 
 const SEARCH_DEBOUNCE_MS = 150
 
-function HistoricalTeamsControls(props: { stores: SquadServerFrame.KeyProp }) {
-	const squadServer = props.stores.squadServer!
-	const chat: ChatPrt.KeyProp = { chat: squadServer }
-	const sort = Zus.useStore(chat.chat, ChatPrt.Sel.historicalTeamsSort)
-	const countedOnly = Zus.useStore(chat.chat, ChatPrt.Sel.historicalTeamsCountedOnly)
+function HistoricalTeamsHelp() {
+	const settings = Zus.useStore(SettingsClient.PublicSettingsStore, Sel.attributionSettings)
+	return (
+		<Tooltip help>
+			<TooltipTrigger asChild>
+				<button type="button" className="fd-btn fd-btn-ghost fd-btn-ico fd-btn-sm ms-auto" aria-label={tr.text(SM_Msgs.help())}>
+					<Icons.CircleHelp />
+				</button>
+			</TooltipTrigger>
+			<TooltipContent className="max-w-xs space-y-1.5">
+				<p>{tr.text(CHAT_Msgs.historicalTeamsHelpTeam())}</p>
+				<p>{tr.text(CHAT_Msgs.historicalTeamsHelpCounted())}</p>
+				<ul className="list-disc ps-4">
+					{settings.minTimeOnTeamMinutes > 0 && (
+						<li>{tr.text(CHAT_Msgs.historicalTeamsHelpMinTime(settings.minTimeOnTeamMinutes))}</li>
+					)}
+					{settings.minTeamTimeShare > 0.5 && <li>{tr.text(CHAT_Msgs.historicalTeamsHelpMinShare(settings.minTeamTimeShare))}</li>}
+					<li>{tr.text(CHAT_Msgs.historicalTeamsHelpSquad())}</li>
+					<li>{tr.text(CHAT_Msgs.historicalTeamsHelpCombat())}</li>
+				</ul>
+				<p>{tr.text(CHAT_Msgs.historicalTeamsHelpFlagged())}</p>
+			</TooltipContent>
+		</Tooltip>
+	)
+}
+
+function HistoricalTeamsControls(props: { stores: HistoricalTeamsPrt.KeyProp }) {
+	const stores = props.stores
+	const sort = Zus.useStore(stores.historicalTeams, HistoricalTeamsPrt.Sel.sort)
+	const countedOnly = Zus.useStore(stores.historicalTeams, HistoricalTeamsPrt.Sel.countedOnly)
 	const countedOnlyId = React.useId()
 	const [open, setOpen] = React.useState(false)
 	// read once: the input is uncontrolled, so the store only seeds it
-	const [initialSearch] = React.useState(() => Zus.getState(chat.chat, ChatPrt.Sel.historicalTeamsSearch))
-	const onSearchChange = React.useCallback(
-		(query: string) => ChatPrt.Actions.setHistoricalTeamsSearch({ chat: squadServer }, query),
-		[squadServer],
-	)
+	const [initialSearch] = React.useState(() => Zus.getState(stores.historicalTeams, HistoricalTeamsPrt.Sel.search))
+	const onSearchChange = React.useCallback((query: string) => HistoricalTeamsPrt.Actions.setSearch(stores, query), [stores])
 	const setSearch = useDebounced({ delay: SEARCH_DEBOUNCE_MS, onChange: onSearchChange })
 	const extraKeys = [
 		{ key: 'name' as const, label: tr.text(CHAT_Msgs.historicalSortName()) },
@@ -101,7 +111,7 @@ function HistoricalTeamsControls(props: { stores: SquadServerFrame.KeyProp }) {
 				<Checkbox
 					id={countedOnlyId}
 					checked={countedOnly}
-					onCheckedChange={(checked) => ChatPrt.Actions.setHistoricalTeamsCountedOnly(chat, checked)}
+					onCheckedChange={(checked) => HistoricalTeamsPrt.Actions.setCountedOnly(stores, checked)}
 				/>
 				<Label htmlFor={countedOnlyId} className="fd-lbl-plain">
 					{tr.text(CHAT_Msgs.countedOnly())}
@@ -125,14 +135,15 @@ function HistoricalTeamsControls(props: { stores: SquadServerFrame.KeyProp }) {
 						sortKey={sorted ? sort.key : 'kills'}
 						desc={sort.desc}
 						extraKeys={extraKeys}
-						onPick={(pick) => ChatPrt.Actions.setHistoricalTeamsSort(chat, pick)}
+						onPick={(pick) => HistoricalTeamsPrt.Actions.setSort(stores, pick)}
 						onClear={() => {
-							ChatPrt.Actions.setHistoricalTeamsSort(chat, CHAT.DEFAULT_HISTORICAL_TEAMS_SORT)
+							HistoricalTeamsPrt.Actions.setSort(stores, CHAT.DEFAULT_HISTORICAL_TEAMS_SORT)
 							setOpen(false)
 						}}
 					/>
 				</PopoverContent>
 			</Popover>
+			<HistoricalTeamsHelp />
 		</div>
 	)
 }

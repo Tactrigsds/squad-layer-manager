@@ -18,6 +18,7 @@ import * as Browser from '@/lib/browser'
 import * as Str from '@/lib/string-utils'
 import { cn } from '@/lib/utils'
 import * as Zus from '@/lib/zustand'
+import * as CHAT_Msgs from '@/messages/chat.messages'
 import * as MsgFmt from '@/messages/format'
 import * as LH_Msgs from '@/messages/layer-history.messages'
 import * as L_Msgs from '@/messages/layer.messages'
@@ -39,6 +40,7 @@ import * as PluginsClient from '@/systems/plugins.client'
 import * as SquadServerClient from '@/systems/squad-server.client'
 
 import { ConstraintEvalTooltip } from './constraint-matches-indicator'
+import type { HistoricalTeamsWindowProps } from './historical-teams-window.helpers'
 import LayerContextMenuOptions from './layer-context-menu-options'
 import type { LayerHistoryWindowProps } from './layer-history-window.helpers'
 import LayerSourceDisplay from './layer-source-display'
@@ -48,6 +50,7 @@ import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 
 void import('@/components/layer-history-window')
+void import('@/components/historical-teams-window')
 
 const STD_PADDING = 'px-1.5'
 
@@ -746,6 +749,20 @@ function MatchHistoryRow({ entry, currentMatchOffset, stacked, stores }: MatchHi
 					<Icons.History />
 					{tr.text(LH_Msgs.viewHistory())}
 				</ContextMenuItem>
+				{!entry.isCurrentMatch && (
+					<>
+						<ContextMenuItem onClick={() => ChatPrt.Actions.showHistoricalTeams({ chat: stores.squadServer! }, entry.ordinal)}>
+							<Icons.Users />
+							{tr.text(CHAT_Msgs.showTeams())}
+						</ContextMenuItem>
+						<ContextMenuItem
+							onClick={() => openWindow(WINDOW_ID.enum['historical-teams'], { match: entry } satisfies HistoricalTeamsWindowProps)}
+						>
+							<Icons.AppWindow />
+							{tr.text(CHAT_Msgs.openTeamsInWindow())}
+						</ContextMenuItem>
+					</>
+				)}
 			</ContextMenuContent>
 		</ContextMenu>
 	)

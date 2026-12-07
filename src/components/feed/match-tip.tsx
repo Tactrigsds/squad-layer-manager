@@ -1,7 +1,9 @@
 import * as Icons from 'lucide-react'
+import React from 'react'
 
 import * as Atoms from '@/components/feed/atoms'
 import * as MatchSummary from '@/components/feed/match-summary'
+import * as CHAT_Msgs from '@/messages/chat.messages'
 import * as MsgFmt from '@/messages/format'
 import * as HistoryMsgs from '@/messages/history.messages'
 import * as L_Msgs from '@/messages/layer.messages'
@@ -11,7 +13,12 @@ import * as L from '@/models/layer.models'
 import type * as MH from '@/models/match-history.models'
 import * as Clipboard from '@/systems/clipboard.client'
 import { useOpenOrFocusWindow } from '@/systems/draggable-window.client'
+import * as MatchHistoryClient from '@/systems/match-history.client'
 import { tr } from '@/systems/messages.client'
+
+import type { HistoricalTeamsWindowProps } from '../historical-teams-window.helpers'
+
+void import('@/components/historical-teams-window')
 
 /**
  * What one match was, for the `#id` badge an event row carries.
@@ -68,6 +75,25 @@ export default function MatchTip(props: { details: MH.MatchDetails; displayTeams
 			</div>
 			<div className="text-muted-foreground">{result.length > 0 ? result.join(' · ') : tr.text(MH_Msgs.inProgress())}</div>
 			<div className="text-muted-foreground">{meta.filter(Boolean).join(' · ')}</div>
+			<React.Suspense fallback={null}>
+				<OpenTeamsButton details={details} />
+			</React.Suspense>
 		</div>
+	)
+}
+
+function OpenTeamsButton(props: { details: MH.MatchDetails }) {
+	const { details } = props
+	const openOrFocusWindow = useOpenOrFocusWindow()
+	if (!MatchHistoryClient.useIsPastMatch(details)) return null
+	return (
+		<button
+			type="button"
+			className="me-auto inline-flex items-center gap-1 text-muted-foreground hover:text-foreground"
+			onClick={() => openOrFocusWindow(WINDOW_ID.enum['historical-teams'], { match: details } satisfies HistoricalTeamsWindowProps)}
+		>
+			<Icons.Users className="h-3 w-3" />
+			{tr.text(CHAT_Msgs.openTeamsInWindow())}
+		</button>
 	)
 }

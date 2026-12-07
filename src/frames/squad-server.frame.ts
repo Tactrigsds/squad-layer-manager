@@ -1,4 +1,5 @@
 import * as ChatPrt from '@/frame-partials/chat.partial'
+import * as HistoricalTeamsPrt from '@/frame-partials/historical-teams.partial'
 import * as LayerQueuePrt from '@/frame-partials/layer-queue.partial'
 import * as ListHostPrt from '@/frame-partials/list-host.partial'
 import * as ServerSettingsPrt from '@/frame-partials/server-settings.partial'
@@ -35,6 +36,7 @@ import { frameManager } from './frame-manager'
 export type Input = { serverId: string }
 
 export type State = ChatPrt.Store &
+	HistoricalTeamsPrt.Store &
 	ServerSettingsPrt.Store &
 	LayerQueuePrt.Store &
 	ListHostPrt.Store &
@@ -72,6 +74,7 @@ export const frame = frameManager.createFrame<Types>({
 	createKey: (frameId, input) => ({ frameId, serverId: input.serverId }),
 	setup(args) {
 		ChatPrt.initChat(args)
+		HistoricalTeamsPrt.initHistoricalTeams(args)
 		ServerSettingsPrt.initServerSettings(args)
 		LayerQueuePrt.initLayerQueue(args, { type: 'server', serverId: args.input.serverId })
 		TeamswapsPrt.initTeamswaps(args)
