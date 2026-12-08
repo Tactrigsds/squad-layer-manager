@@ -255,6 +255,7 @@ function TeamTitle(props: { teamId: MH.NormedTeamId; stores: SquadServerFrame.Ke
 				leadWithTeamName={true}
 				hideCurrentWord={phone}
 				stores={props.stores}
+				className="inline"
 			/>
 		</div>
 	)

@@ -202,7 +202,8 @@ function PlayerRowView<T extends TeamsPanelModels.EnrichedPlayer, M extends Base
 		>
 			{phone ? (
 				<TableCell colSpan={columnIds.length} className="h-auto! px-2.5! pe-1! py-1.5 whitespace-normal">
-					<div className="flex items-center gap-1">
+					{/* the cell takes its width from the table rather than its content, so long names truncate */}
+					<div className="flex items-center gap-1 [contain:inline-size]">
 						<div className="flex min-w-0 flex-1 flex-col gap-1">
 							<div className="flex items-center gap-2 min-w-0">
 								{phoneCell('select')}

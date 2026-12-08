@@ -504,7 +504,7 @@ export function SquadDisplay(props: SquadDisplayProps & { ctx: RC.RenderCtx }) {
 		)
 
 	return (
-		<span className={cn('inline-flex flex-nowrap items-center gap-1', props.className)}>
+		<span className={cn('inline-flex max-w-full flex-nowrap items-center gap-1', props.className)}>
 			{squadLabel}
 			{props.showTeam && (
 				<span className="inline-flex flex-nowrap">

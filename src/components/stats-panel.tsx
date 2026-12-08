@@ -618,7 +618,7 @@ function ScorelineTable(props: {
 	stores: SquadServerFrame.KeyProp
 }) {
 	const { scoreline } = props
-	const redacted = <SpoilerRedaction stores={props.stores} className="h-4 w-12 align-middle" />
+	const redacted = <SpoilerRedaction stores={props.stores} className="h-4 w-full min-w-6 align-middle" />
 	const rows = props.teams.map((team, i) => {
 		const stats = scoreline ? (i === 0 ? scoreline.stats.team1 : scoreline.stats.team2) : null
 		return { key: `team${i + 1}`, team, stats, tickets: scoreline?.tickets?.[i] ?? null, won: scoreline?.winner === i + 1 }
@@ -652,8 +652,8 @@ function ScorelineTable(props: {
 				<tbody>
 					{rows.map((row) => (
 						<tr key={row.key}>
-							<th scope="row" className="text-start font-semibold py-0.5 pe-1.5">
-								<span className="flex items-center gap-1.5 min-w-0 max-w-40">
+							<th scope="row" className="text-start font-semibold py-0.5 pe-1.5 max-phone:w-full">
+								<span className="flex items-center gap-1.5 min-w-0 max-w-40 max-phone:[contain:inline-size]">
 									<span className="w-2 h-2 rounded-sm shrink-0" style={{ backgroundColor: row.team.color }} />
 									<span className="truncate" title={row.team.label}>
 										{row.team.label}

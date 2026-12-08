@@ -93,7 +93,7 @@ function ServerChatEvents(props: {
 					ref={eventsContainerRef}
 					data-tour="activity-feed"
 					data-nowrap={wrapLines ? undefined : ''}
-					className="flex flex-col gap-px pe-3 min-h-0 w-full"
+					className="flex flex-col gap-px pe-3 min-h-0 w-full not-data-nowrap:[contain:inline-size]"
 				>
 					{noPlayersSelected && <div className="text-text-3 text-sm text-center py-6">{tr.text(CHAT_Msgs.noPlayersSelected())}</div>}
 					{!noPlayersSelected && props.filteredEvents && props.filteredEvents.length === 0 && (
@@ -311,8 +311,10 @@ export default function ServerActivityPanel(props: { stores: SquadServerFrame.Ke
 	}, [currentMatch, recentMatches, stores.squadServer])
 
 	const eventFilter = (
-		<span data-tour="activity-filter" className="inline-flex">
+		// the header wraps on the filter's icon-only width, so the filter stays on the line and gives up its label first
+		<span data-tour="activity-filter" className="inline-flex min-w-14 max-w-max flex-[999_1_3.5rem]">
 			<EventFilterSelect
+				className="min-w-0"
 				value={eventFilterState}
 				onValueChange={(value) => ChatPrt.Actions.setSecondaryFilterState({ chat: stores.squadServer! }, value)}
 				selectedOnly={selectedOnly}
@@ -389,7 +391,7 @@ export default function ServerActivityPanel(props: { stores: SquadServerFrame.Ke
 			<CardContent className="flex-1 overflow-hidden min-h-0 flex flex-col p-2 pe-1.5 pb-2">
 				<div className="flex-1 min-h-0">
 					{selectedMatchOrdinal !== null && historicalView === 'teams' ? (
-						<div className="min-w-[350px] h-full flex flex-col">
+						<div className="min-w-[350px] max-phone:min-w-0 h-full flex flex-col">
 							<HistoricalMatchBanner stores={stores} />
 							{historicalEventsQuery.isLoading ? (
 								<div className="flex-1 flex items-center justify-center">
@@ -403,7 +405,7 @@ export default function ServerActivityPanel(props: { stores: SquadServerFrame.Ke
 						</div>
 					) : (
 						<ServerChatEvents
-							className="min-w-[350px] h-full"
+							className="min-w-[350px] max-phone:min-w-0 h-full"
 							filteredEvents={finalFilteredEvents}
 							connectionError={connectionError}
 							synced={synced}
