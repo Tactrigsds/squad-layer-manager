@@ -2077,7 +2077,23 @@ function resetTicketLedger(state: State, matchId: number) {
 	if (state.ticketLedger.matchId === matchId || !state.currentMatch || state.currentMatch === 'PENDING') return
 	const layer = L.toLayer(state.currentMatch.layerId)
 	const objectives = L.isKnownLayer(layer) ? (L.getLayerConfig(layer.Layer)?.objectives ?? null) : null
-	TLG.resetForMatch(state.ticketLedger, matchId, objectives)
+	const infers = !!layer.Gamemode && TLG.GAMEMODES.includes(layer.Gamemode)
+	TLG.resetForMatch(state.ticketLedger, matchId, objectives, infers)
+}
+
+// what the ticket ledger worked out of the flags, logged so its guesses can be checked against the tickets
+function logInference(state: State, matchId: number, inferred: TLG.Inference) {
+	for (const m of inferred.mercy) {
+		state.log.info(
+			{ matchId, teamId: m.teamId, at: new Date(m.time).toISOString() },
+			m.started ? 'inferred mercy bleed started' : 'inferred mercy bleed stopped',
+		)
+	}
+	if (inferred.flagClock) {
+		const { lo, hi } = inferred.flagClock
+		state.log.info({ matchId, lo: new Date(lo).toISOString(), hi: new Date(hi).toISOString() }, 'inferred flag bleed clock')
+	}
+	for (const f of inferred.flagBleed) state.log.info({ matchId, teamId: f.teamId, ticketsPerTick: f.rate }, 'inferred flag bleed rate')
 }
 
 // Ticket changes the log does not account for, to find what the ticket ledger misses. A gain is expected from a
@@ -2226,6 +2242,10 @@ async function reconcileTeamsUpdate(state: State, event: TeamsUpdateEvent, out: 
 		for (const confirmed of outcome.confirmed) {
 			await emitUnapplied(state, out, radioDestroyedEvent(state as StateWithCurrentMatchAndPlayers, base, confirmed))
 		}
+		for (const { teamId, fromOpponent } of outcome.inferred.captures) {
+			await emitUnapplied(state, out, { type: 'FLAG_CAPTURE_INFERRED', teamId, fromOpponent, ...base })
+		}
+		logInference(state, base.matchId, outcome.inferred)
 		logUnaccountedTickets(state, base.matchId, outcome.unaccounted)
 	}
 

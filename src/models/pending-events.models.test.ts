@@ -1695,11 +1695,16 @@ describe('PendingEvents', () => {
 
 		it("explains capture gains, and mercy bleed from the enemy's capture of a first flag until its neutralization", () => {
 			const ledger = TLG.init()
-			TLG.resetForMatch(ledger, 1, {
-				firstFlags: { team1: ['Fruit Farm'], team2: ['Industrial Park'] },
-				mercyBleed: { tickets: -1, intervalSeconds: 1 },
-				captureTickets: { gain: 50, loss: 0, initialNeutralGain: 20, initialNeutralLoss: 0 },
-			})
+			TLG.resetForMatch(
+				ledger,
+				1,
+				{
+					firstFlags: { team1: ['Fruit Farm'], team2: ['Industrial Park'] },
+					mercyBleed: { tickets: -1, intervalSeconds: 1 },
+					captureTickets: { gain: 50, loss: 0, initialNeutralGain: 20, initialNeutralLoss: 0 },
+				},
+				true,
+			)
 			const poll = (time: number, tickets: SM.Tickets) => TLG.onPoll(ledger, { polledAt: time - 100, time, tickets }).unaccounted
 
 			poll(1000, [300, 300])

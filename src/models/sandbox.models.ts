@@ -336,6 +336,17 @@ export const SANDBOX_VERBS = {
 		},
 		mutatesWorld: true,
 	}),
+	'gain-tickets': def({
+		usage: 'gain-tickets <1|2> <tickets>',
+		summary: 'a team gains tickets with no line to say why, as a capture does on a server that sends no capture lines',
+		input: z.object({ teamId: z.union([z.literal(1), z.literal(2)]), tickets: z.number().int().positive() }),
+		tokens: ([team, tickets]) => {
+			const n = Number(tickets)
+			if ((team !== '1' && team !== '2') || !Number.isInteger(n) || n <= 0) throw new Error('usage: gain-tickets <1|2> <tickets>')
+			return { teamId: Number(team) as 1 | 2, tickets: n }
+		},
+		mutatesWorld: true,
+	}),
 	end: def({
 		usage: 'end [1|2]',
 		summary: 'end the match, optionally naming the winning team',

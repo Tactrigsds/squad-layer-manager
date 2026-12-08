@@ -295,6 +295,11 @@ export async function execute<V extends SB.SandboxVerb>(host: SandboxHost, verb:
 			world.neutralizeFlag(teamId, flagName)
 			return `team ${teamId} neutralized ${flagName}`
 		}
+		case 'gain-tickets': {
+			const { teamId, tickets } = input as SB.SandboxVerbInput<'gain-tickets'>
+			world.tickets[teamId - 1] += tickets
+			return `team ${teamId} gained ${tickets} tickets`
+		}
 		case 'end': {
 			const { winnerTeamId } = input as SB.SandboxVerbInput<'end'>
 			host.emu.endMatchAndRoll(winnerTeamId ? { winnerTeamId } : undefined)
