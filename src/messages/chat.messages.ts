@@ -268,6 +268,14 @@ export const playerPromotedToCommander = def((player: Rendered) => rt('{player} 
 
 export const flagCaptured = def((team: Rendered, flag: Rendered) => rt('{team} captured {flag}', { team, flag }))
 
+export const flagCaptureInferred = def((team: Rendered, opponent: Rendered, fromOpponent: boolean) =>
+	rt('{team} captured {fromOpponent, select, yes {a flag {opponent} held} other {a neutral flag}}', {
+		team,
+		opponent,
+		fromOpponent: fromOpponent ? 'yes' : 'no',
+	}),
+)
+
 export const flagNeutralized = def((team: Rendered, flag: Rendered, previousTeam: Rendered) =>
 	rt('{team} neutralized {flag}, which {previousTeam} held', { team, flag, previousTeam }),
 )

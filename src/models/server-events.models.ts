@@ -328,6 +328,16 @@ export type FlagNeutralized = {
 } & Base
 export const FLAG_NEUTRALIZED_META = meta<FlagNeutralized>()
 
+// A capture the ticket ledger worked out from the team's ticket gain, on a server that sends no capture lines. It
+// happened since the poll before the one at `time`. `fromOpponent` when the opponent held the flag, rather than nobody
+// or the capturing team itself before losing it to neutral.
+export type FlagCaptureInferred = {
+	type: 'FLAG_CAPTURE_INFERRED'
+	teamId: SM.TeamId
+	fromOpponent: boolean
+} & Base
+export const FLAG_CAPTURE_INFERRED_META = meta<FlagCaptureInferred>()
+
 export type PlayerKicked<P = SM.PlayerId> = {
 	type: 'PLAYER_KICKED'
 	reason?: string
@@ -574,6 +584,7 @@ export type Event<P = SM.PlayerId> =
 	| MapSet
 	| FlagCaptured
 	| FlagNeutralized
+	| FlagCaptureInferred
 	| IngameVoteStarted
 	| NewGame
 	| Reset
@@ -787,6 +798,7 @@ export const TeamsPolledUpdateSchema = event('TEAMS_POLLED_UPDATE', {})
 export const TicketsChangedSchema = event('TICKETS_CHANGED', { team1Tickets: z.number(), team2Tickets: z.number() })
 export const QueueChangedSchema = event('QUEUE_CHANGED', { publicQueue: z.number(), reservedQueue: z.number() })
 export const FlagCapturedSchema = event('FLAG_CAPTURED', { flagName: z.string(), teamId: SM.TeamIdSchema })
+export const FlagCaptureInferredSchema = event('FLAG_CAPTURE_INFERRED', { teamId: SM.TeamIdSchema, fromOpponent: z.boolean() })
 export const FlagNeutralizedSchema = event('FLAG_NEUTRALIZED', {
 	flagName: z.string(),
 	teamId: SM.TeamIdSchema,
@@ -834,6 +846,7 @@ export const EventSchema = z.discriminatedUnion('type', [
 	QueueChangedSchema,
 	FlagCapturedSchema,
 	FlagNeutralizedSchema,
+	FlagCaptureInferredSchema,
 ])
 
 // The schemas above and the `Event` union have to describe the same shape, but neither can be derived from the
@@ -884,6 +897,7 @@ export const EVENT_META = {
 	QUEUE_CHANGED: QUEUE_CHANGED_META,
 	FLAG_CAPTURED: FLAG_CAPTURED_META,
 	FLAG_NEUTRALIZED: FLAG_NEUTRALIZED_META,
+	FLAG_CAPTURE_INFERRED: FLAG_CAPTURE_INFERRED_META,
 	// checked per key rather than against one widened EventMeta, so a declaration whose extractor reads a field
 	// its own event does not have fails here
 } satisfies { [K in Event['type']]: EventMeta<Extract<Event<AnyPlayer>, { type: K }>> }

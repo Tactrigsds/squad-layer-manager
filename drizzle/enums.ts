@@ -47,6 +47,7 @@ export const SERVER_EVENT_TYPE = z.enum([
 	'PLAYER_PROMOTED_TO_COMMANDER',
 	'FLAG_CAPTURED',
 	'FLAG_NEUTRALIZED',
+	'FLAG_CAPTURE_INFERRED',
 ])
 
 export type ServerEventType = z.infer<typeof SERVER_EVENT_TYPE>

@@ -3543,6 +3543,7 @@
 	"{target} {cause, select, collision {crashed by} other {destroyed by its own crew,}} {attacker}": "{target} {cause, select, collision {crashed by} other {destroyed by its own crew,}} {attacker}",
 	"{target} {cause, select, fire {burned out} ammo {cooked off} collision {crashed} other {destroyed}}": "{target} {cause, select, fire {burned out} ammo {cooked off} collision {crashed} other {destroyed}}",
 	"{team} captured {flag}": "{team} captured {flag}",
+	"{team} captured {fromOpponent, select, yes {a flag {opponent} held} other {a neutral flag}}": "{team} captured {fromOpponent, select, yes {a flag {opponent} held} other {a neutral flag}}",
 	"{team} neutralized {flag}, which {previousTeam} held": "{team} neutralized {flag}, which {previousTeam} held",
 	"{team} players": "{team} players",
 	"{timedOut, select, yes {{subject} didn't load} other {{subject} failed}}": "{timedOut, select, yes {{subject} didn't load} other {{subject} failed}}",

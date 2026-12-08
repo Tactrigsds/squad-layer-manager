@@ -1037,6 +1037,18 @@ function drawRow({ ctx, event }: { ctx: RC.RenderCtx; event: CHAT.EventEnriched 
 					)}
 				</Atoms.EventLine>
 			)
+		case 'FLAG_CAPTURE_INFERRED':
+			return (
+				<Atoms.EventLine time={event.time} icon={<Icon name="Flag" className="h-4 w-4 text-info shrink-0" />}>
+					{tr.richText(
+						CHAT_Msgs.flagCaptureInferred(
+							<Atoms.MatchTeamDisplay ctx={ctx} matchId={event.matchId} teamId={event.teamId} />,
+							<Atoms.MatchTeamDisplay ctx={ctx} matchId={event.matchId} teamId={event.teamId === 1 ? 2 : 1} />,
+							event.fromOpponent,
+						),
+					)}
+				</Atoms.EventLine>
+			)
 		case 'FLAG_NEUTRALIZED':
 			return (
 				<Atoms.EventLine time={event.time} icon={<Icon name="Flag" className="h-4 w-4 text-muted-foreground shrink-0" />}>
