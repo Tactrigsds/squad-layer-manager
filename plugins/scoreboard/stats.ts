@@ -136,6 +136,7 @@ export function tally(events: readonly MatchHistory.MatchEvent[]): MatchTally {
 				const victim = playerOf(event.victim)
 				victim.deaths++
 				victim.currentStreak = 0
+				if (!event.attacker) break
 				if (event.variant === 'teamkill') {
 					playerOf(event.attacker).teamkills++
 					break
@@ -155,7 +156,7 @@ export function tally(events: readonly MatchHistory.MatchEvent[]): MatchTally {
 				playerOf(event.reviver).revives++
 				break
 			case 'PLAYER_WOUNDED':
-				if (event.variant === 'normal') playerOf(event.attacker).downs++
+				if (event.attacker && event.variant === 'normal') playerOf(event.attacker).downs++
 				break
 			case 'VEHICLE_DAMAGED':
 				if (creditsAttacker(event.variant)) playerOf(event.attacker).vehicleDamage += event.damage

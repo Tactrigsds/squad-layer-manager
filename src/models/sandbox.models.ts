@@ -226,22 +226,23 @@ export const SANDBOX_VERBS = {
 		mutatesWorld: true,
 	}),
 	kill: def({
-		usage: 'kill <victim> <attacker>',
-		summary: 'one player kills another',
-		input: z.object({ victim: PlayerNameSchema, attacker: PlayerNameSchema }),
+		usage: 'kill <victim> [attacker]',
+		summary: 'one player kills another, or with no attacker a bot does',
+		input: z.object({ victim: PlayerNameSchema, attacker: PlayerNameSchema.optional() }),
 		tokens: ([victim, attacker]) => {
-			requireTokens([victim, attacker], 2, 'kill <victim> <attacker>')
-			return { victim, attacker }
+			requireTokens([victim], 1, 'kill <victim> [attacker]')
+			return { victim, attacker: attacker || undefined }
 		},
 		mutatesWorld: true,
 	}),
 	'bleed-out': def({
-		usage: 'bleed-out <victim> <attacker>',
-		summary: 'one player wounds another, who then dies of the wounds',
-		input: z.object({ victim: PlayerNameSchema, attacker: PlayerNameSchema }),
-		tokens: ([victim, attacker]) => {
-			requireTokens([victim, attacker], 2, 'bleed-out <victim> <attacker>')
-			return { victim, attacker }
+		usage: 'bleed-out <victim> <attacker> [unnamed]',
+		summary: 'one player wounds another, who then dies of the wounds. With unnamed, the death line names no attacker',
+		input: z.object({ victim: PlayerNameSchema, attacker: PlayerNameSchema, unnamed: z.boolean().optional() }),
+		tokens: ([victim, attacker, unnamed]) => {
+			requireTokens([victim, attacker], 2, 'bleed-out <victim> <attacker> [unnamed]')
+			if (unnamed !== undefined && unnamed !== 'unnamed') throw new Error('usage: bleed-out <victim> <attacker> [unnamed]')
+			return { victim, attacker, unnamed: unnamed === 'unnamed' }
 		},
 		mutatesWorld: true,
 	}),

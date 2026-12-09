@@ -318,17 +318,25 @@ export function logPlayerRestarted(p: PlayerLike): string {
 	return `LogSquadTrace: [DedicatedServer]RestartPlayer(): On Server PC=${p.name.trim()} Spawn=nullptr DeployRole=${p.role}`
 }
 
-export function logWound(victim: PlayerLike, attacker: PlayerLike, damage: number, weapon: string): string {
-	return `LogSquadTrace: [DedicatedServer]Wound(): Player: ${victim.name.trim()} KillingDamage=${damage.toFixed(
-		6,
-	)} from ${attacker.controllerId} (Online IDs: ${idsStr(attacker)} | Controller ID: ${attacker.controllerId}) caused by ${weapon}`
+// a null attacker is logged the way the server logs a bot, or an attacker who has left: `from nullptr` with INVALID ids
+function attackerStr(attacker: PlayerLike | null, controllerLabel: string): string {
+	if (!attacker) return `from nullptr (Online IDs: INVALID | ${controllerLabel}: None)`
+	return `from ${attacker.controllerId} (Online IDs: ${idsStr(attacker)} | ${controllerLabel}: ${attacker.controllerId})`
 }
 
-export function logDie(victim: PlayerLike, attacker: PlayerLike, damage: number, causer: string): string {
+export function logWound(victim: PlayerLike, attacker: PlayerLike | null, damage: number, weapon: string): string {
+	return `LogSquadTrace: [DedicatedServer]Wound(): Player: ${victim.name.trim()} KillingDamage=${damage.toFixed(6)} ${attackerStr(
+		attacker,
+		'Controller ID',
+	)} caused by ${weapon}`
+}
+
+export function logDie(victim: PlayerLike, attacker: PlayerLike | null, damage: number, causer: string): string {
 	// 'Contoller' [sic] -- the real Die() line carries this typo, and the app's regex expects it
-	return `LogSquadTrace: [DedicatedServer]Die(): Player: ${victim.name.trim()} KillingDamage=${damage.toFixed(
-		6,
-	)} from ${attacker.controllerId} (Online IDs: ${idsStr(attacker)} | Contoller ID: ${attacker.controllerId}) caused by ${causer}`
+	return `LogSquadTrace: [DedicatedServer]Die(): Player: ${victim.name.trim()} KillingDamage=${damage.toFixed(6)} ${attackerStr(
+		attacker,
+		'Contoller ID',
+	)} caused by ${causer}`
 }
 
 // the real line pads each name with a run of spaces

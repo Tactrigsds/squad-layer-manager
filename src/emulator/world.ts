@@ -347,15 +347,16 @@ export class World {
 		this.#log(Fmt.logRevive(reviver, revived))
 	}
 
-	killPlayer(victim: EmuPlayer, attacker: EmuPlayer, weapon = 'BP_M4_M68') {
+	killPlayer(victim: EmuPlayer, attacker: EmuPlayer | null, weapon = 'BP_M4_M68') {
 		if (victim.teamId === 1 || victim.teamId === 2) this.tickets[victim.teamId - 1] = Math.max(0, this.tickets[victim.teamId - 1] - 1)
 		this.#log(Fmt.logDie(victim, attacker, 100, weapon))
 	}
 
-	bleedOutPlayer(victim: EmuPlayer, attacker: EmuPlayer, weapon = 'BP_M4_M68') {
+	// `unnamed`: the death line names no attacker, as it does once the attacker has left
+	bleedOutPlayer(victim: EmuPlayer, attacker: EmuPlayer, weapon = 'BP_M4_M68', unnamed = false) {
 		this.woundPlayer(victim, attacker, weapon)
 		if (victim.teamId === 1 || victim.teamId === 2) this.tickets[victim.teamId - 1] = Math.max(0, this.tickets[victim.teamId - 1] - 1)
-		this.#log(Fmt.logDie(victim, attacker, -300, `BP_Soldier_${victim.role}_C_${this.#nextInstanceId--}`))
+		this.#log(Fmt.logDie(victim, unnamed ? null : attacker, -300, `BP_Soldier_${victim.role}_C_${this.#nextInstanceId--}`))
 	}
 
 	// descending, as the engine hands them out

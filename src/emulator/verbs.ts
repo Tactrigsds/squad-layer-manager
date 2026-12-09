@@ -235,12 +235,12 @@ export async function execute<V extends SB.SandboxVerb>(host: SandboxHost, verb:
 		}
 		case 'kill': {
 			const { victim, attacker } = input as SB.SandboxVerbInput<'kill'>
-			world.killPlayer(requirePlayer(host, victim), requirePlayer(host, attacker))
-			return `${attacker} killed ${victim}`
+			world.killPlayer(requirePlayer(host, victim), attacker ? requirePlayer(host, attacker) : null)
+			return attacker ? `${attacker} killed ${victim}` : `a bot killed ${victim}`
 		}
 		case 'bleed-out': {
-			const { victim, attacker } = input as SB.SandboxVerbInput<'bleed-out'>
-			world.bleedOutPlayer(requirePlayer(host, victim), requirePlayer(host, attacker))
+			const { victim, attacker, unnamed } = input as SB.SandboxVerbInput<'bleed-out'>
+			world.bleedOutPlayer(requirePlayer(host, victim), requirePlayer(host, attacker), undefined, unnamed)
 			return `${victim} died after being wounded by ${attacker}`
 		}
 		case 'revive': {

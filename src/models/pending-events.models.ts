@@ -1759,26 +1759,32 @@ async function processPendingEvent(state: State, pass: Pass, time: number, pendi
 					SM.PlayerIds.prettyPrint(victim.ids),
 				)
 			}
-			const attacker = state.currTeams.players.get(SM.PlayerIds.getPlayerId(pendingEvent.attackerIds))
-			if (!victim || !attacker) {
-				const missing: string[] = []
-				if (!victim) missing.push(`victim: ${SM.PlayerIds.prettyPrint(pendingEvent.victimIds)}`)
-				if (!attacker) missing.push(`attacker: ${SM.PlayerIds.prettyPrint(pendingEvent.attackerIds)}`)
-				log.warn(`Player died/wounded with missing victim or attacker: %s %s`, missing.join(', '), JSON.stringify(pendingEvent))
+			if (!victim) {
+				log.warn(
+					`Player died/wounded with missing victim: %s %s`,
+					SM.PlayerIds.prettyPrint(pendingEvent.victimIds),
+					JSON.stringify(pendingEvent),
+				)
 				break
+			}
+			const attacker = pendingEvent.attackerIds
+				? state.currTeams.players.get(SM.PlayerIds.getPlayerId(pendingEvent.attackerIds))
+				: undefined
+			if (pendingEvent.attackerIds && !attacker) {
+				log.debug('%s attacker %s is not in the roster', pendingEvent.type, SM.PlayerIds.prettyPrint(pendingEvent.attackerIds))
 			}
 
 			const victimId = SM.PlayerIds.getPlayerId(victim.ids)
-			const attackerId = SM.PlayerIds.getPlayerId(attacker.ids)
 			const wound = state.lastWounds.get(victimId)
+			const fromWound =
+				pendingEvent.type === 'PLAYER_DIED' && pendingEvent.deathVariant === 'diedOfWounds' && wound?.matchId === base.matchId
+			// a victim who bleeds out after their attacker left is logged `from nullptr`, so the wound names the attacker
+			const attackerId = attacker ? SM.PlayerIds.getPlayerId(attacker.ids) : fromWound ? wound.attacker : undefined
 			let variant: SE.PlayerWoundedOrDiedVariant
-			if (
-				pendingEvent.type === 'PLAYER_DIED' &&
-				pendingEvent.deathVariant === 'diedOfWounds' &&
-				wound?.attacker === attackerId &&
-				wound.matchId === base.matchId
-			) {
+			if (fromWound && wound.attacker === attackerId) {
 				variant = wound.variant
+			} else if (!attacker) {
+				variant = 'normal'
 			} else if (SM.PlayerIds.match(victim.ids, attacker.ids)) {
 				variant = 'suicide'
 			} else if (victim.teamId !== null && victim.teamId === attacker.teamId) {
@@ -1786,16 +1792,18 @@ async function processPendingEvent(state: State, pass: Pass, time: number, pendi
 			} else {
 				variant = 'normal'
 			}
-			if (pendingEvent.type === 'PLAYER_WOUNDED')
+			if (pendingEvent.type === 'PLAYER_WOUNDED' && attackerId) {
 				state.lastWounds.set(victimId, { attacker: attackerId, variant, matchId: base.matchId })
-			else state.lastWounds.delete(victimId)
+			} else {
+				state.lastWounds.delete(victimId)
+			}
 
 			const shared = {
 				...base,
 				damage: pendingEvent.damage,
 				damageSource: pendingEvent.damageSource,
 				variant,
-				attacker: attackerId,
+				...(attackerId ? { attacker: attackerId } : {}),
 				victim: victimId,
 			}
 			await emit(

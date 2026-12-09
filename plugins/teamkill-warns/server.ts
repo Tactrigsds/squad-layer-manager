@@ -18,7 +18,7 @@ export async function activate(ctx: P.Ctx<typeof manifest>) {
 				.pipe(
 					Rx.filter(([_ctx, e]) => e.type === 'PLAYER_WOUNDED' && e.variant === 'teamkill'),
 					Instr.durableSub('notifyTeamkills', { module: sctx.module }, async ([_ctx, e], signal) => {
-						if (e.type !== 'PLAYER_WOUNDED') return
+						if (e.type !== 'PLAYER_WOUNDED' || !e.attacker) return
 						// re-read per event: config edits take effect without restarting the plugin
 						const cfg = PluginConfig.get(sctx)
 						if (!cfg.enabledServers.includes(sctx.serverId)) return

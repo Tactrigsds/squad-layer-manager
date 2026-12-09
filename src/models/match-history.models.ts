@@ -159,7 +159,7 @@ export function combatCredit(event: CHAT.EventEnriched): { deathTo: number; cred
 	if (event.type !== 'PLAYER_DIED' && event.type !== 'PLAYER_WOUNDED') return null
 	// unknown team ids fall outside 0..1 and so count towards neither side
 	const victimIdx = (event.victim.teamId ?? 0) - 1
-	const attackerIdx = (event.attacker.teamId ?? 0) - 1
+	const attackerIdx = (event.attacker?.teamId ?? 0) - 1
 	const deathTo = event.type === 'PLAYER_DIED' && (victimIdx === 0 || victimIdx === 1) ? victimIdx : -1
 	// teamkills and suicides are still deaths, but they are not the attacking team's doing
 	const creditTo = event.variant === 'normal' && (attackerIdx === 0 || attackerIdx === 1) ? attackerIdx : -1

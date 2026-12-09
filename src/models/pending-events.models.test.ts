@@ -1500,7 +1500,12 @@ describe('PendingEvents', () => {
 			}
 		}
 
-		function die(time: number, victim: string, attacker: string, deathVariant: SM.LogEvents.DeathVariant): SM.LogEvents.ParsedEvent {
+		function die(
+			time: number,
+			victim: string,
+			attacker: string | null,
+			deathVariant: SM.LogEvents.DeathVariant,
+		): SM.LogEvents.ParsedEvent {
 			return {
 				type: 'PLAYER_DIED',
 				time,
@@ -1510,7 +1515,7 @@ describe('PendingEvents', () => {
 				deathVariant,
 				damageSource: deathVariant === 'diedOfWounds' ? 'BP_Soldier_RU_Medic' : 'BP_AK74M',
 				victimIds: { username: victim },
-				attackerIds: { eos: attacker, playerController: `ctrl_${attacker}` },
+				attackerIds: attacker === null ? null : { eos: attacker, playerController: `ctrl_${attacker}` },
 			}
 		}
 
@@ -1539,6 +1544,23 @@ describe('PendingEvents', () => {
 				variant: 'teamkill',
 				attacker: 'eos-mate',
 			})
+		})
+
+		it('names the wounding attacker of a death from wounds the log names no attacker for', async () => {
+			const state = makeSyncedState([makePlayer('eos-vic', 1), makePlayer('eos-mate', 1)], [])
+			PendingEvents.onLogEvent(state, wound(1100, 'eos-vic', 'eos-mate'))
+			PendingEvents.onLogEvent(state, die(1300, 'eos-vic', null, 'diedOfWounds'))
+			const died = (await collect(state)).find((e) => e.type === 'PLAYER_DIED')
+			expect(died).toMatchObject({ deathVariant: 'diedOfWounds', variant: 'teamkill', attacker: 'eos-mate' })
+		})
+
+		it('records a kill the log names no attacker for, and books its ticket', async () => {
+			const state = makeSyncedState([makePlayer('eos-vic', 1)], [])
+			PendingEvents.onLogEvent(state, die(1100, 'eos-vic', null, 'killed'))
+			const died = (await collect(state)).find((e) => e.type === 'PLAYER_DIED')
+			expect(died).toMatchObject({ victim: 'eos-vic', variant: 'normal' })
+			expect(died).not.toHaveProperty('attacker')
+			expect(state.ticketLedger.losses).toContainEqual(expect.objectContaining({ time: 1100, teamId: 1 }))
 		})
 	})
 

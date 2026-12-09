@@ -820,7 +820,9 @@ function burstKey(event: EventEnriched): string | null {
 		case 'PLAYER_WOUNDED':
 		case 'PLAYER_DIED':
 			// a suicide has no victims to list, and a death from wounds lands whenever its victim gives up
-			if (event.variant === 'suicide' || (event.type === 'PLAYER_DIED' && event.deathVariant === 'diedOfWounds')) return null
+			if (!event.attacker || event.variant === 'suicide' || (event.type === 'PLAYER_DIED' && event.deathVariant === 'diedOfWounds')) {
+				return null
+			}
 			return `${event.matchId}\u0000${event.type}\u0000${SM.PlayerIds.getPlayerId(event.attacker.ids)}\u0000${event.variant}\u0000${event.damageSource}`
 		case 'VEHICLE_DAMAGED':
 			return `${event.matchId}\u0000${event.type}\u0000${SM.PlayerIds.getPlayerId(event.attacker.ids)}\u0000${event.variant}\u0000${event.weapon}\u0000${event.vehicle.instanceId}`
@@ -1377,23 +1379,26 @@ export function interpolateEvent(state: InterpolableState, event: SE.Event, opts
 					)} was involved in ${event.type} but was not found in the interpolated player list`,
 				)
 			}
-			const attacker = state.players.get(event.attacker)
-			if (!attacker) {
-				return noop(
-					`Attacker ${SM.PlayerIds.prettyPrint(
-						event.attacker,
-					)} was involved in ${event.type} but was not found in the interpolated player list`,
-				)
-			}
-			if (event.type === 'PLAYER_DIED') {
-				bumpPlayerStat(state, SM.PlayerIds.getPlayerId(victim.ids), 'deaths')
-				if (event.variant === 'normal') {
-					bumpPlayerStat(state, SM.PlayerIds.getPlayerId(attacker.ids), 'kills')
-				} else if (event.variant === 'teamkill') {
-					bumpPlayerStat(state, SM.PlayerIds.getPlayerId(attacker.ids), 'teamkills')
+			let attacker: SM.Player | undefined
+			if (event.attacker !== undefined) {
+				attacker = state.players.get(event.attacker)
+				if (!attacker) {
+					return noop(
+						`Attacker ${SM.PlayerIds.prettyPrint(
+							event.attacker,
+						)} was involved in ${event.type} but was not found in the interpolated player list`,
+					)
 				}
-			} else if (event.variant === 'normal') {
-				bumpPlayerStat(state, SM.PlayerIds.getPlayerId(attacker.ids), 'wounds')
+			}
+			if (event.type === 'PLAYER_DIED') bumpPlayerStat(state, SM.PlayerIds.getPlayerId(victim.ids), 'deaths')
+			if (attacker) {
+				const attackerId = SM.PlayerIds.getPlayerId(attacker.ids)
+				if (event.type === 'PLAYER_DIED') {
+					if (event.variant === 'normal') bumpPlayerStat(state, attackerId, 'kills')
+					else if (event.variant === 'teamkill') bumpPlayerStat(state, attackerId, 'teamkills')
+				} else if (event.variant === 'normal') {
+					bumpPlayerStat(state, attackerId, 'wounds')
+				}
 			}
 			return { ...event, victim, attacker }
 		}

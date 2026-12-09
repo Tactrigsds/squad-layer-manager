@@ -203,7 +203,7 @@ export function computeTeamAttribution(events: readonly CHAT.EventEnriched[], se
 				const victim = get(event.victim)
 				victim.combatEventCount++
 				if (event.type === 'PLAYER_DIED') victim.stats.deaths++
-				if (event.variant !== 'suicide') {
+				if (event.attacker && event.variant !== 'suicide') {
 					const attacker = get(event.attacker)
 					attacker.combatEventCount++
 					if (event.type === 'PLAYER_DIED') {

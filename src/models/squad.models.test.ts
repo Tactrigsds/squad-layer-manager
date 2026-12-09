@@ -135,7 +135,7 @@ const DIED_NULLPTR_WEAPON =
 const DIED_OF_WOUNDS =
 	'[2026.09.27-10.56.20:714][110]LogSquadTrace: [DedicatedServer]Die(): Player: ZAKIR KillingDamage=-300.000000 from BP_PlayerController_C_2147421330 (Online IDs: EOS: 00020ce2bd8e413c93588ffbbddacd6e steam: 76561198132409257 | Contoller ID: BP_PlayerController_C_2147421330) caused by BP_Soldiers_WPMC_Machinegunner_01_C_2147414092'
 
-// nullptr death with no attacker -- must still be dropped
+// a death the log names no attacker for: a bot's kill, or a bleed-out after the attacker left
 const DIED_NULLPTR_INVALID =
 	'[2026.07.02-12.19.51:267][953]LogSquadTrace: [DedicatedServer]Die(): Player:Lt.  mech1312 KillingDamage=100.000000 from nullptr (Online IDs: INVALID | Contoller ID: None) caused by nullptr'
 
@@ -257,9 +257,15 @@ describe('LogEvents.parse', () => {
 			})
 		})
 
-		it('drops a nullptr death when the attacker IDs are INVALID', async () => {
+		it('parses a death with INVALID attacker IDs, with attackerIds null', async () => {
 			const events = await collect([DIED_NULLPTR_INVALID, NEXT_TICK_EVENT].join('\n'))
-			expect(events.filter((e) => e.type === 'PLAYER_DIED')).toHaveLength(0)
+			expect(events).toHaveLength(1)
+			expect(events[0]).toMatchObject({
+				type: 'PLAYER_DIED',
+				attackerIds: null,
+				damageSource: null,
+				victimIds: expect.objectContaining({ username: 'Lt.  mech1312' }),
+			})
 		})
 	})
 

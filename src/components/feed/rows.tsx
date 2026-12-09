@@ -473,13 +473,19 @@ function WoundedOrDied(props: { ctx: RC.RenderCtx; event: Extract<CHAT.EventEnri
 					</span>
 				}
 			>
-				{tr.richText(
-					CHAT_Msgs.playerDiedOfWounds(
-						<Atoms.PlayerDisplay ctx={ctx} showTeam showSquad={showSquad} player={event.victim} matchId={event.matchId} />,
-						event.variant,
-						<Atoms.PlayerDisplay ctx={ctx} showTeam showSquad={showSquad} player={event.attacker} matchId={event.matchId} />,
-					),
-				)}
+				{event.attacker
+					? tr.richText(
+							CHAT_Msgs.playerDiedOfWounds(
+								<Atoms.PlayerDisplay ctx={ctx} showTeam showSquad={showSquad} player={event.victim} matchId={event.matchId} />,
+								event.variant,
+								<Atoms.PlayerDisplay ctx={ctx} showTeam showSquad={showSquad} player={event.attacker} matchId={event.matchId} />,
+							),
+						)
+					: tr.richText(
+							CHAT_Msgs.playerDiedOfWoundsByUnknown(
+								<Atoms.PlayerDisplay ctx={ctx} showTeam player={event.victim} matchId={event.matchId} />,
+							),
+						)}
 			</Atoms.EventLine>
 		)
 	}
@@ -489,6 +495,16 @@ function WoundedOrDied(props: { ctx: RC.RenderCtx; event: Extract<CHAT.EventEnri
 	) : undefined
 
 	const message = (() => {
+		const attacker = event.attacker
+		if (!attacker) {
+			return tr.richText(
+				CHAT_Msgs.playerHarmedByUnknown(
+					<Atoms.PlayerDisplay ctx={ctx} showTeam player={event.victim} matchId={event.matchId} />,
+					event.type === 'PLAYER_WOUNDED',
+					weaponSuffix,
+				),
+			)
+		}
 		switch (event.variant) {
 			case 'suicide':
 				return tr.richText(
@@ -502,7 +518,7 @@ function WoundedOrDied(props: { ctx: RC.RenderCtx; event: Extract<CHAT.EventEnri
 				return tr.richText(
 					CHAT_Msgs.playerTeamkilled(
 						<Atoms.PlayerDisplay ctx={ctx} showTeam showSquad player={event.victim} matchId={event.matchId} />,
-						<Atoms.PlayerDisplay ctx={ctx} showTeam showSquad player={event.attacker} matchId={event.matchId} />,
+						<Atoms.PlayerDisplay ctx={ctx} showTeam showSquad player={attacker} matchId={event.matchId} />,
 						weaponSuffix,
 					),
 				)
@@ -511,7 +527,7 @@ function WoundedOrDied(props: { ctx: RC.RenderCtx; event: Extract<CHAT.EventEnri
 					CHAT_Msgs.playerDowned(
 						<Atoms.PlayerDisplay ctx={ctx} showTeam player={event.victim} matchId={event.matchId} />,
 						event.type === 'PLAYER_WOUNDED',
-						<Atoms.PlayerDisplay ctx={ctx} showTeam player={event.attacker} matchId={event.matchId} />,
+						<Atoms.PlayerDisplay ctx={ctx} showTeam player={attacker} matchId={event.matchId} />,
 						weaponSuffix,
 					),
 				)

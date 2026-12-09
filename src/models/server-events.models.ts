@@ -378,7 +378,8 @@ export type PlayerDied<P = SM.PlayerId> = {
 	damageSource: string | null
 	variant: PlayerWoundedOrDiedVariant
 } & SM.PlayerAssoc<'victim', P> &
-	SM.PlayerAssoc<'attacker', P> &
+	// absent when the log names no attacker (a bot, or `from nullptr`) or the attacker had left
+	Partial<SM.PlayerAssoc<'attacker', P>> &
 	Base
 
 export const PLAYER_DIED_META = meta<PlayerDied<AnyPlayer>>({
@@ -397,7 +398,8 @@ export type PlayerWounded<P = SM.PlayerId> = {
 	damageSource: string | null
 	variant: PlayerWoundedOrDiedVariant
 } & SM.PlayerAssoc<'victim', P> &
-	SM.PlayerAssoc<'attacker', P> &
+	// absent when the log names no attacker (a bot, or `from nullptr`) or the attacker had left
+	Partial<SM.PlayerAssoc<'attacker', P>> &
 	Base
 
 export const PLAYER_WOUNDED_META = meta<PlayerWounded<AnyPlayer>>({
@@ -707,7 +709,7 @@ const woundedOrDiedShape = {
 	damageSource: z.string().nullable(),
 	variant: PlayerWoundedOrDiedVariantSchema,
 	victim: SM.PlayerIdSchema,
-	attacker: SM.PlayerIdSchema,
+	attacker: SM.PlayerIdSchema.optional(),
 }
 export const PlayerDiedSchema = event('PLAYER_DIED', {
 	...woundedOrDiedShape,
