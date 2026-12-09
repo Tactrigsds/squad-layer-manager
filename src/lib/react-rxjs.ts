@@ -101,8 +101,13 @@ export function bind(tag: string, source: Rx.Observable<unknown> | ((...args: un
 // Before its first value, getValue() returns a promise that rejects with NoSubscribersError if the last subscriber
 // leaves first. Callers that only sample it (useStore, getState) never await it, so each such promise gets a no-op
 // rejection handler here rather than surfacing as an unhandled rejection. Awaiting callers still see the rejection.
+// A factory bind returns the same cached StateObservable for as long as it has subscribers, so it must be patched only
+// once, or each lookup nests getValue one level deeper until the stack overflows.
 const handledPending = new WeakSet<PromiseLike<unknown>>()
+const patchedStates = new WeakSet<ReactRx.StateObservable<unknown>>()
 function handlePendingFirstValue<S extends ReactRx.StateObservable<unknown>>(state$: S): S {
+	if (patchedStates.has(state$)) return state$
+	patchedStates.add(state$)
 	const getValue = state$.getValue
 	state$.getValue = () => {
 		const value = getValue()
