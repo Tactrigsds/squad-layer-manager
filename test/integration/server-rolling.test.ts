@@ -268,6 +268,35 @@ describe('the event archive', () => {
 		}
 	})
 
+	// the log writes `from nullptr` with INVALID ids for a bot's kill, and for a bleed-out after the attacker left
+	it('records deaths the log names no attacker for, crediting a bleed-out to whoever wounded the victim', async () => {
+		const wounder = app.emu.world.connectPlayer(makePlayer({ name: ' wounder', teamId: 1 }))
+		const botVictim = app.emu.world.connectPlayer(makePlayer({ name: ' bot victim', teamId: 2 }))
+		const bledOut = app.emu.world.connectPlayer(makePlayer({ name: ' bled out', teamId: 2 }))
+		await app.waitForRosterSync()
+		app.emu.world.killPlayer(botVictim, null)
+		app.emu.world.bleedOutPlayer(bledOut, wounder, undefined, true)
+
+		const deathsOf = (eos: string) => {
+			const db = app.readDb()
+			try {
+				return db
+					.prepare(
+						`SELECT (SELECT a.playerId FROM playerEventIndex a WHERE a.serverEventId = v.serverEventId AND a.assocType = 'attacker') AS attacker
+						 FROM playerEventIndex v WHERE v.type = 'PLAYER_DIED' AND v.assocType = 'victim' AND v.playerId = ?`,
+					)
+					.all(eos) as { attacker: string | null }[]
+			} finally {
+				db.close()
+			}
+		}
+		await app.waitFor(() => (deathsOf(botVictim.eos).length > 0 && deathsOf(bledOut.eos).length > 0) || undefined, {
+			label: 'both unnamed deaths reaching the player event index',
+		})
+		expect(deathsOf(botVictim.eos)).toEqual([{ attacker: null }])
+		expect(deathsOf(bledOut.eos)).toEqual([{ attacker: wounder.eos }])
+	})
+
 	it('keeps chat text searchable after the events it came from have been packed away', async () => {
 		const res = await client.history.query({ query: { chat: 'archive' } })
 		expect(res.code).toBe('ok')

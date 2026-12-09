@@ -68,7 +68,8 @@ export function actors(event: AnyEvent): SM.PlayerId[] {
 		// Squad does not respawn anyone, so a dead player has to press something to get back in
 		case 'PLAYER_DIED':
 		case 'PLAYER_WOUNDED':
-			ids.push(event.victim, event.attacker)
+			ids.push(event.victim)
+			if (event.attacker) ids.push(event.attacker)
 			break
 		case 'PLAYER_VEHICLE_CHANGED':
 			ids.push(event.player)

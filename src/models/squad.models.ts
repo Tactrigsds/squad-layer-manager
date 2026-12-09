@@ -1496,19 +1496,16 @@ export namespace LogEvents {
 		// the blueprint of the `caused by` actor. null when the log records `caused by nullptr` (the actor was already
 		// gone), even though the attacker is known
 		damageSource: z.string().nullable(),
-		attackerIds: PlayerIds.IdFields('eos', 'playerController'),
+		// null when the line's IDs are INVALID (`from nullptr`, or a bot's controller): the death still costs a ticket
+		attackerIds: PlayerIds.IdFields('eos', 'playerController').nullable(),
 		victimIds: PlayerIds.IdFields('username'),
 	})
 
 	export type PlayerDied = z.infer<(typeof PlayerDiedDef)['schema']>
-	// A line whose attacker IDs are INVALID (`from nullptr`, or a bot's controller) names no player to credit, and is
-	// dropped.
 	export const PlayerDiedMatcher = createLogMatcher({
 		event: PlayerDiedDef,
 		regex: /^\[([0-9.:-]+)]\[([ 0-9]*)]LogSquadTrace: \[DedicatedServer](?:ASQSoldier::)?Die\(\): Player:(.+) KillingDamage=(-?[0-9.]+) from [A-z_0-9]+ \(Online IDs:([^)|]+)\| Contoller ID: ([\w\d]+)\) caused by (\S+)/,
 		onMatch: (args) => {
-			if (args[5].includes('INVALID')) return null
-
 			const damage = parseFloat(args[4])
 			return {
 				raw: args[0],
@@ -1517,7 +1514,7 @@ export namespace LogEvents {
 				victimIds: PlayerIds.parse({ username: args[3] }),
 				damage,
 				deathVariant: damage === DIED_OF_WOUNDS_DAMAGE ? 'diedOfWounds' : 'killed',
-				attackerIds: PlayerIds.parse({ idsStr: args[5], playerController: args[6] }),
+				attackerIds: args[5].includes('INVALID') ? null : PlayerIds.parse({ idsStr: args[5], playerController: args[6] }),
 				damageSource: normalizeWeapon(args[7]),
 			}
 		},
@@ -1529,7 +1526,8 @@ export namespace LogEvents {
 		// the blueprint of the `caused by` actor. null when the log records `caused by nullptr` (the actor was already
 		// gone), even though the attacker is known
 		damageSource: z.string().nullable(),
-		attackerIds: PlayerIds.IdFields('eos', 'playerController'),
+		// null when the line's IDs are INVALID (`from nullptr`, or a bot's controller)
+		attackerIds: PlayerIds.IdFields('eos', 'playerController').nullable(),
 		victimIds: PlayerIds.IdFields('username'),
 	})
 	export type PlayerWounded = z.infer<(typeof PlayerWoundedDef)['schema']>
@@ -1537,16 +1535,13 @@ export namespace LogEvents {
 		event: PlayerWoundedDef,
 		regex: /^\[([0-9.:-]+)]\[([ 0-9]*)]LogSquadTrace: \[DedicatedServer](?:ASQSoldier::)?Wound\(\): Player:(.+) KillingDamage=(?:-)*([0-9.]+) from ([A-z_0-9]+) \(Online IDs:([^)|]+)\| Controller ID: ([\w\d]+)\) caused by (\S+)/,
 		onMatch: (args) => {
-			// Bail if invalid IDs
-			if (args[6].includes('INVALID')) return null
-
 			return {
 				raw: args[0],
 				time: parseTimestamp(args[1]),
 				chainID: args[2],
 				victimIds: PlayerIds.parse({ username: args[3] }),
 				damage: parseFloat(args[4]),
-				attackerIds: PlayerIds.parse({ idsStr: args[6], playerController: args[7] }),
+				attackerIds: args[6].includes('INVALID') ? null : PlayerIds.parse({ idsStr: args[6], playerController: args[7] }),
 				damageSource: normalizeWeapon(args[8]),
 			}
 		},

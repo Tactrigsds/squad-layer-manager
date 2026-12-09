@@ -312,6 +312,17 @@ export const playerDowned = def((victim: Rendered, wounded: boolean, attacker: R
 	}),
 )
 
+// the server log named no attacker, or the attacker had left
+export const playerHarmedByUnknown = def((victim: Rendered, wounded: boolean, weapon?: Rendered) =>
+	rt('{victim} {wounded, select, yes {was wounded} other {was killed}}{weapon}', {
+		victim,
+		wounded: wounded ? 'yes' : 'no',
+		weapon,
+	}),
+)
+
+export const playerDiedOfWoundsByUnknown = def((victim: Rendered) => rt('{victim} died of wounds', { victim }))
+
 export const playerDiedOfWounds = def((victim: Rendered, variant: 'normal' | 'suicide' | 'teamkill', attacker: Rendered) =>
 	rt(
 		'{victim} {variant, select, suicide {died after wounding themselves} teamkill {died after being teamkilled by {attacker}} other {died after being wounded by {attacker}}}',
