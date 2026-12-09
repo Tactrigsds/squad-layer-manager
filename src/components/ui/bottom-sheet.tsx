@@ -1,3 +1,4 @@
+import { FocusScope } from '@radix-ui/react-focus-scope'
 import { X } from 'lucide-react'
 import React from 'react'
 import { createPortal } from 'react-dom'
@@ -12,6 +13,10 @@ import * as OverlayHistory from '@/systems/overlay-history.client'
 
 // A panel along the bottom of a phone screen over a scrim. It is not modal: it leaves focus management to whatever
 // dialog it opens from, which is what lets it open from inside the headless dialogs.
+// A Radix modal dialog beneath it sets `pointer-events: none` on the body and traps focus, and the sheet is portalled
+// outside the dialog. So the sheet takes pointer events back, and its FocusScope pauses the dialog's trap as a Radix
+// popover's does. @radix-ui/react-focus-scope is pinned to the version @radix-ui/react-dialog depends on: the stack of
+// scopes is module state, and a second copy of the module would leave the dialog's trap running.
 export function BottomSheetFrame(
 	props: {
 		title: React.ReactNode
@@ -38,31 +43,38 @@ export function BottomSheetFrame(
 
 	return (
 		<>
-			<div aria-hidden className="fixed inset-0 bg-black/60" style={{ zIndex }} onClick={closeOnScrim ? onClose : undefined} />
 			<div
-				ref={setNode}
-				role="dialog"
-				aria-label={typeof title === 'string' ? title : undefined}
-				className={cn(
-					// physical: the notch and home indicator sit on a physical side of the screen, whatever the text direction
-					'fd-dlg fixed inset-x-0 bottom-(--keyboard-inset,0px) flex max-h-[calc(85dvh-var(--keyboard-inset,0px))] flex-col overflow-hidden rounded-b-none border-x-0 border-b-0 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] outline-none',
-					className,
-				)}
+				aria-hidden
+				className="pointer-events-auto fixed inset-0 bg-black/60"
 				style={{ zIndex }}
-				{...inheritKeys}
-				{...rest}
-			>
-				<div className="mx-auto mt-1.5 h-1 w-9 shrink-0 rounded-full bg-line-soft" />
-				<div className="flex min-h-11 shrink-0 items-center gap-2 border-b border-line ps-3 pe-1">
-					<span className="fd-cond min-w-0 flex-1 truncate text-base font-bold">{title}</span>
-					<Button variant="ghost" size="icon" onClick={onClose} aria-label={tr.text(UI_Msgs.close())}>
-						<X />
-					</Button>
+				onClick={closeOnScrim ? onClose : undefined}
+			/>
+			<FocusScope asChild onMountAutoFocus={(e) => e.preventDefault()}>
+				<div
+					ref={setNode}
+					role="dialog"
+					aria-label={typeof title === 'string' ? title : undefined}
+					className={cn(
+						// physical: the notch and home indicator sit on a physical side of the screen, whatever the text direction
+						'fd-dlg pointer-events-auto fixed inset-x-0 bottom-(--keyboard-inset,0px) flex max-h-[calc(85dvh-var(--keyboard-inset,0px))] flex-col overflow-hidden rounded-b-none border-x-0 border-b-0 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] outline-none',
+						className,
+					)}
+					style={{ zIndex }}
+					{...inheritKeys}
+					{...rest}
+				>
+					<div className="mx-auto mt-1.5 h-1 w-9 shrink-0 rounded-full bg-line-soft" />
+					<div className="flex min-h-11 shrink-0 items-center gap-2 border-b border-line ps-3 pe-1">
+						<span className="fd-cond min-w-0 flex-1 truncate text-base font-bold">{title}</span>
+						<Button variant="ghost" size="icon" onClick={onClose} aria-label={tr.text(UI_Msgs.close())}>
+							<X />
+						</Button>
+					</div>
+					<BaseZIndexContext.Provider value={zIndex}>
+						<div className="flex min-h-0 flex-1 flex-col">{children}</div>
+					</BaseZIndexContext.Provider>
 				</div>
-				<BaseZIndexContext.Provider value={zIndex}>
-					<div className="flex min-h-0 flex-1 flex-col">{children}</div>
-				</BaseZIndexContext.Provider>
-			</div>
+			</FocusScope>
 		</>
 	)
 }
