@@ -1065,6 +1065,14 @@ function drawRow({ ctx, event }: { ctx: RC.RenderCtx; event: CHAT.EventEnriched 
 					)}
 				</Atoms.EventLine>
 			)
+		case 'FOB_RADIO_LOST_INFERRED':
+			return (
+				<Atoms.EventLine time={event.time} icon={<Icon name="RadioTower" className="h-4 w-4 text-muted-foreground shrink-0" />}>
+					{tr.richText(
+						CHAT_Msgs.fobRadioLostInferred(<Atoms.MatchTeamDisplay ctx={ctx} matchId={event.matchId} teamId={event.teamId} />),
+					)}
+				</Atoms.EventLine>
+			)
 		case 'FLAG_NEUTRALIZED':
 			return (
 				<Atoms.EventLine time={event.time} icon={<Icon name="Flag" className="h-4 w-4 text-muted-foreground shrink-0" />}>

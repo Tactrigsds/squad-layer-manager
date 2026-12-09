@@ -276,6 +276,8 @@ export const flagCaptureInferred = def((team: Rendered, opponent: Rendered, from
 	}),
 )
 
+export const fobRadioLostInferred = def((team: Rendered) => rt('{team} lost a FOB radio', { team }))
+
 export const flagNeutralized = def((team: Rendered, flag: Rendered, previousTeam: Rendered) =>
 	rt('{team} neutralized {flag}, which {previousTeam} held', { team, flag, previousTeam }),
 )

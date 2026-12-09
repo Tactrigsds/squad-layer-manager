@@ -324,11 +324,15 @@ export class World {
 	}
 
 	captureFlag(teamId: 1 | 2, flagName: string) {
-		this.#chat(Fmt.flagCapturedBody(flagName, teamId))
+		this.#log(`LogSquad: ${Fmt.flagCapturedBody(flagName, teamId)}`)
+	}
+
+	placeRadio(teamId: 1 | 2) {
+		this.#log(Fmt.logRadioPlaced(teamId))
 	}
 
 	neutralizeFlag(teamId: 1 | 2, flagName: string) {
-		this.#chat(Fmt.flagNeutralizedBody(flagName, teamId, teamId === 1 ? 2 : 1))
+		this.#log(`LogSquad: ${Fmt.flagNeutralizedBody(flagName, teamId, teamId === 1 ? 2 : 1)}`)
 	}
 
 	possessAdminCam(p: EmuPlayer) {

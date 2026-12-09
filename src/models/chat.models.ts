@@ -287,6 +287,7 @@ export type EventEnriched =
 	| SE.FlagCaptured
 	| SE.FlagNeutralized
 	| SE.FlagCaptureInferred
+	| SE.FobRadioLostInferred
 	| (SE.SquadDisbanded & { squad: SM.UniqueSquad })
 	| (SE.PlayerLeftSquad<SM.Player> & { wasLeader: boolean; squad: SM.UniqueSquad })
 	| (SE.SquadCreated & { creator: SM.Player; squad: SM.UniqueSquad })
@@ -393,6 +394,7 @@ const RENDERS_IN_FEED = {
 	FLAG_CAPTURED: () => true,
 	FLAG_NEUTRALIZED: () => true,
 	FLAG_CAPTURE_INFERRED: () => true,
+	FOB_RADIO_LOST_INFERRED: () => true,
 	PLAYER_DIED: () => true,
 	PLAYER_WOUNDED: () => true,
 	PLAYER_REVIVED: () => true,
@@ -476,6 +478,7 @@ export namespace Wire {
 		FLAG_CAPTURED: {},
 		FLAG_NEUTRALIZED: {},
 		FLAG_CAPTURE_INFERRED: {},
+		FOB_RADIO_LOST_INFERRED: {},
 		INGAME_VOTE_STARTED: {},
 		RCON_CONNECTED: {},
 		RCON_DISCONNECTED: {},
@@ -1083,6 +1086,7 @@ export function interpolateEvent(state: InterpolableState, event: SE.Event, opts
 		case 'FLAG_CAPTURED':
 		case 'FLAG_NEUTRALIZED':
 		case 'FLAG_CAPTURE_INFERRED':
+		case 'FOB_RADIO_LOST_INFERRED':
 		case 'INGAME_VOTE_STARTED': {
 			if (event.type === 'INGAME_VOTE_STARTED' && event.container !== 'Vote_NextLayer')
 				return noop("Skipping INGAME_VOTE_STARTED that doesn't have container Vote_NextLayer")

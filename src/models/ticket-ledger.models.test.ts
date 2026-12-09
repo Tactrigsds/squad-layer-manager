@@ -20,11 +20,14 @@ type Truth = {
 	mercy?: { teamId: SM.TeamId; start: number; end: number }[]
 	// a flag bleed clock ticking at phase + k minutes, taking rate(teamId, tickTime) per tick
 	flagBleed?: { phase: number; rate: (teamId: SM.TeamId, tick: number) => number }
+	// radios lost with nothing logged
+	radios?: { time: number; teamId: SM.TeamId }[]
 }
 
 function lostBy(truth: Truth, teamId: SM.TeamId, t: number): number {
 	let lost = 0
 	for (const c of truth.captures ?? []) if (c.teamId === teamId && c.time <= t) lost -= c.gain
+	for (const r of truth.radios ?? []) if (r.teamId === teamId && r.time <= t) lost += TLG.RADIO_TICKET_COST
 	for (const m of truth.mercy ?? []) {
 		if (m.teamId !== teamId || t <= m.start) continue
 		lost += Math.min(Math.floor((t - m.start) / 1000), Math.ceil((m.end - m.start) / 1000) - 1)
@@ -47,6 +50,7 @@ function run(ledger: TLG.State, truth: Truth, opts: { from: number; until: numbe
 		captures: outcomes.flatMap((o) =>
 			o.inferred.captures.map(({ teamId, fromOpponent, window }) => ({ teamId, fromOpponent, at: window.end })),
 		),
+		radios: outcomes.flatMap((o) => o.inferred.radios.map(({ teamId, count, window }) => ({ teamId, count, at: window.end }))),
 		mercy: outcomes.flatMap((o) => o.inferred.mercy),
 		flagBleed: outcomes.flatMap((o) => o.inferred.flagBleed),
 		unaccounted: outcomes.flatMap((o) => o.unaccounted),
@@ -60,6 +64,37 @@ function newLedger(objectives: GLD.Objectives) {
 }
 
 describe('ticket ledger inference', () => {
+	it('infers a radio lost with nothing logged, for as many radios as the team has placed', () => {
+		const ledger = newLedger(AAS)
+		TLG.onRadioPlaced(ledger, 2)
+		const result = run(
+			ledger,
+			{
+				radios: [
+					{ time: 42_000, teamId: 2 },
+					{ time: 92_000, teamId: 2 },
+				],
+				flagBleed: { phase: 30_000, rate: (teamId) => (teamId === 1 ? 2 : 0) },
+			},
+			{ from: 0, until: 150_000, period: 5000 },
+		)
+		expect(result.radios).toEqual([{ teamId: 2, count: 1, at: 44_950 }])
+		expect(result.unaccounted.filter((u) => u.teamId === 2)).toMatchObject([{ change: 20, explained: 0, to: 94_950 }])
+		expect(result.flagBleed).toEqual([{ teamId: 1, rate: 2 }])
+	})
+
+	it('infers no radio on a layer whose flag bleed tick can cost as much', () => {
+		const skirmish: GLD.Objectives = {
+			captureTickets: CAPTURE_TICKETS,
+			flagBleed: { tickets: -5, intervalSeconds: 60, countNeutralizedAsLost: true, overUnevenFlag: false },
+		}
+		const ledger = newLedger(skirmish)
+		TLG.onRadioPlaced(ledger, 1)
+		const result = run(ledger, { radios: [{ time: 42_000, teamId: 1 }] }, { from: 0, until: 60_000, period: 5000 })
+		expect(result.radios).toEqual([])
+		expect(result.unaccounted).toMatchObject([{ teamId: 1, change: 20 }])
+	})
+
 	it('infers each capture from its gain, and mercy bleed from the enemy capture that starts it until it stops', () => {
 		const ledger = newLedger(RAAS)
 		const result = run(

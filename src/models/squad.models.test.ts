@@ -145,6 +145,17 @@ const ADMIN_DISBANDED_SQUAD =
 	'[2026.07.05-02.16.44:450][194]LogSquad: ADMIN COMMAND: Remote admin disbanded squad 1 on team 1, named "Squad 1" from RCON'
 const ADMIN_REMOVED_FROM_SQUAD = '[2026.07.05-02.18.39:536][533]LogSquad: ADMIN COMMAND: Player  grey275 was removed from squad from RCON'
 
+const FLAG_CAPTURED = '[2026.12.09-01.58.01:816][721]LogSquad: Capture zone Bombed Apartments was fully captured by team 1'
+const FLAG_NEUTRALIZED =
+	'[2026.12.09-01.56.14:804][923]LogSquad: Capture zone Bombed Apartments was neutralized by team 1 (was owned by team 2)'
+
+const RADIO_PLACED =
+	'[2026.12.09-02.37.23:916][148]LogSquad: Deployable Radio_RGF spawned for team 1 at location {72425.14639, -52084.97708, -542.58907} by player   JJ_BLT (ID: 88, OnlineIDs: EOS: 000298eb0b574b8ca4b3a3e1c6b1f6a7 steam: 76561198000000000)'
+const RADIO_PREPLACED =
+	'[2026.12.09-01.20.00:000][ 12]LogSquad: Deployable Team2PreplacedFOBRadio spawned for team 2 at location {1.0, 2.0, 3.0}'
+const AMMOBAG_PLACED =
+	'[2026.12.09-02.44.41:091][949]LogSquad: Deployable BP_InfantryAmmobag_CAF_C_2144479881 spawned for team 2 at location {80747.46714, -46946.86918, -672.97442} by player   Dutchmafia10 (ID: 40, OnlineIDs: EOS: 000203336f754c068cbebc0000000000 steam: 76561198000000001)'
+
 // --- Tests ---
 
 describe('LogEvents.parse', () => {
@@ -170,6 +181,22 @@ describe('LogEvents.parse', () => {
 			expect(events[0]).toMatchObject({ type: 'UNKNOWN' })
 			expect(errors).toHaveLength(0)
 		})
+	})
+
+	it('parses flag captures and neutralizations', async () => {
+		const events = await collect([FLAG_NEUTRALIZED, FLAG_CAPTURED, NEXT_TICK_EVENT].join('\n'))
+		expect(events).toMatchObject([
+			{ type: 'FLAG_NEUTRALIZED', flagName: 'Bombed Apartments', teamId: 1, previousTeamId: 2 },
+			{ type: 'FLAG_CAPTURED', flagName: 'Bombed Apartments', teamId: 1, time: Date.UTC(2026, 11, 9, 1, 58, 1, 816) },
+		])
+	})
+
+	it('parses FOB radio placements, and no other deployable', async () => {
+		const events = await collect([RADIO_PREPLACED, RADIO_PLACED, AMMOBAG_PLACED, NEXT_TICK_EVENT].join('\n'))
+		expect(events.filter((e) => e.type !== 'UNKNOWN')).toMatchObject([
+			{ type: 'FOB_RADIO_PLACED', teamId: 2 },
+			{ type: 'FOB_RADIO_PLACED', teamId: 1 },
+		])
 	})
 
 	describe('admin broadcast', () => {

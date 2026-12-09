@@ -348,6 +348,27 @@ export const SANDBOX_VERBS = {
 		},
 		mutatesWorld: true,
 	}),
+	'lose-tickets': def({
+		usage: 'lose-tickets <1|2> <tickets>',
+		summary: 'a team loses tickets with no line to say why, as when a FOB radio is dug down',
+		input: z.object({ teamId: z.union([z.literal(1), z.literal(2)]), tickets: z.number().int().positive() }),
+		tokens: ([team, tickets]) => {
+			const n = Number(tickets)
+			if ((team !== '1' && team !== '2') || !Number.isInteger(n) || n <= 0) throw new Error('usage: lose-tickets <1|2> <tickets>')
+			return { teamId: Number(team) as 1 | 2, tickets: n }
+		},
+		mutatesWorld: true,
+	}),
+	'place-radio': def({
+		usage: 'place-radio <1|2>',
+		summary: 'a team places a FOB radio',
+		input: z.object({ teamId: z.union([z.literal(1), z.literal(2)]) }),
+		tokens: ([team]) => {
+			if (team !== '1' && team !== '2') throw new Error('usage: place-radio <1|2>')
+			return { teamId: Number(team) as 1 | 2 }
+		},
+		mutatesWorld: true,
+	}),
 	end: def({
 		usage: 'end [1|2]',
 		summary: 'end the match, optionally naming the winning team',
