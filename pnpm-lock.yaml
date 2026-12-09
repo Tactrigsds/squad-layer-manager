@@ -98,6 +98,9 @@ importers:
       '@radix-ui/react-direction':
         specifier: ^1.1.4
         version: 1.1.4(@types/react@19.1.0)(react@19.2.8)
+      '@radix-ui/react-focus-scope':
+        specifier: 1.1.14
+        version: 1.1.14(@types/react-dom@19.2.3(@types/react@19.1.0))(@types/react@19.1.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@resvg/resvg-js':
         specifier: ^2.6.2
         version: 2.6.2

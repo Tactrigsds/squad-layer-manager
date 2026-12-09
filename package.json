@@ -100,6 +100,7 @@
 		"@opentelemetry/semantic-conventions": "^1.43.0",
 		"@orpc/otel": "^1.14.8",
 		"@radix-ui/react-direction": "^1.1.4",
+		"@radix-ui/react-focus-scope": "1.1.14",
 		"@resvg/resvg-js": "^2.6.2",
 		"@tanstack/react-virtual": "^3.14.26",
 		"better-sqlite3": "^12.11.1",
