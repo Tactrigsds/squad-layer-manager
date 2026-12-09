@@ -135,9 +135,13 @@ export const rawFormUnavailable = def((contentType: string) =>
 )
 export const textSelectionNotFound = def('The selected events are not in these results.')
 
-// a discord reply quoting a linked selection
-export const quotedSelectionSummary = def((p: { events: number; timeZone: string }) =>
-	t('{events, plural, one {# event} other {# events}}, times in {timeZone}', p),
+// a discord reply quoting a linked selection. `from`, `to` and `at` are discord timestamps, which discord shows in each
+// reader's own zone. `timeZone` is an abbreviation with its UTC offset, such as "EST (UTC-5)".
+export const quotedSelectionSummary = def((p: { events: number; from: string; to: string; timeZone: string }) =>
+	t('{events, plural, one {# event} other {# events}} from {from} to {to}. Timestamps in {timeZone}.', p),
+)
+export const quotedSelectionSummaryAt = def((p: { events: number; at: string; timeZone: string }) =>
+	t('{events, plural, one {# event} other {# events}} at {at}. Timestamps in {timeZone}.', p),
 )
 
 export const results = def((n: number) => t('{n, plural, one {# result} other {# results}}', { n }))
