@@ -86,6 +86,26 @@ export function formatFull(time: number, timeZone: string, withIana = true): str
 	return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}:${p.second} ${named}`
 }
 
+/** The zone's offset from UTC at `time`, such as `UTC-5`, `UTC+5:30` or `UTC`. */
+export function offsetName(timeZone: string, time = Date.now()): string {
+	const minutes = Math.round(offsetAt(time, timeZone) / 60_000)
+	if (minutes === 0) return 'UTC'
+	const abs = Math.abs(minutes)
+	const mm = abs % 60
+	return `UTC${minutes < 0 ? '-' : '+'}${Math.floor(abs / 60)}${mm ? `:${String(mm).padStart(2, '0')}` : ''}`
+}
+
+/**
+ * The zone's abbreviation and UTC offset at `time`, such as `EST (UTC-5)`. Just the offset where Intl has no
+ * abbreviation for the zone and falls back to a GMT offset.
+ */
+export function abbreviationWithOffset(timeZone: string, time = Date.now()): string {
+	const abbreviation = shortName(timeZone, time)
+	const offset = offsetName(timeZone, time)
+	if (/^(GMT|UTC)([+-]|$)/.test(abbreviation)) return offset
+	return `${abbreviation} (${offset})`
+}
+
 function offsetAt(time: number, timeZone: string): number {
 	const p = wallParts(time, timeZone)
 	const wall = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second)

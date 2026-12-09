@@ -2,6 +2,7 @@ import type * as D from 'discord.js'
 import { DiscordAPIError, RESTJSONErrorCodes } from 'discord.js'
 
 import * as Rx from '@/lib/rxjs'
+import * as TZ from '@/lib/time-zones'
 import { assertNever } from '@/lib/type-guards'
 import * as HistoryMsgs from '@/messages/history.messages'
 import * as I18n from '@/messages/i18n'
@@ -19,7 +20,8 @@ import * as Settings from '@/systems/settings.server'
 
 // Quotes a linked history selection back into discord. A message in the home guild whose links to the history page
 // carry selections gets one reply, attaching each selection's events as a text file (the same text copying them in
-// the app gives) with a line giving its event count and time zone, which follows the message as it is edited or deleted.
+// the app gives) with a line giving its event count, its time range in each reader's own zone, and the zone of the
+// file's times. The reply follows the message as it is edited or deleted.
 //
 // Answered only for a poster who may query history (`history:query`), and scoped to the servers they can see, the way
 // their own query of the link would be. The reply itself is public to the channel, as the link was.
@@ -31,7 +33,7 @@ const envBuilder = Env.getEnvBuilder({ ...Env.groups.httpServer })
 let ENV!: ReturnType<typeof envBuilder>
 
 const MAX_LINKS_PER_MESSAGE = 3
-type Quote = { text: string; events: number; timeZone: string }
+type Quote = { text: string; events: number; from: number; to: number; timeZone: string }
 
 export function setup() {
 	log = module.getLogger()
@@ -167,9 +169,24 @@ async function quotesFor(message: D.Message, links: ReturnType<typeof HQ.selecti
 			log.info({ code: res.code }, 'not quoting a linked selection from %s', message.author.username)
 			continue
 		}
-		quotes.push({ text: res.text, events: res.count, timeZone: res.timeZone })
+		quotes.push({ text: res.text, events: res.count, from: res.from, to: res.to, timeZone: res.timeZone })
 	}
 	return quotes
+}
+
+function quoteSummary(quote: Quote) {
+	const timeZone = TZ.abbreviationWithOffset(quote.timeZone, quote.from)
+	const from = discordTimestamp(quote.from)
+	if (Math.floor(quote.from / 1000) === Math.floor(quote.to / 1000)) {
+		return HistoryMsgs.quotedSelectionSummaryAt({ events: quote.events, at: from, timeZone })
+	}
+	return HistoryMsgs.quotedSelectionSummary({ events: quote.events, from, to: discordTimestamp(quote.to), timeZone })
+}
+
+// date and time to the second, so a reader can match it against a line of the file
+function discordTimestamp(time: number) {
+	const seconds = Math.floor(time / 1000)
+	return `<t:${seconds}:d> <t:${seconds}:T>`
 }
 
 function replyPayload(quotes: Quote[]) {
@@ -177,7 +194,7 @@ function replyPayload(quotes: Quote[]) {
 	const files: D.AttachmentPayload[] = []
 	quotes.forEach((quote, i) => {
 		const name = quotes.length === 1 ? 'selection.txt' : `selection-${i + 1}.txt`
-		summaries.push(I18n.ambient.text(HistoryMsgs.quotedSelectionSummary({ events: quote.events, timeZone: quote.timeZone })))
+		summaries.push(I18n.ambient.text(quoteSummary(quote)))
 		files.push({ attachment: Buffer.from(quote.text, 'utf8'), name })
 	})
 	return { content: summaries.join('\n'), files, allowedMentions: { parse: [], repliedUser: false } }
