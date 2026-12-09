@@ -137,8 +137,8 @@ body[style*='pointer-events: none'] [data-modal-layer-shield]:not(:last-child) {
 }
 
 /* a feed with line wrapping turned off (src/components/wrap-lines-toggle.tsx): each row stays on one line and is
-   cut short where it runs out of room. Cut rather than scrolled sideways, because the history page gives its rows
-   content-visibility, whose paint containment clips a row at its own width anyway. */
+   cut short where it runs out of room. Cut rather than scrolled sideways by default, because the history page gives
+   its rows content-visibility, whose paint containment clips a row at its own width anyway. */
 [data-nowrap] .wrap-anywhere {
 	white-space: nowrap;
 	overflow-wrap: normal;
@@ -150,6 +150,14 @@ body[style*='pointer-events: none'] [data-modal-layer-shield]:not(:last-child) {
 
 [data-nowrap] .wrap-anywhere .flex-wrap {
 	flex-wrap: nowrap;
+}
+
+/* `data-nowrap="scroll"` scrolls the rows sideways instead. The container must grow to its widest row, so that each
+   row's own box spans the whole line and its content-visibility clips nothing. */
+[data-nowrap='scroll'] .wrap-anywhere {
+	overflow: visible;
+	text-overflow: clip;
+	contain: none;
 }
 
 @keyframes anchor-highlight-flash {

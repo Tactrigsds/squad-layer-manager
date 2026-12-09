@@ -92,8 +92,8 @@ function ServerChatEvents(props: {
 				<div
 					ref={eventsContainerRef}
 					data-tour="activity-feed"
-					data-nowrap={wrapLines ? undefined : ''}
-					className="flex flex-col gap-px pe-3 min-h-0 w-full not-data-nowrap:[contain:inline-size]"
+					data-nowrap={wrapLines ? undefined : 'scroll'}
+					className={cn('flex flex-col gap-px pe-3 min-h-0', wrapLines ? 'w-full [contain:inline-size]' : 'w-max min-w-full')}
 				>
 					{noPlayersSelected && <div className="text-text-3 text-sm text-center py-6">{tr.text(CHAT_Msgs.noPlayersSelected())}</div>}
 					{!noPlayersSelected && props.filteredEvents && props.filteredEvents.length === 0 && (
