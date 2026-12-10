@@ -304,6 +304,7 @@ export const orpcRouter = {
 					notifyAdmins: input.notifyAdmins,
 					adminNotifyDescription,
 					adminNotifyMessage: tagged,
+					audience: input.taggedSquad ? { type: 'squad', squad: input.taggedSquad } : undefined,
 				},
 			)
 			return { code: 'ok' as const }
@@ -331,7 +332,7 @@ export const orpcRouter = {
 				admins,
 				input.message,
 				{ type: 'slm-user', userId: ctx.user.discordId },
-				{ notifyAdmins: false },
+				{ notifyAdmins: false, audience: { type: 'admins' } },
 			)
 			return { code: 'ok' as const }
 		}),

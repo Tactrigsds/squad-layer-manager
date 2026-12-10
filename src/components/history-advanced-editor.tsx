@@ -524,6 +524,7 @@ function CompValueEditor(props: EditorProps & { node: F.EditableCompNode; path: 
 	const lcColumn = layerColumnFor(def)
 
 	const servers = Zus.useStore(SettingsClient.PublicSettingsStore, (s) => s?.servers)
+	const shorthandLabels = Zus.useStore(SettingsClient.PublicSettingsStore, SettingsClient.selectShorthandLabels)
 	const enumOptions: readonly ComboBoxOption<string>[] | undefined = (() => {
 		if (def.key === 'event.type') return EVENT_TYPE_OPTIONS
 		if (def.domain.kind === 'enum') return def.domain.options.map((value) => ({ value }))
@@ -552,6 +553,8 @@ function CompValueEditor(props: EditorProps & { node: F.EditableCompNode; path: 
 			// flag ids mean nothing to a reader, so the flag pickers below show them by name
 			case 'bmFlags':
 				return undefined
+			case 'shorthands':
+				return shorthandLabels.map((value) => ({ value }))
 			default:
 				assertNever(def.domain.source)
 		}

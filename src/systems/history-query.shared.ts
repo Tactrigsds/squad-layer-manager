@@ -5,6 +5,8 @@ import * as Schema from '$root/drizzle/schema'
 import * as SchemaModels from '$root/drizzle/schema.models'
 import * as Str from '@/lib/string-utils'
 import { assertNever } from '@/lib/type-guards'
+import * as AINC from '@/models/admin-incidents.models'
+import type * as AppEvents from '@/models/app-events.models'
 import type * as EM from '@/models/event-meta.models'
 import * as F from '@/models/filter.models'
 import * as HQ from '@/models/history.models'
@@ -44,6 +46,7 @@ export const cs = Schema.Virtual.chatSearch
 export const bmpf = Schema.bmPlayerFlags
 export const pgr = Schema.playerGroups
 export const us = Schema.Virtual.usernameSearch
+export const ai = Schema.adminIncidents
 
 const module = initModule('history-query-shared')
 const SQL = Sql.forModule(module)
@@ -78,6 +81,10 @@ export const COMBAT_EXPRS = {
 	'match.deaths': (row: typeof mh) => sql`(${row.team1Deaths} + ${row.team2Deaths})`,
 	'match.killDiff': (row: typeof mh) => sql`abs(${row.team1Kills} - ${row.team2Kills})`,
 } as const
+
+// the admin actions taken against players in a match, counted as the action timeline counts them
+export const incidentsOfMatch = (matchId: E.SQL | E.AnyColumn) =>
+	sql`(SELECT count(*) FROM ${ai} WHERE ${ai.matchId} = ${matchId} AND ${inJsonSet(ai.kind, AINC.COUNTED_KINDS)})`
 
 export type QueryError =
 	| { code: 'err:invalid-query'; message: string }
@@ -487,7 +494,7 @@ export function resolveArtifacts(
 			const refs = compValueList(comp).filter((v): v is string => typeof v === 'string')
 			artifacts.playerValues.set(node, resolvePlayerRefs(ctx, refs))
 		}
-		if (column === 'user' || column === 'match.setByUser') {
+		if (column === 'user' || column === 'match.setByUser' || column === 'action.by') {
 			const refs = compValueList(comp).filter((v): v is string => typeof v === 'string')
 			artifacts.userValues.set(node, resolveUserRefs(ctx, refs))
 		}
@@ -770,7 +777,13 @@ export function compileEventCond(node: HQ.Node, art: ResolvedArtifacts, t: Event
 		case 'vote.voterType':
 		case 'vote.choice':
 		case 'vote.winner':
+		case 'action.reason':
+		case 'action.reasonKind':
+		case 'action.scope':
+		case 'action.by':
 			return comp.neg ? negate(sql`0 = 1`) : sql`0 = 1`
+		case 'match.incidents':
+			return compileComp(comp, incidentsOfMatch(t.matchId), id)
 		default:
 			assertNever(column)
 	}
@@ -904,6 +917,18 @@ export function compileAppEventCond(node: HQ.Node, art: ResolvedArtifacts): E.SQ
 		case 'vote.choice':
 		case 'vote.winner':
 			return appEventVoteCond(comp, column)
+		case 'action.reason':
+		case 'action.scope':
+			return appEventActionCond(comp, column === 'action.reason' ? 'reason' : 'scope')
+		case 'action.reasonKind':
+			return appEventReasonKindCond(comp)
+		case 'action.by': {
+			const userIds = art.userValues.get(node) ?? []
+			const cond = userIds.length === 0 ? sql`0 = 1` : appEventByCond(userIds)
+			return comp.neg ? negate(cond) : cond
+		}
+		case 'match.incidents':
+			return compileComp(comp, incidentsOfMatch(ae.matchId), id)
 		case 'queue.item': {
 			const itemIds = compValueList(comp).filter((v): v is string => typeof v === 'string')
 			const cond = itemIds.length === 0 ? sql`0 = 1` : appEventItemCond(itemIds)
@@ -990,6 +1015,70 @@ function containsCond(comp: F.CompNode, col: E.SQL | E.AnyColumn): E.SQL {
 	return E.or(...needles.map((needle) => sql`${col} LIKE ${likeContains(needle)} ESCAPE '\\'`)) as E.SQL
 }
 
+// An admin action whose `action` association for the fact satisfies the comparison, matched exactly
+function appEventActionCond(comp: F.CompNode, role: AppEvents.ActionFactRole): E.SQL {
+	const valueCond = compileComp({ ...comp, neg: false } as F.CompNode, aea.value, id)
+	const cond = sql`${ae.id} IN (SELECT ${aea.appEventId} FROM ${aea} WHERE ${aea.dimension} = 'action' AND ${aea.role} = ${role} AND ${valueCond})`
+	return comp.neg ? negate(cond) : cond
+}
+
+const hasShorthand = () =>
+	sql`${ae.id} IN (SELECT ${aea.appEventId} FROM ${aea} WHERE ${aea.dimension} = 'action' AND ${aea.role} = 'reason')`
+
+// an admin action taken with a message shorthand, or without one
+function appEventReasonKindCond(comp: F.CompNode): E.SQL {
+	const kinds = stringValues(comp)
+	const isAction = inJsonSet(ae.type, AINC.ADMIN_ACTION_EVENT_TYPES)
+	const parts: E.SQL[] = []
+	if (kinds.includes('shorthand')) parts.push(hasShorthand())
+	if (kinds.includes('freeform')) parts.push(negate(hasShorthand()))
+	const cond = parts.length === 0 ? sql`0 = 1` : (E.and(isAction, E.or(...parts)) as E.SQL)
+	return comp.neg ? negate(cond) : cond
+}
+
+// the eos ids of the players whose steam accounts are linked to these users
+function linkedPlayersOf(userIds: string[]): E.SQL {
+	const ls = Schema.linkedSteamAccounts
+	return sql`SELECT ${Schema.players.eosId} FROM ${Schema.players} WHERE ${Schema.players.steamId} IN (SELECT ${ls.steam64Id} FROM ${ls} WHERE ${inJsonSet(ls.discordId, userIds)})`
+}
+
+// taken by one of the users, in SLM or in game through a steam account linked to them
+function appEventByCond(userIds: string[]): E.SQL {
+	return sql`(${inJsonSet(ae.actorUserId, userIds)} OR ${ae.actorPlayerId} IN (${linkedPlayersOf(userIds)}))`
+}
+
+// The incidents a players row counts (HQ.IncidentFilter), with action.by resolved to user ids. Only counted kinds:
+// a freeform warn or a squad member's warn is no action against the player.
+export type ResolvedIncidentFilter = Omit<HQ.IncidentFilter, 'actionBy'> & { actionByUserIds?: string[] }
+
+export function incidentCond(bounds: Bounds, filter: ResolvedIncidentFilter, kinds: readonly AINC.IncidentKind[] = AINC.COUNTED_KINDS) {
+	const by = filter.actionByUserIds
+	return E.and(
+		inJsonSet(ai.kind, kinds),
+		bounds.serverIds ? inJsonSet(ai.serverId, bounds.serverIds) : undefined,
+		bounds.from !== undefined ? E.gte(ai.startTime, new Date(bounds.from)) : undefined,
+		bounds.to !== undefined ? E.lte(ai.startTime, new Date(bounds.to)) : undefined,
+		filter.reasons ? sql`EXISTS (SELECT 1 FROM json_each(${ai.reasons}) WHERE ${inJsonSet(sql`key`, filter.reasons)})` : undefined,
+		filter.reasonKind === 'shorthand' ? sql`${ai.reasons} != '{}'` : undefined,
+		filter.reasonKind === 'freeform' ? sql`${ai.reasons} = '{}'` : undefined,
+		by
+			? by.length === 0
+				? sql`0 = 1`
+				: sql`(EXISTS (SELECT 1 FROM json_each(${ai.actorUserIds}) WHERE ${inJsonSet(sql`value`, by)}) OR EXISTS (SELECT 1 FROM json_each(${ai.actorPlayerIds}) WHERE value IN (${linkedPlayersOf(by)})))`
+			: undefined,
+	)
+}
+
+// a player's counted incidents in range, for ordering and bounding a players result by them
+export function incidentsOfPlayer(
+	playerId: E.SQL | E.AnyColumn,
+	bounds: Bounds,
+	filter: ResolvedIncidentFilter,
+	kinds?: readonly AINC.IncidentKind[],
+) {
+	return sql<number>`(SELECT count(*) FROM ${ai} WHERE ${ai.playerId} = ${playerId} AND ${incidentCond(bounds, filter, kinds)})`
+}
+
 function appEventItemCond(itemIds: string[]): E.SQL {
 	return sql`${ae.id} IN (SELECT ${aea.appEventId} FROM ${aea} WHERE ${aea.dimension} = 'item' AND ${inJsonSet(aea.value, itemIds)})`
 }
@@ -1024,6 +1113,7 @@ const EVENT_VALUED_COLUMNS = new Set<HQ.ColumnKey>([
 	'event.victim',
 	'player.bmFlag',
 	...HQ.VOTE_COLUMN_KEYS,
+	...HQ.ACTION_COLUMN_KEYS,
 ])
 
 function hasEventValuedLeaf(node: HQ.Node): boolean {
@@ -1129,6 +1219,8 @@ export function compileMatchCond(node: HQ.Node, art: ResolvedArtifacts, bounds: 
 			return compileComp(comp, COMBAT_EXPRS[column](mh), id)
 		case 'match.duration':
 			return compileComp(comp, durationOf(mh), id)
+		case 'match.incidents':
+			return compileComp(comp, incidentsOfMatch(mh.id), id)
 		case 'server':
 			return compileComp(comp, mh.serverId, id)
 		case 'chat.message': {
@@ -1166,6 +1258,10 @@ export function compileMatchCond(node: HQ.Node, art: ResolvedArtifacts, bounds: 
 		case 'vote.voterType':
 		case 'vote.choice':
 		case 'vote.winner':
+		case 'action.reason':
+		case 'action.reasonKind':
+		case 'action.scope':
+		case 'action.by':
 			return matchHasEvent(node, art, bounds)
 		default:
 			assertNever(column)

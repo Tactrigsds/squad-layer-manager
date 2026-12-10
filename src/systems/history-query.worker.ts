@@ -7,6 +7,7 @@ import { parentPort, workerData } from 'node:worker_threads'
 import * as Schema from '$root/drizzle/schema'
 import type * as SchemaModels from '$root/drizzle/schema.models'
 import { assertNever } from '@/lib/type-guards'
+import * as AINC from '@/models/admin-incidents.models'
 import * as CHAT from '@/models/chat.models'
 import * as CS from '@/models/context-shared.models'
 import type * as HQ from '@/models/history.models'
@@ -18,6 +19,12 @@ import * as Sql from '@/server/sql'
 import {
 	ae,
 	aea,
+	ai,
+	incidentCond,
+	incidentsOfMatch,
+	incidentsOfPlayer,
+	type ResolvedIncidentFilter,
+	resolveUserRefs,
 	appEventBoundsCond,
 	compileAppEventCond,
 	compileEventCond,
@@ -277,6 +284,8 @@ export async function queryPlayerRows(
 		rowFlags?: string[]
 		displayGrouping?: string
 		minMatches?: number
+		incidents: ResolvedIncidentFilter
+		minIncidents?: number
 		sort: { column: HQ.PlayerSortColumn; dir: 'asc' | 'desc' }
 		limit: number
 		offset: number
@@ -289,6 +298,11 @@ export async function queryPlayerRows(
 		eventBoundsCond(opts.bounds, pei),
 		compileEventCond(opts.node, opts.art, pei),
 	)
+	const incidentsOf = (kinds?: readonly AINC.IncidentKind[]) => incidentsOfPlayer(pei.playerId, opts.bounds, opts.incidents, kinds)
+	const having = E.and(
+		opts.minMatches ? sql`count(DISTINCT ${pei.matchId}) >= ${opts.minMatches}` : undefined,
+		opts.minIncidents ? sql`${incidentsOf()} >= ${opts.minIncidents}` : undefined,
+	)
 	const aggregates = {
 		playerId: pei.playerId,
 		matches: sql<number>`count(DISTINCT ${pei.matchId})`,
@@ -299,14 +313,26 @@ export async function queryPlayerRows(
 		lastSeen: sql<number>`max(${pei.time})`,
 		total: sql<number>`count(*) OVER ()`,
 	}
-	const sortCol = aggregates[opts.sort.column]
+	const sortExprs: Record<HQ.PlayerSortColumn, E.SQL> = {
+		matches: aggregates.matches,
+		kills: aggregates.kills,
+		deaths: aggregates.deaths,
+		teamkills: aggregates.teamkills,
+		chatMessages: aggregates.chatMessages,
+		lastSeen: aggregates.lastSeen,
+		incidents: incidentsOf(),
+		warns: incidentsOf(['warn']),
+		kicks: incidentsOf(['kick']),
+		timeouts: incidentsOf(['timeout']),
+	}
+	const sortCol = sortExprs[opts.sort.column]
 	const rows = DB.all(
 		ctx,
 		SQL.select(aggregates)
 			.from(pei)
 			.where(cond)
 			.groupBy(pei.playerId)
-			.having(opts.minMatches ? sql`count(DISTINCT ${pei.matchId}) >= ${opts.minMatches}` : undefined)
+			.having(having)
 			.orderBy(opts.sort.dir === 'asc' ? E.asc(sortCol) : E.desc(sortCol), E.asc(pei.playerId))
 			.limit(opts.limit)
 			.offset(opts.offset),
@@ -328,6 +354,15 @@ export async function queryPlayerRows(
 		'player',
 		rows.map((r) => r.playerId),
 	)
+	const incidentRows = DB.all(
+		ctx,
+		SQL.select({ playerId: ai.playerId, kind: ai.kind, n: sql<number>`count(*)` })
+			.from(ai)
+			.where(E.and(inJsonSet(ai.playerId, rowIds), incidentCond(opts.bounds, opts.incidents)))
+			.groupBy(ai.playerId, ai.kind),
+	)
+	const incidents = new Map<string, Partial<Record<AINC.IncidentKind, number>>>()
+	for (const r of incidentRows) incidents.set(r.playerId, { ...incidents.get(r.playerId), [r.kind]: r.n })
 
 	return {
 		total,
@@ -342,6 +377,10 @@ export async function queryPlayerRows(
 			chatMessages: r.chatMessages ?? 0,
 			lastSeen: r.lastSeen,
 			events: events[r.playerId] ?? 0,
+			incidents: Object.values(incidents.get(r.playerId) ?? {}).reduce((a, b) => a + b, 0),
+			warns: incidents.get(r.playerId)?.warn ?? 0,
+			kicks: incidents.get(r.playerId)?.kick ?? 0,
+			timeouts: incidents.get(r.playerId)?.timeout ?? 0,
 			...(groups ? { group: groups.get(r.playerId) ?? null } : {}),
 		})),
 	}
@@ -356,6 +395,7 @@ const MATCH_SORT_EXPRS: Record<HQ.MatchSortColumn, E.SQL> = {
 	ticketDiff: ticketDiffOf(mh),
 	kills: COMBAT_EXPRS['match.kills'](mh),
 	killDiff: COMBAT_EXPRS['match.killDiff'](mh),
+	incidents: incidentsOfMatch(mh.id),
 }
 
 export async function queryMatchRows(
@@ -368,7 +408,7 @@ export async function queryMatchRows(
 		limit: number
 		offset: number
 	},
-): Promise<{ rows: SchemaModels.MatchHistory[]; total: number; events: Record<string, number> }> {
+): Promise<{ rows: SchemaModels.MatchHistory[]; total: number; events: Record<string, number>; incidents: Record<string, number> }> {
 	const cond = E.and(matchBoundsCond(opts.bounds), compileMatchCond(opts.node, opts.art, opts.bounds))
 	const total = DB.get(ctx, SQL.select({ count: E.count() }).from(mh).where(cond))?.count ?? 0
 	await yieldToCancel(ctx)
@@ -390,7 +430,24 @@ export async function queryMatchRows(
 		'match',
 		rows.map((r) => r.id),
 	)
-	return { rows, total, events }
+	const incidentRows = DB.all(
+		ctx,
+		SQL.select({ matchId: ai.matchId, n: sql<number>`count(*)` })
+			.from(ai)
+			.where(
+				E.and(
+					inJsonSet(
+						ai.matchId,
+						rows.map((r) => r.id),
+					),
+					inJsonSet(ai.kind, AINC.COUNTED_KINDS),
+				),
+			)
+			.groupBy(ai.matchId),
+	)
+	const incidents: Record<string, number> = {}
+	for (const r of incidentRows) if (r.matchId !== null) incidents[String(r.matchId)] = r.n
+	return { rows, total, events, incidents }
 }
 
 // -------- event bodies --------
@@ -540,6 +597,8 @@ export type EngineRequest =
 			// the grouping whose group each row is labelled with
 			displayGrouping?: string
 			minMatches?: number
+			incidents: HQ.IncidentFilter
+			minIncidents?: number
 			sort: { column: HQ.PlayerSortColumn; dir: 'asc' | 'desc' }
 			limit: number
 			offset: number
@@ -556,7 +615,14 @@ export type EngineRequest =
 export type EngineResponse =
 	| ({ code: 'ok'; kind: 'events'; hits: EventHit[]; total?: number; totalCapped: boolean } & EventPage)
 	| { code: 'ok'; kind: 'players'; rows: HQ.PlayerRow[]; total: number }
-	| { code: 'ok'; kind: 'matches'; rows: SchemaModels.MatchHistory[]; total: number; events: Record<string, number> }
+	| {
+			code: 'ok'
+			kind: 'matches'
+			rows: SchemaModels.MatchHistory[]
+			total: number
+			events: Record<string, number>
+			incidents: Record<string, number>
+	  }
 
 // A full count reads every hit, so it grows with history (~200ms over 1M events), where a capped one stops at
 // the cap (~8ms). Past the cap an exact number tells a reader nothing they can use.
@@ -610,6 +676,12 @@ export async function runEngineRequest(ctx: C.Db & CS.Log & CS.AbortSignal, req:
 				rowFlags: req.group.bmFlags,
 				displayGrouping: req.displayGrouping,
 				minMatches: req.minMatches,
+				incidents: {
+					reasons: req.incidents.reasons,
+					reasonKind: req.incidents.reasonKind,
+					actionByUserIds: req.incidents.actionBy ? resolveUserRefs(ctx, req.incidents.actionBy) : undefined,
+				},
+				minIncidents: req.minIncidents,
 				sort: req.sort,
 				limit: req.limit,
 				offset: req.offset,
@@ -617,7 +689,7 @@ export async function runEngineRequest(ctx: C.Db & CS.Log & CS.AbortSignal, req:
 			return { code: 'ok', kind: 'players', rows, total }
 		}
 		case 'matches': {
-			const { rows, total, events } = await queryMatchRows(ctx, {
+			const { rows, total, events, incidents } = await queryMatchRows(ctx, {
 				node: req.node,
 				art,
 				bounds: req.bounds,
@@ -625,7 +697,7 @@ export async function runEngineRequest(ctx: C.Db & CS.Log & CS.AbortSignal, req:
 				limit: req.limit,
 				offset: req.offset,
 			})
-			return { code: 'ok', kind: 'matches', rows, total, events }
+			return { code: 'ok', kind: 'matches', rows, total, events, incidents }
 		}
 		default:
 			assertNever(req)

@@ -37,13 +37,17 @@ export function playersTable(rows: HQ.PlayerRow[], opts: TableOpts & { grouped: 
 			{ header: text(HistoryMsgs.colMatches()), numeric: true, value: (r) => String(r.matches) },
 			{ header: text(HistoryMsgs.colChat()), numeric: true, value: (r) => String(r.chatMessages) },
 			{ header: text(HistoryMsgs.colLastSeen()), value: (r) => TZ.formatDateTime(r.lastSeen, opts.timeZone) },
+			{ header: text(HistoryMsgs.colIncidents()), numeric: true, value: (r) => String(r.incidents) },
+			{ header: text(HistoryMsgs.colWarns()), numeric: true, value: (r) => String(r.warns) },
+			{ header: text(HistoryMsgs.colKicks()), numeric: true, value: (r) => String(r.kicks) },
+			{ header: text(HistoryMsgs.colTimeouts()), numeric: true, value: (r) => String(r.timeouts) },
 			{ header: text(HistoryMsgs.colEvents()), numeric: true, value: (r) => String(r.events) },
 		],
 		rows,
 	)
 }
 
-export type MatchRow = { details: MH.MatchDetails; events: number; setBy: string }
+export type MatchRow = { details: MH.MatchDetails; events: number; incidents: number; setBy: string }
 
 export function matchesTable(rows: MatchRow[], opts: TableOpts): Table {
 	return table<MatchRow>(
@@ -74,6 +78,7 @@ export function matchesTable(rows: MatchRow[], opts: TableOpts): Table {
 			{ header: text(HistoryMsgs.colKillDiff()), numeric: true, value: ({ details }) => MatchSummary.killDiffText(details) },
 			{ header: text(HistoryMsgs.colDuration()), numeric: true, value: ({ details }) => MatchSummary.durationText(details) },
 			{ header: text(HistoryMsgs.colSetBy()), value: ({ setBy }) => setBy },
+			{ header: text(HistoryMsgs.colIncidents()), numeric: true, value: ({ incidents }) => String(incidents) },
 			{ header: text(HistoryMsgs.colEvents()), numeric: true, value: ({ events }) => String(events) },
 		],
 		rows,

@@ -25,6 +25,12 @@ squad, and their recent chat.
 
 ![a player's details](../images/features/player_details.png)
 
+The details window also summarizes the admin actions taken against the player through SLM: warns that used a message
+shorthand, kicks, timeouts, kills, squad removals and commander demotions. Warns sent within two minutes of each other
+count as one. The _Timeline_ lists every action by match, and selecting one opens the player's activity around it in its own window, so several can be compared side by side.
+`/stalk Kestrel` replies in admin chat with the same summary and the player's current BattleMetrics flags. The history page can filter, sort and count players and
+matches by these actions.
+
 ## Admin actions
 
 Admins can warn, kick, time out, kill or swap a player from the player's context menu, wherever the player's name or

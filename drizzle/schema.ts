@@ -4,7 +4,7 @@ import { blob, check, customType, index, integer, primaryKey, sqliteTable, text,
 import * as ZodUtils from '@/lib/zod-utils'
 
 import { secretColumn, superjsonColumn, unlogged } from './columns'
-import { APP_EVENT_ACTOR_TYPE, APP_EVENT_TYPE, SERVER_EVENT_PLAYER_ASSOC_TYPE, SERVER_EVENT_TYPE } from './enums'
+import { ADMIN_INCIDENT_KIND, APP_EVENT_ACTOR_TYPE, APP_EVENT_TYPE, SERVER_EVENT_PLAYER_ASSOC_TYPE, SERVER_EVENT_TYPE } from './enums'
 
 // 64-bit ids (discord/steam) are stored as TEXT: sqlite INTEGER is signed 64-bit and better-sqlite3
 // returns plain (lossy) JS numbers, so text keeps precision while preserving `bigint` app-facing types.
@@ -255,6 +255,34 @@ export const timeouts = sqliteTable(
 	}),
 )
 
+// The admin actions taken against each player through SLM, a burst of warns as one row (see
+// admin-incidents.models.ts). Derived from appEvents and rebuilt from them whenever the table is empty, so a change
+// to how actions group is a migration that empties it. No foreign keys: a row outlives the match and the player it
+// names the way the event index's rows do.
+export const adminIncidents = sqliteTable(
+	'adminIncidents',
+	{
+		id: integer('id').primaryKey({ autoIncrement: true }),
+		playerId: text('playerId').notNull(),
+		kind: text('kind', { enum: ZodUtils.enumTupleOptions(ADMIN_INCIDENT_KIND) }).notNull(),
+		serverId: text('serverId'),
+		matchId: integer('matchId'),
+		startTime: timestamp('startTime').notNull(),
+		endTime: timestamp('endTime').notNull(),
+		actionCount: integer('actionCount').notNull(),
+		// each shorthand label's number of actions
+		reasons: json('reasons').$type<Record<string, number>>().notNull(),
+		actorUserIds: json('actorUserIds').$type<string[]>().notNull(),
+		actorPlayerIds: json('actorPlayerIds').$type<string[]>().notNull(),
+		appEventIds: json('appEventIds').$type<string[]>().notNull(),
+	},
+	(table) => ({
+		adminIncidentsPlayerTimeIndex: index('adminIncidentsPlayerTimeIndex').on(table.playerId, table.startTime),
+		adminIncidentsPlayerKindIndex: index('adminIncidentsPlayerKindIndex').on(table.playerId, table.kind, table.endTime),
+		adminIncidentsMatchIndex: index('adminIncidentsMatchIndex').on(table.matchId),
+	}),
+)
+
 // The permanent, long-horizon index over server events, keyed by the player each one is about. Distinct from
 // serverEvents in two ways that matter: it carries no FK to that table, and it holds the dimensions a search
 // filters on (time, match, server, type) rather than a payload. That is what lets it outlive compaction -- a
@@ -359,16 +387,17 @@ export const serverEventIndex = sqliteTable(
 export const appEventAssociations = sqliteTable(
 	'appEventAssociations',
 	{
-		// 'player' | 'layer' | 'user' | 'item' | 'vote'
+		// 'player' | 'layer' | 'user' | 'item' | 'vote' | 'action'
 		dimension: text('dimension').notNull(),
-		// an eos id, a layer id, a user id, a queue item id or a vote fact, per the dimension
+		// an eos id, a layer id, a user id, a queue item id, a vote fact or an action fact, per the dimension
 		value: text('value').notNull(),
 		// denormalized from appEvents so one subject's trail is a contiguous pk range rather than a join then a sort
 		time: timestamp('time').notNull(),
 		appEventId: text('appEventId')
 			.notNull()
 			.references(() => appEvents.id, { onDelete: 'cascade' }),
-		// how the event relates to the value: a ServerEventPlayerAssocType, an EM.LayerAssocKind, or an EM.VoteFactRole
+		// how the event relates to the value: a ServerEventPlayerAssocType, an EM.LayerAssocKind, an EM.VoteFactRole or an
+		// AppEvents.ActionFactRole
 		role: text('role').notNull(),
 	},
 	(table) => ({

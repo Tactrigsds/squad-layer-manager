@@ -16,6 +16,7 @@ export const WINDOW_ID = z.enum([
 	'chart',
 	'layer-history',
 	'historical-teams',
+	'admin-incident',
 ])
 
 export type WindowId = z.infer<typeof WINDOW_ID>
@@ -36,10 +37,15 @@ export interface DraggableWindowContextValue {
  * Windows carry a dense stack ordinal rather than a z-index. The ordinal is resolved against
  * the enclosing base z-index at render time, so the same window renders correctly whether its
  * outlet lives at the page root or inside a dialog or popover.
+ *
+ * The windows keep their order in the array, which is their order in the DOM. Raising a window happens on mousedown,
+ * and moving its node then would make the browser drop the click that raised it.
  */
 export function normalizeStackOrder<T extends { stackOrder: number }>(windows: readonly T[]): T[] {
-	const ordered = [...windows].sort((a, b) => a.stackOrder - b.stackOrder)
-	return ordered.map((w, i) => (w.stackOrder === i ? w : { ...w, stackOrder: i }))
+	const byStack = windows.map((_, i) => i).sort((a, b) => windows[a].stackOrder - windows[b].stackOrder)
+	const rank = new Array<number>(windows.length)
+	byStack.forEach((index, r) => (rank[index] = r))
+	return windows.map((w, i) => (w.stackOrder === rank[i] ? w : { ...w, stackOrder: rank[i] }))
 }
 
 export type InitialPosition = 'above' | 'below' | 'left' | 'right' | 'viewport-center'

@@ -96,7 +96,10 @@ beforeAll(async () => {
 	app.emu.world.connectPlayer(reserveAdmin)
 
 	// a squad of two on the admin's team, so `warnsquad 1` (no team token) resolves against it
-	leader = app.emu.world.connectPlayer(makePlayer({ name: ' squad_leader', teamId: 1 }))
+	// flagged before connecting: the app looks a player up on BattleMetrics as they join, and keeps the answer
+	const leaderPlayer = makePlayer({ name: ' squad_leader', teamId: 1 })
+	app.bm.addPlayer({ eosId: leaderPlayer.eos, flagIds: [app.bm.orgFlags.find((f) => f.name === 'Watchlist')!.id] })
+	leader = app.emu.world.connectPlayer(leaderPlayer)
 	member = app.emu.world.connectPlayer(makePlayer({ name: ' squad_member', teamId: 1 }))
 	const squad = app.emu.world.createSquad(leader, 'ALPHA')
 	app.emu.world.joinSquad(member, squad)
@@ -192,6 +195,32 @@ describe('admin actions from in-game chat', () => {
 		})
 		expect(warnsTo(leader)).toHaveLength(0)
 		expect(warnsTo(member)).toHaveLength(0)
+	})
+
+	// the warns above, read back: every shorthand warn to the member landed within a burst, so they are one incident,
+	// and the squad warn counts against the leader alone
+	it('summarizes the admin actions against a player', async () => {
+		const stalkReply = (name: string) => warnsTo(admin).find((w) => w.includes(`${name}, last 30 days`))
+
+		app.emu.rcon.commandLog.length = 0
+		app.emu.world.chat(admin, 'ChatAdmin', cmd('stalk squad_member'))
+		await app.waitFor(() => stalkReply('squad_member') !== undefined, { label: 'the summary of the member', timeoutMs: 20_000 })
+		const member = stalkReply('squad_member')!
+		expect(member).toContain('all servers: warn 1')
+		expect(member).toContain('Reasons: Toxicity 1')
+		expect(member).toContain('warn Toxicity ×3 (action_admin)')
+		expect(member).toContain('Flags: none')
+
+		app.emu.rcon.commandLog.length = 0
+		app.emu.world.chat(admin, 'ChatAdmin', cmd('stalk bystander'))
+		await app.waitFor(() => stalkReply('bystander') !== undefined, { label: 'the summary of the bystander', timeoutMs: 20_000 })
+		expect(stalkReply('bystander')).toContain('no admin actions')
+
+		app.emu.rcon.commandLog.length = 0
+		app.emu.world.chat(admin, 'ChatAdmin', cmd('stalk squad_leader'))
+		await app.waitFor(() => stalkReply('squad_leader') !== undefined, { label: 'the summary of the leader', timeoutMs: 20_000 })
+		expect(stalkReply('squad_leader')).toContain('warn 1')
+		expect(stalkReply('squad_leader')).toContain('Flags: Watchlist')
 	})
 
 	it('kicks a single player, with the reason carried on the kick itself', async () => {

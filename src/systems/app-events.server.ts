@@ -11,6 +11,7 @@ import * as DB from '@/server/db'
 import { initModule } from '@/server/logger'
 import { getOrpcBase } from '@/server/orpc-base'
 import * as Sql from '@/server/sql'
+import * as AdminIncidents from '@/systems/admin-incidents.server'
 import * as OtelSys from '@/systems/otel.server'
 
 const module = initModule('app-events')
@@ -43,6 +44,7 @@ export const persistAppEvent = DB.txOp('persistAppEvent', { module }, (ctx: C.Db
 		}),
 	)
 	insertAssociations(ctx, AppEvents.associationRows(appEvent))
+	AdminIncidents.record(ctx, appEvent)
 })
 
 // Rebuilds the app-event index for rows that predate it, by replaying the extractors over their payloads (which

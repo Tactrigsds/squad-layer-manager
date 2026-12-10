@@ -1,3 +1,39 @@
+admin-incidents:adminEventsAfter
+  select "id", "type", "time", "actorType", "actorUserId", "actorPlayerId", "actorPluginId", "serverId", "matchId", "causeId", "instanceId", "feedVisible", "version", "data" from "appEvents" where ("appEvents"."type" in (select value from json_each(?)) and ("appEvents"."time" > ? or ("appEvents"."time" = ? and "appEvents"."id" > ?))) order by "appEvents"."time" asc, "appEvents"."id" asc limit ?
+
+admin-incidents:anyIncident
+  select "id" from "adminIncidents" limit ?
+
+admin-incidents:appEventsByIds
+  select "id", "type", "time", "actorType", "actorUserId", "actorPlayerId", "actorPluginId", "serverId", "matchId", "causeId", "instanceId", "feedVisible", "version", "data" from "appEvents" where "appEvents"."id" in (select value from json_each(?))
+
+admin-incidents:incidentById
+  select "id", "playerId", "kind", "serverId", "matchId", "startTime", "endTime", "actionCount", "reasons", "actorUserIds", "actorPlayerIds", "appEventIds" from "adminIncidents" where ("adminIncidents"."id" = ? and "adminIncidents"."serverId" in (select value from json_each(?)))
+
+admin-incidents:incidentsSince
+  select "id", "playerId", "kind", "serverId", "matchId", "startTime", "endTime", "actionCount", "reasons", "actorUserIds", "actorPlayerIds", "appEventIds" from "adminIncidents" where ("adminIncidents"."playerId" = ? and "adminIncidents"."serverId" in (select value from json_each(?)) and "adminIncidents"."startTime" >= ?) order by "adminIncidents"."startTime" desc, "adminIncidents"."id" desc
+
+admin-incidents:insertIncident
+  insert into "adminIncidents" ("id", "playerId", "kind", "serverId", "matchId", "startTime", "endTime", "actionCount", "reasons", "actorUserIds", "actorPlayerIds", "appEventIds") values (null, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+
+admin-incidents:latestOfKind
+  select "id", "playerId", "kind", "serverId", "matchId", "startTime", "endTime", "actionCount", "reasons", "actorUserIds", "actorPlayerIds", "appEventIds" from "adminIncidents" where ("adminIncidents"."playerId" = ? and "adminIncidents"."kind" = ? and "adminIncidents"."endTime" >= ?) order by "adminIncidents"."endTime" desc limit ?
+
+admin-incidents:matchesByIds
+  select "id", "serverId", "startTime", "layerId" from "matchHistory" where "matchHistory"."id" in (select value from json_each(?))
+
+admin-incidents:playerNames
+  select "eosId", "username" from "players" where "players"."eosId" in (select value from json_each(?))
+
+admin-incidents:timelinePage(false)
+  select "id", "playerId", "kind", "serverId", "matchId", "startTime", "endTime", "actionCount", "reasons", "actorUserIds", "actorPlayerIds", "appEventIds" from "adminIncidents" where ("adminIncidents"."playerId" = ? and "adminIncidents"."serverId" in (select value from json_each(?))) order by "adminIncidents"."startTime" desc, "adminIncidents"."id" desc limit ?
+
+admin-incidents:timelinePage(true)
+  select "id", "playerId", "kind", "serverId", "matchId", "startTime", "endTime", "actionCount", "reasons", "actorUserIds", "actorPlayerIds", "appEventIds" from "adminIncidents" where ("adminIncidents"."playerId" = ? and "adminIncidents"."serverId" in (select value from json_each(?)) and ("adminIncidents"."startTime" < ? or ("adminIncidents"."startTime" = ? and "adminIncidents"."id" < ?))) order by "adminIncidents"."startTime" desc, "adminIncidents"."id" desc limit ?
+
+admin-incidents:updateIncident
+  update "adminIncidents" set "endTime" = ?, "actionCount" = ?, "reasons" = ?, "actorUserIds" = ?, "actorPlayerIds" = ?, "appEventIds" = ? where "adminIncidents"."id" = ?
+
 app-events:insertAppEvent
   insert into "appEvents" ("id", "type", "time", "actorType", "actorUserId", "actorPlayerId", "actorPluginId", "serverId", "matchId", "causeId", "instanceId", "feedVisible", "version", "data") values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 

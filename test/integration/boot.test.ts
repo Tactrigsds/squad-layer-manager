@@ -449,7 +449,7 @@ describe('GET /history as text', () => {
 		const table = await get(`/history?${players}&contentType=text%2Fplain`)
 		expect(table.headers.get('content-type')).toMatch(/^text\/plain/)
 		const [header, rule, row] = (await table.text()).split('\n')
-		expect(header).toMatch(/^Player +Steam ID +EOS ID +Matches +Chat +Last seen +Events$/)
+		expect(header).toMatch(/^Player +Steam ID +EOS ID +Matches +Chat +Last seen +Admin actions +Warns +Kicks +Timeouts +Events$/)
 		expect(rule).toMatch(/^[- ]+$/)
 		expect(row).toMatch(/^text_talker /)
 
@@ -457,7 +457,7 @@ describe('GET /history as text', () => {
 		const csv = await get(`/history?${players}`, { accept: 'text/csv' })
 		expect(csv.headers.get('content-type')).toMatch(/^text\/csv/)
 		const csvLines = (await csv.text()).split('\r\n')
-		expect(csvLines[0]).toBe('Player,Steam ID,EOS ID,Matches,Chat,Last seen,Events')
+		expect(csvLines[0]).toBe('Player,Steam ID,EOS ID,Matches,Chat,Last seen,Admin actions,Warns,Kicks,Timeouts,Events')
 		// one row, its events the talker's lines and the join
 		expect(csvLines[1].split(',')).toEqual([
 			'text_talker',
@@ -466,6 +466,10 @@ describe('GET /history as text', () => {
 			'1',
 			String(LINES),
 			expect.stringMatching(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/),
+			'0',
+			'0',
+			'0',
+			'0',
 			expect.stringMatching(/^\d+$/),
 		])
 		expect(csv.headers.get('link')).toBeNull()
@@ -473,7 +477,7 @@ describe('GET /history as text', () => {
 		const matches = await get('/history?type=matches&contentType=text%2Fcsv')
 		expect(matches.status).toBe(200)
 		expect((await matches.text()).split('\r\n')[0]).toBe(
-			'Match ID,Time,Server,Layer,Outcome,Ticket diff,Kills,Kill diff,Length,Set by,Events',
+			'Match ID,Time,Server,Layer,Outcome,Ticket diff,Kills,Kill diff,Length,Set by,Admin actions,Events',
 		)
 	})
 

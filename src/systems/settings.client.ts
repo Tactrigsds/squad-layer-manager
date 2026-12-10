@@ -28,6 +28,21 @@ export function selectRepeatRulesets(s: PublicSettings | undefined): readonly RR
 	return s?.repeatRulesets ?? NO_REPEAT_RULESETS
 }
 
+const NO_LABELS: readonly string[] = []
+const shorthandLabelCache = new WeakMap<AMS.AdminMessageShorthand[], readonly string[]>()
+
+// the distinct labels of the admin message shorthands
+export function selectShorthandLabels(s: PublicSettings | undefined): readonly string[] {
+	const shorthands = s?.adminMessageShorthands
+	if (!shorthands) return NO_LABELS
+	let labels = shorthandLabelCache.get(shorthands)
+	if (!labels) {
+		labels = [...new Set(shorthands.map((sh) => sh.label))]
+		shorthandLabelCache.set(shorthands, labels)
+	}
+	return labels
+}
+
 // whether the given admin action is configured to require a reason (enforced server-side; used to gate web dialogs).
 // warns aren't configurable here: they always require one.
 export function useReasonRequired(action: AMS.RequirableAdminActionType): boolean {

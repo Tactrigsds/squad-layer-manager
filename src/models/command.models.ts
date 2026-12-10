@@ -604,6 +604,13 @@ export const COMMAND_DECLARATIONS = {
 		args: [],
 		defaults: { allowedChats: ['admin'], triggers: ['shorthands', 'warnreasons', 'warns'], enabled: true, quickReference: false },
 	}),
+	...declareCommand('stalk', {
+		label: t('Admin Action Summary', undefined, { context: 'command' }),
+		section: 'moderation',
+		access: Access.PUBLIC,
+		args: [{ kind: 'recent-player', name: 'player' }],
+		defaults: { allowedChats: ['admin'], triggers: ['stalk'], enabled: true, quickReference: false },
+	}),
 	...declareCommand('warnSquad', {
 		label: t('Warn Squad', undefined, { context: 'command' }),
 		section: 'moderation',

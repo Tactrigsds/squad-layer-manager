@@ -83,7 +83,7 @@ function CopyId(props: { title: string; id: string; label?: string }) {
 
 // chevron, the row's own columns, then the events count: PLAYER_ROW_COLUMNS counts all three groups, without the
 // group column a query naming a grouping adds
-export const PLAYER_ROW_COLUMNS = 8
+export const PLAYER_ROW_COLUMNS = 9
 
 // the row's group under the query's grouping, with the color the roster gives it. `undefined` when the query names
 // no grouping, and null when the player is in none of its groups.
@@ -131,16 +131,18 @@ export function PlayerRow(props: { row: HQ.PlayerRow; timeZone: string; group?: 
 			<td className={NUM_CELL}>{row.matches}</td>
 			<td className={NUM_CELL}>{row.chatMessages}</td>
 			<td className={CELL}>{MsgFmt.formatDate(row.lastSeen, 'dateTime', undefined, props.timeZone)}</td>
+			<td className={NUM_CELL}>{row.incidents}</td>
 		</ExpandableRow>
 	)
 }
 
-export const MATCH_ROW_COLUMNS = 12
+export const MATCH_ROW_COLUMNS = 13
 
 export function MatchRow(props: {
 	details: MH.MatchDetails
 	displayTeamsNormalized: boolean
 	events: number
+	incidents: number
 	setBy: string
 	timeZone: string
 }) {
@@ -177,6 +179,7 @@ export function MatchRow(props: {
 			<td className={CELL}>{MatchSummary.killDiffText(details)}</td>
 			<td className={CELL}>{MatchSummary.durationText(details)}</td>
 			<td className={CELL}>{props.setBy}</td>
+			<td className={NUM_CELL}>{props.incidents}</td>
 		</ExpandableRow>
 	)
 }
