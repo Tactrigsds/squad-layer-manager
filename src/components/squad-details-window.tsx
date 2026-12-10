@@ -230,7 +230,7 @@ function SquadDetailsWindow({ uniqueSquadId, stores }: SquadDetailsWindowProps) 
 						</div>
 					</div>
 					<div ref={findScopeRef} className="relative flex-1 min-h-0">
-						<div style={{ zIndex: aboveChatZIndex }} className="absolute inset-e-3 top-1">
+						<div style={{ zIndex: aboveChatZIndex }} className="absolute inset-e-3 max-w-[calc(100%-1.5rem)] top-1 flex justify-end">
 							<SubtreeFindBar stores={findStores} />
 						</div>
 						<ScrollArea ref={scrollAreaRef} className="h-full">

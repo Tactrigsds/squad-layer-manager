@@ -115,100 +115,105 @@ export function SubtreeFindBar({ stores, className, defaultOpen = false, hotkey 
 			style={{ zIndex }}
 			// the bar sits inside the searched subtree often enough that indexing itself would be a live hazard
 			{...{ [Find.IGNORE_ATTR]: '' }}
-			className={cn('flex items-center gap-1 rounded-md border bg-background p-1 shadow-md', className)}
+			className={cn('flex min-w-0 max-w-full flex-wrap items-center gap-1 rounded-md border bg-background p-1 shadow-md', className)}
 		>
-			<Icons.Search className="ms-1 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-			{/* deliberately not type="search": that gives escape a native meaning (chrome cancels the field, and can
+			{/* the basis leaves the input about 5rem before the buttons wrap onto a second row */}
+			<div className="flex min-w-0 grow basis-44 items-center gap-1">
+				<Icons.Search className="ms-1 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+				{/* deliberately not type="search": that gives escape a native meaning (chrome cancels the field, and can
 			    take the keystroke before any listener sees it) which competes with escape dismissing the bar. It also
 			    draws a clear widget duplicating the close button. */}
-			<input
-				ref={inputRef}
-				type="text"
-				aria-label={tr.text(SF_Msgs.label())}
-				placeholder={tr.text(SF_Msgs.placeholder())}
-				defaultValue=""
-				spellCheck={false}
-				autoComplete="off"
-				onInput={(e) => FindFrame.Actions.setQuery(stores, e.currentTarget.value)}
-				onKeyDown={onKeyDown}
-				className={cn(
-					'h-7 w-40 min-w-0 bg-transparent px-1 text-sm outline-none placeholder:text-muted-foreground',
-					empty && 'text-destructive',
-				)}
-			/>
-			<span
-				aria-live="polite"
-				className={cn('min-w-16 shrink-0 text-end text-xs tabular-nums', empty ? 'text-destructive' : 'text-muted-foreground')}
-			>
-				{counter === null
-					? null
-					: counter.total === 0
-						? tr.text(SF_Msgs.noMatches())
-						: tr.text(
-								counter.truncated
-									? SF_Msgs.counterTruncated(counter.current, counter.total)
-									: SF_Msgs.counter(counter.current, counter.total),
-							)}
-			</span>
-			<Button
-				type="button"
-				size="icon"
-				variant={caseSensitive ? 'secondary' : 'ghost'}
-				aria-pressed={caseSensitive}
-				title={tr.text(SF_Msgs.caseSensitive())}
-				aria-label={tr.text(SF_Msgs.caseSensitive())}
-				className="h-7 w-7"
-				onClick={() => FindFrame.Actions.setCaseSensitive(stores, !caseSensitive)}
-			>
-				<Icons.CaseSensitive className="h-4 w-4" />
-			</Button>
-			<Button
-				type="button"
-				size="icon"
-				variant={wholeWord ? 'secondary' : 'ghost'}
-				aria-pressed={wholeWord}
-				title={tr.text(SF_Msgs.wholeWord())}
-				aria-label={tr.text(SF_Msgs.wholeWord())}
-				className="h-7 w-7"
-				onClick={() => FindFrame.Actions.setWholeWord(stores, !wholeWord)}
-			>
-				<Icons.WholeWord className="h-4 w-4" />
-			</Button>
-			<Button
-				type="button"
-				size="icon"
-				variant="ghost"
-				disabled={!counter || counter.total === 0}
-				aria-label={tr.text(SF_Msgs.previous())}
-				title={tr.text(SF_Msgs.previous())}
-				className="h-7 w-7"
-				onClick={() => FindFrame.Actions.prev(stores)}
-			>
-				<Icons.ChevronUp className="h-4 w-4" />
-			</Button>
-			<Button
-				type="button"
-				size="icon"
-				variant="ghost"
-				disabled={!counter || counter.total === 0}
-				aria-label={tr.text(SF_Msgs.next())}
-				title={tr.text(SF_Msgs.next())}
-				className="h-7 w-7"
-				onClick={() => FindFrame.Actions.next(stores)}
-			>
-				<Icons.ChevronDown className="h-4 w-4" />
-			</Button>
-			<Button
-				type="button"
-				size="icon"
-				variant="ghost"
-				aria-label={tr.text(SF_Msgs.closeBar())}
-				title={tr.text(SF_Msgs.closeBar())}
-				className="h-7 w-7"
-				onClick={() => FindFrame.Actions.close(stores)}
-			>
-				<Icons.X className="h-4 w-4" />
-			</Button>
+				<input
+					ref={inputRef}
+					type="text"
+					aria-label={tr.text(SF_Msgs.label())}
+					placeholder={tr.text(SF_Msgs.placeholder())}
+					defaultValue=""
+					spellCheck={false}
+					autoComplete="off"
+					onInput={(e) => FindFrame.Actions.setQuery(stores, e.currentTarget.value)}
+					onKeyDown={onKeyDown}
+					className={cn(
+						'h-7 w-40 min-w-0 grow bg-transparent px-1 text-sm outline-none placeholder:text-muted-foreground',
+						empty && 'text-destructive',
+					)}
+				/>
+				<span
+					aria-live="polite"
+					className={cn('min-w-16 shrink-0 text-end text-xs tabular-nums', empty ? 'text-destructive' : 'text-muted-foreground')}
+				>
+					{counter === null
+						? null
+						: counter.total === 0
+							? tr.text(SF_Msgs.noMatches())
+							: tr.text(
+									counter.truncated
+										? SF_Msgs.counterTruncated(counter.current, counter.total)
+										: SF_Msgs.counter(counter.current, counter.total),
+								)}
+				</span>
+			</div>
+			<div className="ms-auto flex shrink-0 items-center gap-1">
+				<Button
+					type="button"
+					size="icon"
+					variant={caseSensitive ? 'secondary' : 'ghost'}
+					aria-pressed={caseSensitive}
+					title={tr.text(SF_Msgs.caseSensitive())}
+					aria-label={tr.text(SF_Msgs.caseSensitive())}
+					className="h-7 w-7"
+					onClick={() => FindFrame.Actions.setCaseSensitive(stores, !caseSensitive)}
+				>
+					<Icons.CaseSensitive className="h-4 w-4" />
+				</Button>
+				<Button
+					type="button"
+					size="icon"
+					variant={wholeWord ? 'secondary' : 'ghost'}
+					aria-pressed={wholeWord}
+					title={tr.text(SF_Msgs.wholeWord())}
+					aria-label={tr.text(SF_Msgs.wholeWord())}
+					className="h-7 w-7"
+					onClick={() => FindFrame.Actions.setWholeWord(stores, !wholeWord)}
+				>
+					<Icons.WholeWord className="h-4 w-4" />
+				</Button>
+				<Button
+					type="button"
+					size="icon"
+					variant="ghost"
+					disabled={!counter || counter.total === 0}
+					aria-label={tr.text(SF_Msgs.previous())}
+					title={tr.text(SF_Msgs.previous())}
+					className="h-7 w-7"
+					onClick={() => FindFrame.Actions.prev(stores)}
+				>
+					<Icons.ChevronUp className="h-4 w-4" />
+				</Button>
+				<Button
+					type="button"
+					size="icon"
+					variant="ghost"
+					disabled={!counter || counter.total === 0}
+					aria-label={tr.text(SF_Msgs.next())}
+					title={tr.text(SF_Msgs.next())}
+					className="h-7 w-7"
+					onClick={() => FindFrame.Actions.next(stores)}
+				>
+					<Icons.ChevronDown className="h-4 w-4" />
+				</Button>
+				<Button
+					type="button"
+					size="icon"
+					variant="ghost"
+					aria-label={tr.text(SF_Msgs.closeBar())}
+					title={tr.text(SF_Msgs.closeBar())}
+					className="h-7 w-7"
+					onClick={() => FindFrame.Actions.close(stores)}
+				>
+					<Icons.X className="h-4 w-4" />
+				</Button>
+			</div>
 			{!supported && <span className="px-1 text-xs text-destructive">{tr.text(SF_Msgs.unsupported())}</span>}
 		</div>
 	)
