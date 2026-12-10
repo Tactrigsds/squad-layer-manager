@@ -182,6 +182,10 @@ export function flagCapturedBody(flagName: string, teamId: number): string {
 	return `Capture zone ${flagName} was fully captured by team ${teamId}`
 }
 
+export function logRadioPlaced(teamId: number): string {
+	return `LogSquad: Deployable Radio_USA spawned for team ${teamId} at location {0.00000, 0.00000, 0.00000}`
+}
+
 export function flagNeutralizedBody(flagName: string, teamId: number, previousTeamId: number): string {
 	return `Capture zone ${flagName} was neutralized by team ${teamId} (was owned by team ${previousTeamId})`
 }

@@ -1951,13 +1951,21 @@ async function processPendingEvent(state: State, pass: Pass, time: number, pendi
 			break
 		}
 
+		case 'FOB_RADIO_PLACED': {
+			resetTicketLedger(state, base.matchId)
+			TLG.onRadioPlaced(state.ticketLedger, pendingEvent.teamId)
+			break
+		}
+
 		case 'FLAG_CAPTURED': {
+			resetTicketLedger(state, base.matchId)
 			TLG.onFlagCaptured(state.ticketLedger, { time: base.time, flagName: pendingEvent.flagName, teamId: pendingEvent.teamId })
 			await emit(state, pass, { type: 'FLAG_CAPTURED', flagName: pendingEvent.flagName, teamId: pendingEvent.teamId, ...base })
 			break
 		}
 
 		case 'FLAG_NEUTRALIZED': {
+			resetTicketLedger(state, base.matchId)
 			TLG.onFlagNeutralized(state.ticketLedger, {
 				time: base.time,
 				flagName: pendingEvent.flagName,
@@ -2252,6 +2260,9 @@ async function reconcileTeamsUpdate(state: State, event: TeamsUpdateEvent, out: 
 		}
 		for (const { teamId, fromOpponent } of outcome.inferred.captures) {
 			await emitUnapplied(state, out, { type: 'FLAG_CAPTURE_INFERRED', teamId, fromOpponent, ...base })
+		}
+		for (const { teamId, count } of outcome.inferred.radios) {
+			for (let i = 0; i < count; i++) await emitUnapplied(state, out, { type: 'FOB_RADIO_LOST_INFERRED', teamId, ...base })
 		}
 		logInference(state, base.matchId, outcome.inferred)
 		logUnaccountedTickets(state, base.matchId, outcome.unaccounted)

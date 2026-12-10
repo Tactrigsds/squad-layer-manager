@@ -201,13 +201,6 @@ describe('chat-stream packets parse via RCON_EVENT_MATCHERS', () => {
 		expect(event).toMatchObject({ type: 'SQUAD_RENAMED', oldSquadName: 'BRAVO', newSquadName: `Squad ${p.squadId}` })
 	})
 
-	it('FLAG_CAPTURED and FLAG_NEUTRALIZED, with a flag name holding spaces and an apostrophe', async () => {
-		const captured = await expectEvent(() => emu.world.captureFlag(2, "Boar Hunter's Club"), 'FLAG_CAPTURED')
-		expect(captured).toMatchObject({ flagName: "Boar Hunter's Club", teamId: 2 })
-		const neutralized = await expectEvent(() => emu.world.neutralizeFlag(1, "Boar Hunter's Club"), 'FLAG_NEUTRALIZED')
-		expect(neutralized).toMatchObject({ flagName: "Boar Hunter's Club", teamId: 1, previousTeamId: 2 })
-	})
-
 	it('POSSESSED/UNPOSSESSED_ADMIN_CAMERA', async () => {
 		const p = emu.world.findPlayer('grey275')!
 		await expectEvent(() => emu.world.possessAdminCam(p), 'POSSESSED_ADMIN_CAMERA')
@@ -228,6 +221,19 @@ describe('log lines parse via LogEvents matchers', () => {
 		>
 		expect(chain.events.PLAYER_CONNECTED.playerIds.eos).toBe(p.eos)
 		expect(chain.events.PLAYER_JOIN_SUCCEEDED.player.usernameNoTag).toBe('joiner')
+		local.dispose()
+	})
+
+	it('FLAG_CAPTURED and FLAG_NEUTRALIZED, with a flag name holding spaces and an apostrophe', async () => {
+		const local = new Emulator()
+		local.logLines.length = 0
+		local.world.captureFlag(2, "Boar Hunter's Club")
+		local.world.neutralizeFlag(1, "Boar Hunter's Club")
+		const events = await collectLogEvents(local.logLines)
+		expect(events).toMatchObject([
+			{ type: 'FLAG_CAPTURED', flagName: "Boar Hunter's Club", teamId: 2 },
+			{ type: 'FLAG_NEUTRALIZED', flagName: "Boar Hunter's Club", teamId: 1, previousTeamId: 2 },
+		])
 		local.dispose()
 	})
 

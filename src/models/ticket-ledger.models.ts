@@ -23,8 +23,8 @@ import type * as SM from '@/models/squad.models'
 //
 // onPoll also reports every ticket change between consecutive polls that falls outside the explained range.
 //
-// Inference. A server that sends no capture lines over RCON still moves the tickets, and in a scored gamemode the
-// polls are enough to infer the flags. Nothing else raises a team's tickets, so a gain the log does not explain is
+// Inference. A server whose log has no capture lines still moves the tickets, and in a scored gamemode the polls are
+// enough to infer the flags. Nothing else raises a team's tickets, so a gain the log does not explain is
 // captures, as many of each captureTickets variant as add up to it. The window after an enemy capture that shows a
 // team losing a tick each interval is mercy bleed starting, and a window short of the ticks the open bleed predicts is
 // it stopping. Flag bleed is found from two ticks of the same size a clock interval apart, each in a window after one
@@ -32,6 +32,10 @@ import type * as SM from '@/models/squad.models'
 // a tick narrows the clock further. A team's rate changes at a tick when a capture happened since the last tick, or
 // when two ticks in a row disagree with it by the same amount. Inferred captures and mercy bleed stop once the server
 // is seen to send capture lines.
+//
+// A radio dug down with shovels logs no damage, so it never becomes a candidate. A window that leaves a team a radio's
+// cost unexplained, while the team has a radio placed and no candidate pending, is read as that many radios lost.
+// Layers whose flag bleed tick can reach a radio's cost (Skirmish) are left out.
 
 export const RADIO_TICKET_COST = 20
 
@@ -52,6 +56,9 @@ const MAX_UNTRACKED_LOSS = MAX_WINDOW_MS / 1000 + 5 + RADIO_TOLERANCE
 
 // how long a candidate waits for a poll to settle it, through RCON outages and polls without tickets
 const CANDIDATE_TTL_MS = 30_000
+
+// the most flags one team can have lost at a flag bleed tick, for the largest tick a layer's bleed can take
+const MAX_FLAGS_LOST = 10
 
 // how far a gain may be from a sum of capture gains, for the deaths the log places on the other side of a poll
 const CAPTURE_TOLERANCE = 3
@@ -116,6 +123,8 @@ export type State = {
 	lastInferredCapture: [Window | null, Window | null]
 	lastCaptureAt: number | null
 	lastResidual: [Residual | null, Residual | null]
+	// by team, radios placed this match and not yet confirmed or inferred lost
+	liveRadios: [number, number]
 }
 
 function initFlagBleed(): FlagBleed {
@@ -138,6 +147,7 @@ export function init(): State {
 		lastInferredCapture: [null, null],
 		lastCaptureAt: null,
 		lastResidual: [null, null],
+		liveRadios: [0, 0],
 	}
 }
 
@@ -155,6 +165,7 @@ export function resetForMatch(state: State, matchId: number, objectives: GLD.Obj
 	state.lastInferredCapture = [null, null]
 	state.lastCaptureAt = null
 	state.lastResidual = [null, null]
+	state.liveRadios = [0, 0]
 }
 
 function enemyOf(teamId: SM.TeamId): SM.TeamId {
@@ -207,6 +218,14 @@ export function deathTicketCost(victim: Pick<SM.Player, 'isCommander'> | null): 
 
 export function onLoss(state: State, loss: Loss) {
 	state.losses.push(loss)
+}
+
+export function onRadioPlaced(state: State, teamId: SM.TeamId) {
+	state.liveRadios[teamId - 1]++
+}
+
+function onRadiosLost(state: State, teamId: SM.TeamId, count: number) {
+	state.liveRadios[teamId - 1] = Math.max(0, state.liveRadios[teamId - 1] - count)
 }
 
 export function addCandidate(state: State, candidate: Candidate) {
@@ -315,8 +334,12 @@ export type Unaccounted = {
 // a capture worked out from a gain, at the end of the window it fell in
 export type InferredCapture = { teamId: SM.TeamId; fromOpponent: boolean; window: Window }
 
+// radios lost with no damage logged, at the end of the window they fell in
+export type InferredRadioLoss = { teamId: SM.TeamId; count: number; window: Window }
+
 export type Inference = {
 	captures: InferredCapture[]
+	radios: InferredRadioLoss[]
 	// time is the estimated tick the bleed started on or stopped after
 	mercy: { teamId: SM.TeamId; started: boolean; time: number }[]
 	flagBleed: { teamId: SM.TeamId; rate: number }[]
@@ -330,7 +353,7 @@ export type PollOutcome = { confirmed: Confirmation[]; unaccounted: Unaccounted[
 // after its deadline.
 export function onPoll(state: State, poll: Poll): PollOutcome {
 	const previous = state.polls.at(-1)
-	const inferred: Inference = { captures: [], mercy: [], flagBleed: [], flagClock: null }
+	const inferred: Inference = { captures: [], radios: [], mercy: [], flagBleed: [], flagClock: null }
 	if (previous && state.infers && !state.roundEnded) infer(state, previous, poll, inferred)
 	const confirmed = settleCandidates(state, poll)
 	const unaccounted: Unaccounted[] = []
@@ -347,6 +370,8 @@ export function onPoll(state: State, poll: Poll): PollOutcome {
 
 function infer(state: State, from: Poll, to: Poll, out: Inference) {
 	const w = { start: snapshotMid(from), end: snapshotMid(to) }
+	// before flag bleed, which would read a radio's cost as its rate changing
+	inferRadioLosses(state, from, to, w, out)
 	if (!state.serverSendsFlagEvents) {
 		inferCaptures(state, from, to, w, out)
 		for (const teamId of [1, 2] as const) inferMercy(state, teamId, residualIn(state, teamId, from, to), w, out)
@@ -377,6 +402,25 @@ function inferCaptures(state: State, from: Poll, to: Poll, w: Window, out: Infer
 		}
 		state.lastInferredCapture[teamId - 1] = w
 		state.lastCaptureAt = w.end
+	}
+}
+
+function inferRadioLosses(state: State, from: Poll, to: Poll, w: Window, out: Inference) {
+	if (w.end - w.start > MAX_WINDOW_MS) return
+	const perFlag = -(state.objectives?.flagBleed?.tickets ?? 0)
+	if (perFlag * MAX_FLAGS_LOST >= RADIO_TICKET_COST - RADIO_TOLERANCE) return
+	for (const teamId of [1, 2] as const) {
+		const live = state.liveRadios[teamId - 1]
+		if (live === 0) continue
+		// a pending candidate's own poll settles this loss
+		if (state.candidates.some((c) => c.teamId === teamId || c.teamId === null)) continue
+		const loss = residualIn(state, teamId, from, to)
+		if (loss === null) continue
+		const count = Math.min(live, Math.floor((loss + RADIO_TOLERANCE) / RADIO_TICKET_COST))
+		if (count === 0 || !coversRadios(loss, count)) continue
+		state.losses.push({ time: w.end, teamId, tickets: count * RADIO_TICKET_COST })
+		onRadiosLost(state, teamId, count)
+		out.radios.push({ teamId, count, window: w })
 	}
 }
 
@@ -568,6 +612,7 @@ function settleCandidates(state: State, poll: Poll): Confirmation[] {
 	for (const { actor, teamId } of confirmed) {
 		const { deadline } = settling.find((c) => c.actor === actor)!
 		state.losses.push({ time: deadline, teamId, tickets: RADIO_TICKET_COST })
+		onRadiosLost(state, teamId, 1)
 	}
 	return confirmed
 }

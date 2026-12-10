@@ -1610,10 +1610,11 @@ describe('PendingEvents', () => {
 		})
 	})
 
-	it('records flag captures and neutralizations from RCON', async () => {
+	it('records flag captures and neutralizations from the log', async () => {
 		const state = makeSyncedState([makePlayer('eos-a', 1)], [])
-		PendingEvents.onRconEvent(state, { type: 'FLAG_NEUTRALIZED', time: 1200, flagName: 'Fruit Farm', teamId: 2, previousTeamId: 1 })
-		PendingEvents.onRconEvent(state, { type: 'FLAG_CAPTURED', time: 1300, flagName: 'Fruit Farm', teamId: 2 })
+		const base = { chainID: 1, raw: '', flagName: 'Fruit Farm', teamId: 2 } as const
+		PendingEvents.onLogEvent(state, { type: 'FLAG_NEUTRALIZED', time: 1200, previousTeamId: 1, ...base })
+		PendingEvents.onLogEvent(state, { type: 'FLAG_CAPTURED', time: 1300, ...base })
 		PendingEvents.onLogEvent(state, makeUnknownLogEvent(1400))
 		const events = (await collect(state)).filter((e) => e.type === 'FLAG_CAPTURED' || e.type === 'FLAG_NEUTRALIZED')
 		expect(events).toMatchObject([

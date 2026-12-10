@@ -48,6 +48,7 @@ export const SERVER_EVENT_TYPE = z.enum([
 	'FLAG_CAPTURED',
 	'FLAG_NEUTRALIZED',
 	'FLAG_CAPTURE_INFERRED',
+	'FOB_RADIO_LOST_INFERRED',
 ])
 
 export type ServerEventType = z.infer<typeof SERVER_EVENT_TYPE>

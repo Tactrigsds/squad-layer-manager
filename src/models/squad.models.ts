@@ -1042,40 +1042,6 @@ export namespace RconEvents {
 		},
 	})
 
-	const FlagCapturedDef = eventDef('FLAG_CAPTURED', {
-		time: z.number(),
-		flagName: z.string(),
-		teamId: TeamIdSchema,
-	})
-
-	export type FlagCaptured = z.infer<(typeof FlagCapturedDef)['schema']>
-
-	export const FlagCapturedMatcher = createLogMatcher({
-		event: FlagCapturedDef,
-		regex: /Capture zone (.+) was fully captured by team ([12])/,
-		onMatch: (match) => ({ time: Date.now(), flagName: match[1], teamId: Number(match[2]) as TeamId }),
-	})
-
-	const FlagNeutralizedDef = eventDef('FLAG_NEUTRALIZED', {
-		time: z.number(),
-		flagName: z.string(),
-		teamId: TeamIdSchema,
-		previousTeamId: TeamIdSchema,
-	})
-
-	export type FlagNeutralized = z.infer<(typeof FlagNeutralizedDef)['schema']>
-
-	export const FlagNeutralizedMatcher = createLogMatcher({
-		event: FlagNeutralizedDef,
-		regex: /Capture zone (.+) was neutralized by team ([12]) \(was owned by team ([12])\)/,
-		onMatch: (match) => ({
-			time: Date.now(),
-			flagName: match[1],
-			teamId: Number(match[2]) as TeamId,
-			previousTeamId: Number(match[3]) as TeamId,
-		}),
-	})
-
 	export const matchers = [
 		ChatMessageMatcher,
 		PossessedAdminCameraMatcher,
@@ -1083,8 +1049,6 @@ export namespace RconEvents {
 		SquadCreatedMatcher,
 		PlayerBannedMatcher,
 		SquadRenamedMatcher,
-		FlagCapturedMatcher,
-		FlagNeutralizedMatcher,
 	] as const
 
 	export type Event = z.infer<(typeof matchers)[number]['event']['schema']>
@@ -1391,6 +1355,62 @@ export namespace LogEvents {
 				chainID: args[2],
 			}
 		},
+	})
+
+	const FlagCapturedDef = eventDef('FLAG_CAPTURED', {
+		...BaseEventProperties,
+		flagName: z.string(),
+		teamId: TeamIdSchema,
+	})
+
+	export type FlagCaptured = z.infer<(typeof FlagCapturedDef)['schema']>
+
+	export const FlagCapturedMatcher = createLogMatcher({
+		event: FlagCapturedDef,
+		regex: /^\[([0-9.:-]+)]\[([ 0-9]*)]LogSquad: Capture zone (.+) was fully captured by team ([12])/,
+		onMatch: (args) => ({
+			raw: args[0],
+			time: parseTimestamp(args[1]),
+			chainID: args[2],
+			flagName: args[3],
+			teamId: Number(args[4]) as TeamId,
+		}),
+	})
+
+	const FlagNeutralizedDef = eventDef('FLAG_NEUTRALIZED', {
+		...BaseEventProperties,
+		flagName: z.string(),
+		teamId: TeamIdSchema,
+		previousTeamId: TeamIdSchema,
+	})
+
+	export type FlagNeutralized = z.infer<(typeof FlagNeutralizedDef)['schema']>
+
+	export const FlagNeutralizedMatcher = createLogMatcher({
+		event: FlagNeutralizedDef,
+		regex: /^\[([0-9.:-]+)]\[([ 0-9]*)]LogSquad: Capture zone (.+) was neutralized by team ([12]) \(was owned by team ([12])\)/,
+		onMatch: (args) => ({
+			raw: args[0],
+			time: parseTimestamp(args[1]),
+			chainID: args[2],
+			flagName: args[3],
+			teamId: Number(args[4]) as TeamId,
+			previousTeamId: Number(args[5]) as TeamId,
+		}),
+	})
+
+	// a FOB radio, placed by a player or preplaced by the layer. Only the line before it names the radio's actor.
+	const FobRadioPlacedDef = eventDef('FOB_RADIO_PLACED', {
+		...BaseEventProperties,
+		teamId: TeamIdSchema,
+	})
+
+	export type FobRadioPlaced = z.infer<(typeof FobRadioPlacedDef)['schema']>
+
+	export const FobRadioPlacedMatcher = createLogMatcher({
+		event: FobRadioPlacedDef,
+		regex: /^\[([0-9.:-]+)]\[([ 0-9]*)]LogSquad: Deployable (?:Radio_\w+|Team[12]PreplacedFOBRadio) spawned for team ([12]) /,
+		onMatch: (args) => ({ raw: args[0], time: parseTimestamp(args[1]), chainID: args[2], teamId: Number(args[3]) as TeamId }),
 	})
 
 	export const AdminEndedMatchDef = eventDef('ADMIN_ENDED_MATCH', {
@@ -2049,6 +2069,9 @@ export namespace LogEvents {
 		DeployableHealthChangedMatcher,
 		VehicleEnteredMatcher,
 		VehicleExitedMatcher,
+		FlagCapturedMatcher,
+		FlagNeutralizedMatcher,
+		FobRadioPlacedMatcher,
 		UnknownEventMatcher,
 	] as const
 
@@ -2092,6 +2115,9 @@ export namespace LogEvents {
 		| DeployableHealthChanged
 		| VehicleEntered
 		| VehicleExited
+		| FlagCaptured
+		| FlagNeutralized
+		| FobRadioPlaced
 		| UnknownEvent
 
 	const TIMESTAMP = /^(\d{4})\.(\d{2})\.(\d{2})-(\d{2})\.(\d{2})\.(\d{2}):(\d{3})$/

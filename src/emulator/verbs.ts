@@ -300,6 +300,16 @@ export async function execute<V extends SB.SandboxVerb>(host: SandboxHost, verb:
 			world.tickets[teamId - 1] += tickets
 			return `team ${teamId} gained ${tickets} tickets`
 		}
+		case 'lose-tickets': {
+			const { teamId, tickets } = input as SB.SandboxVerbInput<'lose-tickets'>
+			world.tickets[teamId - 1] = Math.max(0, world.tickets[teamId - 1] - tickets)
+			return `team ${teamId} lost ${tickets} tickets`
+		}
+		case 'place-radio': {
+			const { teamId } = input as SB.SandboxVerbInput<'place-radio'>
+			world.placeRadio(teamId)
+			return `team ${teamId} placed a FOB radio`
+		}
 		case 'end': {
 			const { winnerTeamId } = input as SB.SandboxVerbInput<'end'>
 			host.emu.endMatchAndRoll(winnerTeamId ? { winnerTeamId } : undefined)

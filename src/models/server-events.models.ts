@@ -338,6 +338,14 @@ export type FlagCaptureInferred = {
 } & Base
 export const FLAG_CAPTURE_INFERRED_META = meta<FlagCaptureInferred>()
 
+// A FOB radio of the team's that the ticket ledger worked out was lost from the team's tickets, with no damage logged
+// that would name it, as when it is dug down with shovels. It happened since the poll before the one at `time`.
+export type FobRadioLostInferred = {
+	type: 'FOB_RADIO_LOST_INFERRED'
+	teamId: SM.TeamId
+} & Base
+export const FOB_RADIO_LOST_INFERRED_META = meta<FobRadioLostInferred>()
+
 export type PlayerKicked<P = SM.PlayerId> = {
 	type: 'PLAYER_KICKED'
 	reason?: string
@@ -587,6 +595,7 @@ export type Event<P = SM.PlayerId> =
 	| FlagCaptured
 	| FlagNeutralized
 	| FlagCaptureInferred
+	| FobRadioLostInferred
 	| IngameVoteStarted
 	| NewGame
 	| Reset
@@ -801,6 +810,7 @@ export const TicketsChangedSchema = event('TICKETS_CHANGED', { team1Tickets: z.n
 export const QueueChangedSchema = event('QUEUE_CHANGED', { publicQueue: z.number(), reservedQueue: z.number() })
 export const FlagCapturedSchema = event('FLAG_CAPTURED', { flagName: z.string(), teamId: SM.TeamIdSchema })
 export const FlagCaptureInferredSchema = event('FLAG_CAPTURE_INFERRED', { teamId: SM.TeamIdSchema, fromOpponent: z.boolean() })
+export const FobRadioLostInferredSchema = event('FOB_RADIO_LOST_INFERRED', { teamId: SM.TeamIdSchema })
 export const FlagNeutralizedSchema = event('FLAG_NEUTRALIZED', {
 	flagName: z.string(),
 	teamId: SM.TeamIdSchema,
@@ -849,6 +859,7 @@ export const EventSchema = z.discriminatedUnion('type', [
 	FlagCapturedSchema,
 	FlagNeutralizedSchema,
 	FlagCaptureInferredSchema,
+	FobRadioLostInferredSchema,
 ])
 
 // The schemas above and the `Event` union have to describe the same shape, but neither can be derived from the
@@ -900,6 +911,7 @@ export const EVENT_META = {
 	FLAG_CAPTURED: FLAG_CAPTURED_META,
 	FLAG_NEUTRALIZED: FLAG_NEUTRALIZED_META,
 	FLAG_CAPTURE_INFERRED: FLAG_CAPTURE_INFERRED_META,
+	FOB_RADIO_LOST_INFERRED: FOB_RADIO_LOST_INFERRED_META,
 	// checked per key rather than against one widened EventMeta, so a declaration whose extractor reads a field
 	// its own event does not have fails here
 } satisfies { [K in Event['type']]: EventMeta<Extract<Event<AnyPlayer>, { type: K }>> }
