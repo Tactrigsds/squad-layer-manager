@@ -67,12 +67,12 @@ function ServerChatEvents(props: {
 
 	return (
 		<div ref={findScopeRef} className={cn(props.className, 'h-full relative flex flex-col @container')}>
-			<div style={{ zIndex: feedControlsZIndex }} className="absolute inset-e-3 top-1 flex items-start gap-1">
+			<div style={{ zIndex: feedControlsZIndex }} className="absolute inset-e-3 max-w-[calc(100%-1.5rem)] top-1 flex items-start gap-1">
 				<SubtreeFindBar stores={findStores} />
 				<WrapLinesToggle
 					wrap={wrapLines}
 					onToggle={() => ChatPrt.Actions.setWrapLines({ chat: props.stores.squadServer! }, !wrapLines)}
-					className="h-7 w-7 max-phone:size-(--ctl-sm) shadow-md"
+					className="h-7 w-7 shrink-0 max-phone:size-(--ctl-sm) shadow-md"
 				/>
 				{selectedMatchOrdinal === null && <VoteBox stores={props.stores} className="max-w-[calc(100cqw-5rem)]" />}
 			</div>

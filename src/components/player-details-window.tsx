@@ -234,7 +234,7 @@ function FramelessPlayerDetails({ playerId }: { playerId: string }) {
 					<EventFilterSelect variant="ghost" value={feed} onValueChange={setFeed} />
 				</div>
 				<div ref={findScopeRef} data-nowrap={wrapLines ? undefined : ''} className="relative flex min-h-0 flex-1 flex-col">
-					<div style={{ zIndex: findBarZIndex }} className="absolute inset-e-3 top-1">
+					<div style={{ zIndex: findBarZIndex }} className="absolute inset-e-3 max-w-[calc(100%-1.5rem)] top-1 flex justify-end">
 						<SubtreeFindBar stores={findStores} />
 					</div>
 					<HistoryEvents query={eventsQuery} showTotal={false} linkable className="flex min-h-0 flex-1 flex-col gap-1" />
@@ -633,7 +633,7 @@ function FramedPlayerDetails({ playerId, stores }: { playerId: string; stores: N
 						</Button>
 					)}
 					{/* after the load-older strip, which shares its z-index, so the find trigger stays clickable over it */}
-					<div style={{ zIndex: aboveChatZIndex }} className="absolute inset-e-3 top-1">
+					<div style={{ zIndex: aboveChatZIndex }} className="absolute inset-e-3 max-w-[calc(100%-1.5rem)] top-1 flex justify-end">
 						<SubtreeFindBar stores={findStores} />
 					</div>
 				</div>

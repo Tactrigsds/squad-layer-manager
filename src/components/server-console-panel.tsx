@@ -158,12 +158,15 @@ export function ServerConsolePanel({ stores, className }: { stores: ConsoleFrame
 				</Button>
 			</div>
 			<div ref={findScopeRef} className="relative min-h-0 grow bg-muted/30">
-				<div style={{ zIndex: outputControlsZIndex }} className="absolute inset-e-3 top-2 flex items-start gap-1">
+				<div
+					style={{ zIndex: outputControlsZIndex }}
+					className="absolute inset-e-3 max-w-[calc(100%-1.5rem)] top-2 flex items-start gap-1"
+				>
 					<SubtreeFindBar stores={findStores} />
 					<WrapLinesToggle
 						wrap={wrap}
 						onToggle={() => ConsoleFrame.Actions.setWrap(stores, !wrap)}
-						className="h-7 w-7 max-phone:size-(--ctl-sm) shadow-md"
+						className="h-7 w-7 shrink-0 max-phone:size-(--ctl-sm) shadow-md"
 					/>
 				</div>
 				<ScrollArea ref={scrollAreaRef} role="tabpanel" aria-label={tr.text(SC_Msgs.tabOutput(tab))} className="h-full">
