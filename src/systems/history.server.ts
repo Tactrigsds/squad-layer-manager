@@ -325,6 +325,8 @@ async function playersPage(ctx: QueryCtx, resolved: Resolved, query: HQ.Query, p
 		group: HQ.groupPlayerRefs(query),
 		displayGrouping: query.grouping,
 		minMatches: query.minMatches,
+		incidents: HQ.incidentFilter(query),
+		minIncidents: query.minIncidents,
 		sort: HQ.playerSort(query),
 		limit: HQ.PAGE_SIZES.players,
 		offset: page * HQ.PAGE_SIZES.players,
@@ -363,6 +365,7 @@ async function matchesPage(ctx: QueryCtx, resolved: Resolved, query: HQ.Query, p
 		setByNames: setByNames(ctx, matches),
 		// keyed by match id, since a row toMatchDetails drops has no details to hang a count on
 		eventCounts: res.events,
+		incidentCounts: res.incidents,
 		total: res.total,
 	}
 }
@@ -372,6 +375,7 @@ function matchRows(res: Extract<Awaited<ReturnType<typeof matchesPage>>, { code:
 	return res.matches.map((details) => ({
 		details,
 		events: res.eventCounts[details.historyEntryId] ?? 0,
+		incidents: res.incidentCounts[details.historyEntryId] ?? 0,
 		setBy: MatchSummary.setByText(details.layerSource, res.setByNames),
 	}))
 }

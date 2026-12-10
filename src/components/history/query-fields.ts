@@ -44,8 +44,14 @@ export type FieldKey =
 	| 'voteVoters'
 	| 'voteChoice'
 	| 'voteWinner'
+	| 'reasons'
+	| 'reasonKind'
+	| 'actionScope'
+	| 'actionBy'
+	| 'minIncidents'
+	| 'incidents'
 
-export type FieldGroup = 'events' | 'vote' | 'match' | 'layer' | 'players'
+export type FieldGroup = 'events' | 'vote' | 'action' | 'match' | 'layer' | 'players'
 
 export type RangeBoundKey =
 	| 'ticketDiffMin'
@@ -60,6 +66,8 @@ export type RangeBoundKey =
 	| 'deathsMax'
 	| 'killDiffMin'
 	| 'killDiffMax'
+	| 'incidentsMin'
+	| 'incidentsMax'
 
 // how the chip edits: which control opens in its popover
 export type FieldControl =
@@ -69,7 +77,7 @@ export type FieldControl =
 	| { kind: 'event-types' }
 	| { kind: 'enum'; options: readonly string[] }
 	// SLM users or players, picked the way the scope block picks them
-	| { kind: 'users'; field: 'setByUsers' }
+	| { kind: 'users'; field: 'setByUsers' | 'actionBy' }
 	| { kind: 'players'; field: 'setByPlayers' }
 	// the same list, picked several at a time. Names its query field because the key is the plural and the
 	// control has to read the list off it
@@ -84,12 +92,14 @@ export type FieldControl =
 	// a vehicle type or a deployable type, whose options come from the layer data
 	| { kind: 'target-type' }
 	// names its query field for the same reason the range does: the control is no longer one-of-a-kind
-	| { kind: 'number'; field: 'minMatches' | 'matchId'; min?: number }
+	| { kind: 'number'; field: 'minMatches' | 'minIncidents' | 'matchId'; min?: number }
 	// a pair of query fields edited as one row, named here because the field's own key is neither of them
 	| { kind: 'number-range'; min: RangeBoundKey; max: RangeBoundKey; unit?: string }
 	// a grouping and the groups of it, edited as one row (`grouping` and `groups`)
 	| { kind: 'player-groups' }
 	| { kind: 'bm-flags' }
+	// the admin message shorthands' labels, picked several at a time
+	| { kind: 'shorthands' }
 
 export type FieldDef = {
 	key: FieldKey
@@ -145,12 +155,33 @@ export const FIELD_DEFS: Record<FieldKey, FieldDef> = {
 	voteVoters: { key: 'voteVoters', group: 'vote', control: { kind: 'enum', options: V.VOTER_TYPE.options } },
 	voteChoice: { key: 'voteChoice', group: 'vote', control: { kind: 'text' } },
 	voteWinner: { key: 'voteWinner', group: 'vote', control: { kind: 'text' } },
+	reasons: { key: 'reasons', group: 'action', control: { kind: 'shorthands' } },
+	reasonKind: { key: 'reasonKind', group: 'action', control: { kind: 'enum', options: HQ.ACTION_REASON_KINDS } },
+	actionScope: {
+		key: 'actionScope',
+		group: 'action',
+		control: { kind: 'enum', options: HQ.ACTION_SCOPES },
+		onlyFor: ['events', 'matches'],
+	},
+	actionBy: { key: 'actionBy', group: 'action', control: { kind: 'users', field: 'actionBy' } },
+	minIncidents: {
+		key: 'minIncidents',
+		group: 'action',
+		control: { kind: 'number', field: 'minIncidents', min: 1 },
+		onlyFor: ['players'],
+	},
+	incidents: {
+		key: 'incidents',
+		group: 'action',
+		control: { kind: 'number-range', min: 'incidentsMin', max: 'incidentsMax' },
+		onlyFor: ['matches'],
+	},
 }
 
 const GROUP_ORDER: Record<HQ.ResultType, readonly FieldGroup[]> = {
-	events: ['events', 'vote', 'layer', 'match', 'players'],
-	players: ['players', 'events', 'vote', 'layer', 'match'],
-	matches: ['match', 'layer', 'events', 'vote', 'players'],
+	events: ['events', 'action', 'vote', 'layer', 'match', 'players'],
+	players: ['players', 'action', 'events', 'vote', 'layer', 'match'],
+	matches: ['match', 'layer', 'events', 'action', 'vote', 'players'],
 }
 
 // What the rail shows for a result type before anything is asked for: the fields that type's questions are
@@ -198,7 +229,15 @@ export function isSet(query: HQ.Query, key: FieldKey): boolean {
 	const control = FIELD_DEFS[key].control
 	if (control.kind === 'number-range') return query[control.min] !== undefined || query[control.max] !== undefined
 	if (key === 'groups') return query.grouping !== undefined
-	if (key === 'types' || key === 'outcomes' || key === 'setByUsers' || key === 'setByPlayers' || key === 'bmFlags')
+	if (
+		key === 'types' ||
+		key === 'outcomes' ||
+		key === 'setByUsers' ||
+		key === 'setByPlayers' ||
+		key === 'bmFlags' ||
+		key === 'reasons' ||
+		key === 'actionBy'
+	)
 		return (query[key]?.length ?? 0) > 0
 	// every field but the ranges names its own query field, which is what Extract picks out here
 	return query[key as Extract<FieldKey, keyof HQ.Query>] !== undefined

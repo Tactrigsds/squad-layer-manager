@@ -206,6 +206,7 @@ export const descriptions = {
 	warn: t('Warn a player'),
 	listMessageShorthands: t('List the configured message shorthands and their keywords'),
 	warnSquad: t('Warn every member of a squad'),
+	stalk: t('Summarize the admin actions taken against a player in the last 30 days'),
 	kill: t('Kill a player'),
 	killSquad: t('Kill every member of a squad'),
 	removeFromSquad: t('Remove a player from their squad'),
@@ -492,6 +493,27 @@ export const personalTokenRejected = def(
 export const noShorthandsConfigured = def('No message shorthands are configured')
 
 export const warned = def('Warned {username}: "{message}"', (username: string | undefined, message: string) => ({ username, message }))
+
+export const stalkNone = def(
+	'{name}, last {days, plural, one {# day} other {# days}}: no admin actions.',
+	(name: string, days: number) => ({ name, days }),
+)
+
+export const stalkHead = def(
+	'{name}, last {days, plural, one {# day} other {# days}}, {scope, select, all {all servers} other {this server}}: {counts}',
+	(name: string, days: number, scope: 'all' | 'this', counts: string) => ({ name, days, scope, counts }),
+)
+
+export const stalkFlags = def('Flags: {flags}', (flags: string) => ({ flags }))
+
+export const stalkNoFlags = def('Flags: none')
+
+export const stalkReasons = def('Reasons: {reasons}', (reasons: string) => ({ reasons }))
+
+// one recent incident: how long ago, what it was, and who took it
+export const stalkEntry = def('{age} {action} ({admins})', (age: string, action: string, admins: string) => ({ age, action, admins }))
+
+export const stalkMore = def('+{count} more in SLM', (count: number) => ({ count }))
 
 export const warnedSquad = def('Warned {squadLabel}: "{message}"', (squadLabel: string, message: string) => ({ squadLabel, message }))
 

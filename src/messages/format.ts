@@ -92,6 +92,12 @@ export function formatIntervalApprox(interval: number, locale?: string) {
 	return durationFormat(locale ?? I18n.getAmbientLocale(), 'long').format({ [`${unit}s`]: Math.abs(value) })
 }
 
+// "3m", "2d": formatIntervalApprox in the narrowest style, for a chat line
+export function formatIntervalApproxCompact(interval: number, locale?: string) {
+	const [unit, value] = approxUnit(interval)
+	return durationFormat(locale ?? I18n.getAmbientLocale(), 'narrow').format({ [`${unit}s`]: Math.abs(value) })
+}
+
 const DATE_FORMATS = {
 	dateTime: { dateStyle: 'medium', timeStyle: 'short' },
 	dateTime24: { dateStyle: 'medium', timeStyle: 'short', hourCycle: 'h23' },

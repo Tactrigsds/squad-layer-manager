@@ -27,6 +27,9 @@ export const CHAT_CHANNELS = SM.CHAT_CHANNEL_TYPE.options
 export const PLAYER_ROLES = ['attacker', 'victim'] as const
 export type PlayerRole = (typeof PLAYER_ROLES)[number]
 
+export const ACTION_REASON_KINDS = ['shorthand', 'freeform'] as const
+export const ACTION_SCOPES = ['players', 'squad', 'admins'] as const
+
 export const STEAM64_RE = /^7656\d{13}$/
 // eos and epic ids share this shape
 export const EOS_ID_RE = /^[0-9a-f]{32}$/i
@@ -79,6 +82,8 @@ export const DYNAMIC_ENUM_SOURCES = [
 	'vehicles',
 	'targetTypes',
 	'bmFlags',
+	// the message shorthands' labels
+	'shorthands',
 ] as const
 export type DynamicEnumSource = (typeof DYNAMIC_ENUM_SOURCES)[number]
 
@@ -185,7 +190,20 @@ export const COLUMN_DEFS = {
 	// "contains".
 	'vote.choice': { key: 'vote.choice', domain: { kind: 'text' } },
 	'vote.winner': { key: 'vote.winner', domain: { kind: 'text' } },
+	// What an admin action says about itself (AppEvents.ActionFactRole). Only the actions that can carry a message
+	// shorthand have these, so they read as false against everything else. `action.reason` is the shorthand's label,
+	// `action.reasonKind` whether one was used, and `action.scope` who a warn was aimed at. `action.by` is the admin who
+	// took the action, an in-game admin matching through their linked steam account.
+	'action.reason': { key: 'action.reason', domain: { kind: 'dynamic-enum', source: 'shorthands' } },
+	'action.reasonKind': { key: 'action.reasonKind', domain: { kind: 'enum', options: ACTION_REASON_KINDS } },
+	'action.scope': { key: 'action.scope', domain: { kind: 'enum', options: ACTION_SCOPES } },
+	'action.by': { key: 'action.by', domain: { kind: 'user' } },
+	// the admin actions taken against players in the match, counted as the action timeline counts them
+	'match.incidents': { key: 'match.incidents', domain: { kind: 'number' } },
 } as const satisfies Record<string, { key: string; domain: ColumnDomain }>
+
+export const ACTION_COLUMN_KEYS = ['action.reason', 'action.reasonKind', 'action.scope', 'action.by'] as const
+export type ActionColumnKey = (typeof ACTION_COLUMN_KEYS)[number]
 
 // Faction and unit are matched against both sides at once: historically "was RGF in this match" is the
 // question worth asking, where "was RGF specifically team 1" is close to meaningless, since the slot a side
@@ -391,12 +409,23 @@ export function* walkNodes(node: Node): IterableIterator<Node> {
 
 const EpochMs = z.number().int().nonnegative()
 
-export const PLAYER_SORT_COLUMNS = ['matches', 'kills', 'deaths', 'teamkills', 'chatMessages', 'lastSeen'] as const
+export const PLAYER_SORT_COLUMNS = [
+	'matches',
+	'kills',
+	'deaths',
+	'teamkills',
+	'chatMessages',
+	'lastSeen',
+	'incidents',
+	'warns',
+	'kicks',
+	'timeouts',
+] as const
 export type PlayerSortColumn = (typeof PLAYER_SORT_COLUMNS)[number]
 
 // The measures a match can be ordered by. Only the ones the engine can order in sql: the events count is
 // gathered per page, after the ordering has already decided which page that is.
-export const MATCH_SORT_COLUMNS = ['id', 'time', 'duration', 'ticketDiff', 'kills', 'killDiff'] as const
+export const MATCH_SORT_COLUMNS = ['id', 'time', 'duration', 'ticketDiff', 'kills', 'killDiff', 'incidents'] as const
 export type MatchSortColumn = (typeof MATCH_SORT_COLUMNS)[number]
 
 const QueryFieldsSchema = z.object({
@@ -484,6 +513,17 @@ const QueryFieldsSchema = z.object({
 	voteVoters: V.VOTER_TYPE.optional(),
 	voteChoice: z.string().optional(),
 	voteWinner: z.string().optional(),
+	// the action.* columns. On the players result type they narrow which incidents a row counts, not which rows show
+	// (see incidentFilter)
+	reasons: z.array(z.string()).optional(),
+	reasonKind: z.enum(ACTION_REASON_KINDS).optional(),
+	actionScope: z.enum(ACTION_SCOPES).optional(),
+	actionBy: z.array(z.string()).optional(),
+	// players result type: hide players with fewer incidents than this
+	minIncidents: z.number().int().positive().optional(),
+	// bounds on match.incidents
+	incidentsMin: z.number().int().nonnegative().optional(),
+	incidentsMax: z.number().int().nonnegative().optional(),
 
 	// one field for all three tabs, read through playerSort/matchSort: the tabs are views over one query, so
 	// a sort set on one carries into the next and falls back where its column means nothing there
@@ -764,6 +804,43 @@ export function activityLogQuery(args: { serverId: string; matchId: number; feed
 	}
 }
 
+// the server's state rather than what anyone did, which says nothing about the moment around a player
+const SERVER_STATE_TYPES = [
+	'MAP_SET',
+	'QUEUE_CHANGED',
+	'QUEUE_UPDATED',
+	'LAYER_REQUEST_ADDED',
+	'LAYER_REQUEST_REMOVED',
+	'LAYER_REQUEST_CONSUMED',
+	'MATCH_LAYERS_RECONCILED',
+	'LAYER_GENERATED_WITHOUT_FILTERS',
+	'ROTATION_CHANGED',
+	'TICKETS_CHANGED',
+]
+
+/**
+ * The activity on a server up to `to` around one player: every event that involved the player, and the other players'
+ * events through `feed`, less the server's queue, layer and ticket changes.
+ */
+export function playerContextQuery(args: {
+	playerId: string
+	serverIds: string[] | undefined
+	to: number
+	feed: CHAT.SecondaryFilterState
+}): Query {
+	const feed = feedFilterNode(args.feed)
+	const notServerState: Node = { type: 'nor', children: [comp('event.type', SERVER_STATE_TYPES)] }
+	const others: Node = feed ? { type: 'and', children: [feed, notServerState] } : notServerState
+	return {
+		...DEFAULT_QUERY,
+		type: 'events',
+		mode: 'advanced',
+		servers: args.serverIds,
+		to: args.to,
+		q: { type: 'or', children: [comp('player', [args.playerId]), others] },
+	}
+}
+
 // The one server every result can only have come from, where the query names exactly one. What lets a row
 // with no match of its own still offer the interactions that act on a server.
 export function soleServerId(query: Query): string | undefined {
@@ -941,6 +1018,12 @@ export function queryFilterNode(query: Query): Node {
 	if (query.voteVoters) children.push(comp('vote.voterType', [query.voteVoters]))
 	if (query.voteChoice) children.push(comp('vote.choice', [query.voteChoice]))
 	if (query.voteWinner) children.push(comp('vote.winner', [query.voteWinner]))
+	if (query.type !== 'players') {
+		if (query.reasons?.length) children.push(comp('action.reason', query.reasons))
+		if (query.reasonKind) children.push(comp('action.reasonKind', [query.reasonKind]))
+		if (query.actionScope) children.push(comp('action.scope', [query.actionScope]))
+		if (query.actionBy?.length) children.push(comp('action.by', query.actionBy))
+	}
 	if (query.outcomes?.length) children.push(comp('match.outcome', query.outcomes))
 	if (query.setBy) children.push(comp('match.setBy', [query.setBy]))
 	if (query.setByUsers?.length) children.push(comp('match.setByUser', query.setByUsers))
@@ -951,6 +1034,7 @@ export function queryFilterNode(query: Query): Node {
 	children.push(...rangeNodes('match.deaths', query.deathsMin, query.deathsMax))
 	children.push(...rangeNodes('match.killDiff', query.killDiffMin, query.killDiffMax))
 	children.push(...rangeNodes('match.duration', query.durationMin, query.durationMax))
+	children.push(...rangeNodes('match.incidents', query.incidentsMin, query.incidentsMax))
 	return { type: 'and', children }
 }
 
@@ -976,6 +1060,7 @@ export function eventsForPlayer(query: Query, playerId: string): Query {
 		grouping: undefined,
 		groups: undefined,
 		bmFlags: undefined,
+		minIncidents: undefined,
 	}
 }
 
@@ -1013,6 +1098,21 @@ export function groupPlayerRefs(query: Query): PlayerRowFilter {
 	}
 }
 
+/**
+ * Which incidents a players result row counts: the action fields, which on that result type narrow the counts rather
+ * than pick rows, since a row is made of the player's events in the game and an admin action is none of those.
+ */
+export type IncidentFilter = { reasons?: string[]; reasonKind?: (typeof ACTION_REASON_KINDS)[number]; actionBy?: string[] }
+
+export function incidentFilter(query: Query): IncidentFilter {
+	if (query.type !== 'players') return {}
+	return {
+		reasons: query.reasons?.length ? query.reasons : undefined,
+		reasonKind: query.reasonKind,
+		actionBy: query.actionBy?.length ? query.actionBy : undefined,
+	}
+}
+
 // -------- validation --------
 
 export type QueryProblem = { code: 'unknown-column'; column: string } | { code: 'invalid-node' }
@@ -1040,6 +1140,11 @@ export type PlayerRow = {
 	teamkills: number
 	chatMessages: number
 	lastSeen: number
+	// admin incidents against the player in range (see admin-incidents.models.ts): every counted kind, then three of them
+	incidents: number
+	warns: number
+	kicks: number
+	timeouts: number
 	// how many events the query matched for this player, which is what the row expands to show
 	events: number
 	// the player's group under the grouping the query names, or null when they are in none of its groups

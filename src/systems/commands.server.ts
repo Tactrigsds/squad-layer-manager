@@ -3,9 +3,11 @@ import * as Obj from '@/lib/object-utils'
 import * as Str from '@/lib/string-utils'
 import { assertNever } from '@/lib/type-guards'
 import * as ZodUtils from '@/lib/zod-utils'
+import * as AINC_Msgs from '@/messages/admin-incidents.messages'
 import * as AMS_Msgs from '@/messages/admin-message-shorthands.messages'
 import * as BB_Msgs from '@/messages/backburner.messages'
 import * as CMD_Msgs from '@/messages/command.messages'
+import * as MsgFmt from '@/messages/format'
 import * as MH_Msgs from '@/messages/match-history.messages'
 import * as RBAC_Msgs from '@/messages/rbac.messages'
 import * as SS_Msgs from '@/messages/server-state.messages'
@@ -13,6 +15,7 @@ import * as SRQ_Msgs from '@/messages/switch-requests.messages'
 import * as TSW_Msgs from '@/messages/teamswaps.messages'
 import * as USR_Msgs from '@/messages/users.messages'
 import * as V_Msgs from '@/messages/vote.messages'
+import * as AINC from '@/models/admin-incidents.models'
 import * as AMS from '@/models/admin-message-shorthands.models'
 import * as BB from '@/models/backburner.models'
 import * as BM from '@/models/battlemetrics.models'
@@ -34,9 +37,11 @@ import * as RBAC from '@/rbac.models'
 import type * as C from '@/server/context.ts'
 import * as Env from '@/server/env'
 import { initModule } from '@/server/logger'
+import * as AdminIncidents from '@/systems/admin-incidents.server'
 import * as Battlemetrics from '@/systems/battlemetrics.server'
 import * as CommandPrompts from '@/systems/command-prompts.server'
 import * as FilterEntity from '@/systems/filter-entity.server'
+import * as HistoryResolve from '@/systems/history-resolve.server'
 import * as LayerQueue from '@/systems/layer-queue.server'
 import * as MatchHistory from '@/systems/match-history.server'
 import * as PluginsSys from '@/systems/plugins.server'
@@ -129,6 +134,24 @@ function allCommandConfigs(): CMD.AnyCommandConfigs {
 }
 
 // What every message from a chat sender is handled against, whether it runs a command or answers a prompt.
+const DAY_MS = 24 * 60 * 60 * 1000
+const STALK_DAYS = 30
+const STALK_RECENT = 3
+
+// The names of the player's current BattleMetrics flags. Null when the integration is off or BattleMetrics cannot be
+// reached, so the rest of the summary still goes out.
+async function stalkFlagNames(ctx: CS.Ctx & CS.AbortSignal, ids: SM.PlayerIds.IdQuery<'eos'>): Promise<string[] | null> {
+	if (!Battlemetrics.isEnabled()) return null
+	try {
+		const [orgFlags, bmData] = await Promise.all([Battlemetrics.getOrgFlags(ctx), Battlemetrics.fetchSinglePlayerBmData(ctx, ids)])
+		if (!bmData) return null
+		return orgFlags.filter((f) => bmData.flagIds.includes(f.id)).map((f) => f.name)
+	} catch (err) {
+		log.warn({ err }, 'could not read the flags for a player summary')
+		return null
+	}
+}
+
 type ChatCtx = {
 	ctx: C.Db & C.ManagedServer & Partial<USR.Ctx> & SM.Ctx.Player
 	msg: SM.RconEvents.ChatMessage
@@ -1448,6 +1471,51 @@ const handlers: { [Id in CMD.CommandId]: (h: HandlerCtx, args: CMD.CommandArgs<I
 		return { code: 'ok' }
 	},
 
+	stalk: async (h, args) => {
+		const name = args.player.ids.username ?? SM.PlayerIds.getPlayerId(args.player.ids)
+		const user = h.ctx.user
+		// an in-game admin with no SLM account sees what the server they are on recorded
+		const [serverIds, flags] = await Promise.all([
+			user ? HistoryResolve.visibleServerIds({ ...h.ctx, user }) : [h.ctx.serverId],
+			stalkFlagNames(h.ctx, args.player.ids),
+		])
+		const summary = await AdminIncidents.summary(h.ctx, {
+			playerId: SM.PlayerIds.getPlayerId(args.player.ids),
+			serverIds,
+			since: Date.now() - STALK_DAYS * DAY_MS,
+			recent: STALK_RECENT,
+		})
+		const flagsLine = flags && h.ctx.tr.text(flags.length > 0 ? CMD_Msgs.stalkFlags(flags.join(', ')) : CMD_Msgs.stalkNoFlags())
+		const counted = AINC.COUNTED_KINDS.flatMap((kind) => {
+			const n = summary.kinds[kind]
+			return n ? [h.ctx.tr.text(AINC_Msgs.countOf(h.ctx.tr.text(AINC_Msgs.kindNames[kind]), n))] : []
+		})
+		if (counted.length === 0) {
+			await h.reply([h.ctx.tr.text(CMD_Msgs.stalkNone(name, STALK_DAYS)), ...(flagsLine ? [flagsLine] : [])].join('\n'))
+			return { code: 'ok' }
+		}
+		const lines = [h.ctx.tr.text(CMD_Msgs.stalkHead(name, STALK_DAYS, user ? 'all' : 'this', counted.join(', ')))]
+		if (flagsLine) lines.push(flagsLine)
+		const reasons = Object.entries(summary.reasons)
+			.sort((a, b) => b[1] - a[1])
+			.map(([reason, n]) => h.ctx.tr.text(AINC_Msgs.countOf(reason, n)))
+		if (reasons.length > 0) lines.push(h.ctx.tr.text(CMD_Msgs.stalkReasons(reasons.join(', '))))
+		const now = Date.now()
+		for (const incident of summary.recent) {
+			const action = [h.ctx.tr.text(AINC_Msgs.kindNames[incident.kind])]
+			const reasonCounts = Object.entries(incident.reasons)
+			for (const [reason, n] of reasonCounts) action.push(n > 1 ? `${reason} ${h.ctx.tr.text(AINC_Msgs.repeated(n))}` : reason)
+			if (reasonCounts.length === 0 && incident.actionCount > 1) action.push(h.ctx.tr.text(AINC_Msgs.repeated(incident.actionCount)))
+			const age = MsgFmt.formatIntervalApproxCompact(now - incident.startTime, h.ctx.tr.locale)
+			const admins = incident.actors.map((a) => a.name).join(', ')
+			lines.push(h.ctx.tr.text(CMD_Msgs.stalkEntry(age, action.join(' '), admins)))
+		}
+		const total = AINC.COUNTED_KINDS.reduce((sum, kind) => sum + (summary.kinds[kind] ?? 0), 0)
+		if (total > summary.recent.length) lines.push(h.ctx.tr.text(CMD_Msgs.stalkMore(total - summary.recent.length)))
+		await h.reply(lines.join('\n'))
+		return { code: 'ok' }
+	},
+
 	listMessageShorthands: async (h) => {
 		const shorthands = Settings.GLOBAL_SETTINGS.adminMessageShorthands
 		if (shorthands.length === 0) {
@@ -1476,7 +1544,10 @@ const handlers: { [Id in CMD.CommandId]: (h: HandlerCtx, args: CMD.CommandArgs<I
 		const applied = CMD.applyResolvedReason('warn', args.shorthand, SquadServerActions.messageVars({ squadName: squad.squadName }))
 		// squad warns carry the same @Squad tag the web squad warn box prepends
 		const message = AMS.renderAppliedReason(applied, { audienceTag: SM.squadWarnTag(squad) })
-		await SquadServerActions.warnPlayers(h.ctx, targetIds, message, ingameActor(h.sender), { reasonLabel: applied.label })
+		await SquadServerActions.warnPlayers(h.ctx, targetIds, message, ingameActor(h.sender), {
+			reasonLabel: applied.label,
+			audience: { type: 'squad', squad: { teamId: squad.teamId, squadId: squad.squadId, squadName: squad.squadName } },
+		})
 		const currentMatch = await MatchHistory.requireCurrentMatch(h.ctx)
 		const squadLabel = SM.squadAdminLabel(squad, MH.getTeamFaction(currentMatch, args.squad.teamId))
 		await h.reply(CMD_Msgs.warnedSquad(squadLabel, message))

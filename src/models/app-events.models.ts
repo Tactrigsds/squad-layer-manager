@@ -73,12 +73,29 @@ const event = <T extends string, S extends z.ZodRawShape>(type: T, shape: S) => 
 const AppliedActionReasonSchema = AMS.AppliedReasonSchema
 export type AppliedActionReason = AMS.AppliedReason
 
+// Who a warn was aimed at. The targets alone cannot say, since a squad warn and a warn to players picked one by one
+// both name several players. `leaderId` is the squad leader when the warn was sent. Absent on warns recorded before
+// this was introduced.
+export const WarnScopeSchema = z.discriminatedUnion('type', [
+	z.object({ type: z.literal('players') }),
+	z.object({
+		type: z.literal('squad'),
+		teamId: SM.TeamIdSchema,
+		squadId: z.number(),
+		squadName: z.string(),
+		leaderId: SM.PlayerIdSchema.nullable(),
+	}),
+	z.object({ type: z.literal('admins') }),
+])
+export type WarnScope = z.infer<typeof WarnScopeSchema>
+
 export const PlayerWarnedSchema = event('PLAYER_WARNED', {
 	message: z.string(),
 	// the players this warn action targeted (eos ids)
 	targets: z.array(SM.PlayerIdSchema),
 	// set when the message came from a message shorthand
 	reasonLabel: z.string().optional(),
+	scope: WarnScopeSchema.optional(),
 })
 export type PlayerWarned = z.infer<typeof PlayerWarnedSchema>
 
@@ -1209,7 +1226,32 @@ export function associationRows(e: AppEvent): SchemaModels.NewAppEventAssociatio
 			rows.push({ dimension: 'vote', value, time, appEventId: e.id, role })
 		}
 	}
+	for (const [role, value] of actionFacts(e)) {
+		rows.push({ dimension: 'action', value, time, appEventId: e.id, role })
+	}
 	return rows
+}
+
+/** What the history page's action columns read off an admin action: its message shorthand, and who a warn was aimed at. */
+export type ActionFactRole = 'reason' | 'scope'
+
+function actionFacts(e: AppEvent): [ActionFactRole, string][] {
+	switch (e.type) {
+		case 'PLAYER_WARNED':
+			return [
+				...(e.reasonLabel ? [['reason', e.reasonLabel] as [ActionFactRole, string]] : []),
+				...(e.scope ? [['scope', e.scope.type] as [ActionFactRole, string]] : []),
+			]
+		case 'PLAYER_KILLED':
+			return e.reasonLabel ? [['reason', e.reasonLabel]] : []
+		case 'PLAYER_KICKED':
+		case 'PLAYER_TIMED_OUT':
+		case 'PLAYER_REMOVED_FROM_SQUAD':
+		case 'COMMANDER_DEMOTED':
+			return e.reason?.label ? [['reason', e.reason.label]] : []
+		default:
+			return []
+	}
 }
 
 export type RowParseResult = { code: 'ok'; event: AppEvent } | { code: 'err:unparseable'; error: string }

@@ -288,7 +288,14 @@ export async function warnPlayers(
 	// adminNotifyDescription: override the admin-notification phrasing (squad warns name the squad + faction)
 	// adminNotifyMessage: the text the notification quotes, when that should differ from what was delivered (the
 	// notification already names the actor, so it drops the delivered message's sender prefix)
-	opts?: { reasonLabel?: string; notifyAdmins?: boolean; adminNotifyDescription?: string; adminNotifyMessage?: string },
+	// audience: a squad the warn is aimed at as a whole, or the online admins; omitted, the targets were picked one by one
+	opts?: {
+		reasonLabel?: string
+		notifyAdmins?: boolean
+		adminNotifyDescription?: string
+		adminNotifyMessage?: string
+		audience?: WarnAudience
+	},
 ) {
 	if (targets.length === 0) return
 	const currentMatch = await MatchHistory.getCurrentMatch(ctx)
@@ -301,6 +308,7 @@ export async function warnPlayers(
 		message: reason,
 		targets,
 		reasonLabel: opts?.reasonLabel,
+		scope: warnScope(ctx, opts?.audience),
 	})
 	await emitAppEvent(ctx, appEvent)
 	const source = { type: 'event' as const, id: appEvent.id }
@@ -319,6 +327,27 @@ export async function warnPlayers(
 	}
 	const notifyMessage = opts?.adminNotifyMessage ?? reason
 	await notifyAdminsOfWebAction(ctx, appEvent, opts?.adminNotifyDescription ?? `warned ${audience.label}: ${notifyMessage}`)
+}
+
+export type WarnAudience = { type: 'squad'; squad: { teamId: SM.TeamId; squadId: number; squadName: string } } | { type: 'admins' }
+
+// the squad leader is read off the roster as the warn goes out, since the squad's makeup changes over the match
+function warnScope(ctx: SQS.Ctx, audience: WarnAudience | undefined): AppEvents.WarnScope {
+	if (!audience) return { type: 'players' }
+	switch (audience.type) {
+		case 'admins':
+			return { type: 'admins' }
+		case 'squad': {
+			const { teamId, squadId, squadName } = audience.squad
+			let leaderId: SM.PlayerId | null = null
+			for (const [id, player] of SquadServer.getCurrTeams(ctx)?.players ?? []) {
+				if (player.teamId === teamId && player.squadId === squadId && player.isLeader) leaderId = id
+			}
+			return { type: 'squad', teamId, squadId, squadName, leaderId }
+		}
+		default:
+			assertNever(audience)
+	}
 }
 
 // resolves warn targets against the live roster: the matching players (undefined where a target isn't online) plus

@@ -268,6 +268,12 @@ function DraggableWindowInstance({ window: windowState, definition }: DraggableW
 			if (!positionRef.current) return
 			if (e.button !== 0) return
 			if (content.dataset.maximized !== undefined) return
+			// a press on the bar's own controls is theirs. Taken as a drag, its mouseup would pin the window before the
+			// pin toggle's click unpinned it again.
+			if ((e.target as Element).closest('button, a, input, [role="button"]')) {
+				bringToFront()
+				return
+			}
 
 			e.preventDefault()
 			isDraggingRef.current = true

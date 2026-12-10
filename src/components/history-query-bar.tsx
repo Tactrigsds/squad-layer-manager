@@ -593,7 +593,11 @@ function FieldControl(props: { field: QF.FieldDef; draft: HQ.Query; set: Set }) 
 					title={fieldLabel(field.key)}
 					allowEmpty
 					className="w-full"
-					value={draft[field.key as 'variant' | 'setBy' | 'channel' | 'voteKind' | 'voteOutcome' | 'voteVoters']}
+					value={
+						draft[
+							field.key as 'variant' | 'setBy' | 'channel' | 'voteKind' | 'voteOutcome' | 'voteVoters' | 'reasonKind' | 'actionScope'
+						]
+					}
 					options={control.options as string[]}
 					onSelect={(v) => {
 						set({ [field.key]: v ?? undefined })
@@ -730,9 +734,34 @@ function FieldControl(props: { field: QF.FieldDef; draft: HQ.Query; set: Set }) 
 					onChange={(next) => set({ bmFlags: next.length > 0 ? next : undefined })}
 				/>
 			)
+		case 'shorthands':
+			return (
+				<ShorthandMultiSelect title={fieldLabel(field.key)} values={draft.reasons ?? []} onSelect={(next) => set({ reasons: next })} />
+			)
 		default:
 			assertNever(control)
 	}
+}
+
+// Every shorthand label the settings define. A label no longer defined stays selectable while a query carries it, so a
+// link from before a rename still reads.
+function ShorthandMultiSelect(props: { title: string; values: string[]; onSelect: (values: string[] | undefined) => void }) {
+	const labels = Zus.useStore(SettingsClient.PublicSettingsStore, SettingsClient.selectShorthandLabels)
+	const options = [...new Set([...labels, ...props.values])]
+	return (
+		<ComboBoxMulti
+			title={props.title}
+			emptyLabel={tr.text(HistoryMsgs.anyOption())}
+			className="w-full"
+			chipDisplay
+			values={props.values}
+			options={options}
+			onSelect={(update) => {
+				const next = typeof update === 'function' ? update(props.values) : update
+				props.onSelect(next.length > 0 ? (next as string[]) : undefined)
+			}}
+		/>
+	)
 }
 
 function NumberBound(props: { label: string; value: number | undefined; onChange: (value: number | undefined) => void }) {
@@ -800,6 +829,8 @@ function groupLabel(group: QF.FieldGroup): string {
 			return tr.text(HistoryMsgs.groupPlayers())
 		case 'vote':
 			return tr.text(HistoryMsgs.groupVote())
+		case 'action':
+			return tr.text(HistoryMsgs.groupAction())
 		default:
 			assertNever(group)
 	}
@@ -873,6 +904,18 @@ function fieldLabel(key: QF.FieldKey): string {
 			return tr.text(HistoryMsgs.fieldVoteChoice())
 		case 'voteWinner':
 			return tr.text(HistoryMsgs.fieldVoteWinner())
+		case 'reasons':
+			return tr.text(HistoryMsgs.fieldReasons())
+		case 'reasonKind':
+			return tr.text(HistoryMsgs.fieldReasonKind())
+		case 'actionScope':
+			return tr.text(HistoryMsgs.fieldActionScope())
+		case 'actionBy':
+			return tr.text(HistoryMsgs.fieldActionBy())
+		case 'minIncidents':
+			return tr.text(HistoryMsgs.fieldMinIncidents())
+		case 'incidents':
+			return tr.text(HistoryMsgs.fieldIncidents())
 		default:
 			assertNever(key)
 	}

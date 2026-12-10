@@ -1,9 +1,11 @@
 import { type EmuPlayer, makePlayer } from '@/emulator'
+import * as HQ from '@/models/history.models'
 
 import { type AppFixture, createAppFixture } from '../harness/app-fixture'
 import { LAYERS, queue } from '../harness/arrange'
 import * as Dash from '../harness/dashboard'
 import { appEventTypes } from '../harness/inspect'
+import { createOrpcClient, type TestOrpcClient } from '../harness/orpc-client'
 import { expect, test } from './fixtures'
 
 // Admin actions taken from the teams panel: on one player, on a selection of several, on a whole
@@ -24,6 +26,7 @@ let leader: EmuPlayer
 let member: EmuPlayer
 let loner: EmuPlayer
 let swapee: EmuPlayer
+let rpc: TestOrpcClient | undefined
 
 test.beforeAll(async () => {
 	app = await createAppFixture({
@@ -88,6 +91,53 @@ test.describe('admin actions from the teams panel', () => {
 		await app.waitFor(() => warnsTo(member.eos).length > 0, { label: 'the warn reaching the game', timeoutMs: 20_000 })
 		expect(warnsTo(member.eos)[0]).toContain('Cut out the toxicity')
 		expect(warnsTo(leader.eos)).toHaveLength(0)
+	})
+
+	// the warn above, read back from the player's details window
+	test("the details window summarizes the admin actions against the player, and shows one in the player's activity", async ({ page }) => {
+		const panel = Dash.teamsSection(page)
+		const row = panel.getByRole('row', { name: /sq_member/ })
+		await expect(row).toBeVisible({ timeout: 20_000 })
+		await row.getByRole('button', { name: 'sq_member' }).click()
+		// the incident window's title also names the player, after a colon
+		const window = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: /sq_member(?!:)/ }) })
+
+		const summary = window.getByRole('region', { name: 'Admin actions' })
+		await expect(summary.getByRole('listitem').filter({ hasText: 'warn 1' })).toBeVisible({ timeout: 20_000 })
+		await expect(summary.getByRole('link', { name: 'Toxicity 1' })).toBeVisible()
+
+		await summary.getByRole('button', { name: 'Timeline' }).click()
+		const timeline = window.getByRole('region', { name: 'Admin action timeline' })
+		const incident = timeline.getByRole('listitem').filter({ hasText: 'warn Toxicity' })
+		await expect(incident).toBeVisible()
+		await incident.getByRole('button', { name: /warn Toxicity/ }).click()
+
+		const incidentWindow = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: /sq_member: warn Toxicity/ }) })
+		const activity = incidentWindow.getByRole('region', { name: 'Activity' })
+		await expect(activity.locator('[data-selected]').filter({ hasText: 'Cut out the toxicity' })).toBeVisible({ timeout: 20_000 })
+		await expect(timeline).toBeVisible()
+		await expect(activity.getByRole('link', { name: 'Open in History' })).toHaveAttribute('href', /[?&]sel=/)
+		await activity.getByRole('button', { name: 'This player' }).click()
+		await expect(activity.getByRole('button', { name: 'This player' })).toHaveAttribute('aria-pressed', 'true')
+		await expect(activity.locator('[data-selected]').filter({ hasText: 'Cut out the toxicity' })).toBeVisible()
+		await incidentWindow.getByRole('button', { name: 'Pin window' }).click()
+		await expect(incidentWindow.getByRole('button', { name: 'Unpin window' })).toBeVisible()
+		// opening it again raises the window it already has
+		await incident.getByRole('button', { name: /warn Toxicity/ }).click()
+		await expect(incidentWindow).toHaveCount(1)
+		// a window behind another takes a click on its first press, not only on the second
+		await timeline.getByRole('button', { name: 'Back' }).click()
+		await expect(window.getByRole('region', { name: 'Admin actions' })).toBeVisible()
+		await incidentWindow.getByRole('button', { name: 'Close window' }).click()
+		await window.getByRole('button', { name: 'Close window' }).click()
+
+		// the history page's players result, narrowed to the incidents with that reason
+		rpc ??= await createOrpcClient(app)
+		const res = await rpc.history.query({
+			query: { ...HQ.DEFAULT_QUERY, type: 'players', reasons: ['Toxicity'], minIncidents: 1 },
+			format: 'wire',
+		})
+		expect(res.code === 'ok' && res.type === 'players' ? res.total : res).toBe(1)
 	})
 
 	test('killing a selection of players', async ({ page }) => {

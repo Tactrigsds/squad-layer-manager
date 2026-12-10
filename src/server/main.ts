@@ -4,6 +4,7 @@ import { formatVersion } from '@/lib/versioning.ts'
 import * as Catalogues from '@/messages/catalogues'
 import * as AppEvents from '@/models/app-events.models'
 import * as CS from '@/models/context-shared.models'
+import * as AdminIncidents from '@/systems/admin-incidents.server'
 import * as AdminList from '@/systems/adminlist.server'
 import * as AppEventsSys from '@/systems/app-events.server'
 import * as Backups from '@/systems/backups.server'
@@ -159,6 +160,8 @@ await Instr.spanOp('main', { module }, async () => {
 	AppEventsSys.detectRestartAtBoot(DB.withDb({ ...CS.init(), signal: CleanupSys.shutdownSignal }))
 	// migration 0109's other half: sql cannot evaluate the extractors the index is built from
 	AppEventsSys.backfillAppEventIndex(DB.withDb({ ...CS.init(), signal: CleanupSys.shutdownSignal }))
+	// migration 0149's other half, for the same reason
+	AdminIncidents.rebuildIfEmpty(DB.withDb({ ...CS.init(), signal: CleanupSys.shutdownSignal }))
 
 	AdminList.setup()
 	// both before SquadServerLifecycle.setup: it boots a managed server per registered server, and the seeded sandbox has to be

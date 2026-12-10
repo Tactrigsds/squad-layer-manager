@@ -511,6 +511,7 @@ function PlayersResults(props: { query: HQ.Query; onRun: (query: HQ.Query) => vo
 							{sortHeader('matches', tr.text(HistoryMsgs.colMatches()))}
 							{sortHeader('chatMessages', tr.text(HistoryMsgs.colChat()))}
 							{sortHeader('lastSeen', tr.text(HistoryMsgs.colLastSeen()))}
+							{sortHeader('incidents', tr.text(HistoryMsgs.colIncidents()))}
 							<th className={`${HEADER_CELL} text-end`}>{tr.text(HistoryMsgs.colEvents())}</th>
 						</tr>
 					</thead>
@@ -553,6 +554,7 @@ function MatchesResults(props: { query: HQ.Query; onRun: (query: HQ.Query) => vo
 							{sortHeader('killDiff', tr.text(HistoryMsgs.colKillDiff()))}
 							{sortHeader('duration', tr.text(HistoryMsgs.colDuration()))}
 							<th className={HEADER_CELL}>{tr.text(HistoryMsgs.colSetBy())}</th>
+							{sortHeader('incidents', tr.text(HistoryMsgs.colIncidents()))}
 							<th className={`${HEADER_CELL} text-end`}>{tr.text(HistoryMsgs.colEvents())}</th>
 						</tr>
 					</thead>

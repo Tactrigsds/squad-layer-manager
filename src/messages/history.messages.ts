@@ -79,6 +79,12 @@ export const fieldVoteOutcome = def('Vote outcome')
 export const fieldVoteVoters = def('Vote voters')
 export const fieldVoteChoice = def('Vote choice contains')
 export const fieldVoteWinner = def('Vote winner contains')
+export const fieldReasons = def('Reason')
+export const fieldReasonKind = def('Reason kind')
+export const fieldActionScope = def('Warned')
+export const fieldActionBy = def('Taken by')
+export const fieldMinIncidents = def('Min admin actions')
+export const fieldIncidents = def('Admin actions')
 export const fieldMatchId = def('Match id')
 export const fieldItem = def('Queue item')
 export const copyMatchId = def('Copy match id')
@@ -120,6 +126,7 @@ export const groupMatch = def('Match')
 export const groupLayer = def('Layer')
 export const groupPlayers = def('Player')
 export const groupVote = def('Vote')
+export const groupAction = def('Admin actions')
 export const clearFilter = def('Clear')
 export const atLeast = def('At least')
 export const atMost = def('At most')
@@ -205,6 +212,10 @@ export const resizeBuilder = def('Resize the query builder')
 export const orderNewest = def('Newest first')
 export const orderOldest = def('Oldest first')
 export const colEvents = def('Events')
+export const colIncidents = def('Admin actions')
+export const colWarns = def('Warns')
+export const colKicks = def('Kicks')
+export const colTimeouts = def('Timeouts')
 // a results row's own events, while they are being fetched and if they cannot be
 export const eventsLoading = def('Loading events...')
 export const eventsFailed = def('Could not load these events')
@@ -295,6 +306,11 @@ export const columnNames: Record<HQ.ColumnKey, TString> = {
 	'vote.voterType': t('Vote voters'),
 	'vote.choice': t('Vote choice'),
 	'vote.winner': t('Vote winner'),
+	'action.reason': t('Action reason'),
+	'action.reasonKind': t('Action reason kind'),
+	'action.scope': t('Warn audience'),
+	'action.by': t('Action taken by'),
+	'match.incidents': t('Admin actions'),
 }
 
 // a text column reads `eq` as "contains"

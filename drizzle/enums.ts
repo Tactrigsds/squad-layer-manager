@@ -118,3 +118,7 @@ export const SERVER_EVENT_PLAYER_ASSOC_TYPE = z.enum([
 ])
 
 export type ServerEventPlayerAssocType = z.infer<typeof SERVER_EVENT_PLAYER_ASSOC_TYPE>
+
+// what an adminIncidents row is (see admin-incidents.models.ts)
+export const ADMIN_INCIDENT_KIND = z.enum(['warn', 'squad-warn', 'message', 'kick', 'timeout', 'kill', 'remove-from-squad', 'demote'])
+export type AdminIncidentKind = z.infer<typeof ADMIN_INCIDENT_KIND>

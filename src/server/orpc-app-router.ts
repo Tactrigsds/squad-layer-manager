@@ -1,4 +1,5 @@
 import * as Config from '@/server/config.server'
+import * as AdminIncidents from '@/systems/admin-incidents.server'
 import * as Announcements from '@/systems/announcements.server'
 import * as AppEventsSys from '@/systems/app-events.server'
 import * as Battlemetrics from '@/systems/battlemetrics.server'
@@ -49,6 +50,7 @@ export const orpcAppRouter = {
 	teamswaps: Teamswaps.orpcRouter,
 	switchRequests: SwitchRequests.orpcRouter,
 	appEvents: AppEventsSys.router,
+	adminIncidents: AdminIncidents.router,
 	announcements: Announcements.router,
 	plugins: PluginsSys.router,
 	timeouts: Timeouts.router,
