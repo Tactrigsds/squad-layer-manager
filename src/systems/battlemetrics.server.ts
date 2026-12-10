@@ -314,6 +314,7 @@ type PlayerCacheEntry = { value: BM.PlayerFlagsAndProfile; bmPlayerId: string; e
 const playerFlagsAndProfileCache = new FixedSizeMap<string, PlayerCacheEntry>(500)
 
 let orgFlagsCache: BM.PlayerFlag[] | null = null
+let orgFlagsFetchedAt = 0
 const orgFlags$ = new IsolatedSubject<BM.PlayerFlag[]>()
 let orgFlagsFetchPromise: Promise<BM.PlayerFlag[]> | null = null
 
@@ -758,14 +759,15 @@ const OrgFlagsResponse = z.object({
 	),
 })
 
-// The org's flags as last fetched. Each flag sync fetches them again (`refresh`), so a flag created, edited or deleted on
-// BattleMetrics reaches SLM within one sync interval. A change is pushed to clients over watchOrgFlags.
+// The org's flags as last fetched. Flag syncs fetch them again once they are ORG_FLAGS_MAX_AGE_MS old, so a flag
+// created, edited or deleted on BattleMetrics reaches SLM within that long plus one sync interval. A change is pushed to
+// clients over watchOrgFlags.
 export const getOrgFlags = Instr.spanOp(
 	'getOrgFlags',
 	{ module },
-	async (ctx: CS.Ctx & CS.AbortSignal, opts?: { refresh?: boolean }): Promise<BM.PlayerFlag[]> => {
+	async (ctx: CS.Ctx & CS.AbortSignal, opts?: { maxAgeMs?: number }): Promise<BM.PlayerFlag[]> => {
 		if (!isEnabled()) return []
-		if (orgFlagsCache && !opts?.refresh) return orgFlagsCache
+		if (orgFlagsCache && (opts?.maxAgeMs === undefined || Date.now() - orgFlagsFetchedAt < opts.maxAgeMs)) return orgFlagsCache
 
 		if (!orgFlagsFetchPromise) {
 			// the fetch is shared between callers, so tie it to process shutdown rather than any single caller's signal
@@ -774,6 +776,7 @@ export const getOrgFlags = Instr.spanOp(
 					responseSchema: OrgFlagsResponse,
 					lane: orgFlagsCache ? IDLE : INTERACTIVE,
 				})
+				orgFlagsFetchedAt = Date.now()
 				return data.data.map((f) => ({ id: f.id, ...f.attributes }))
 			})().finally(() => {
 				orgFlagsFetchPromise = null
@@ -1154,6 +1157,8 @@ export const fetchSinglePlayerBmData = Instr.spanOp(
 
 const FLAG_SYNC_FIRST_DELAY_MS = 30 * 1000
 const FLAG_SYNC_INTERVAL_MS = 2 * 60 * 1000
+// how long a recent sync reuses the org's flag list. A full sync always fetches it again.
+const ORG_FLAGS_MAX_AGE_MS = 15 * 60 * 1000
 const FULL_FLAG_SYNC_AFTER_MS = 24 * 60 * 60 * 1000
 // how far each recent sync reaches back before the last one started, so a player seen while it read is not missed
 const RECENT_FLAG_SYNC_OVERLAP_MS = 60 * 1000
@@ -1315,12 +1320,12 @@ export const syncFlags = Instr.spanOp(
 	{ module },
 	async (ctx: C.Db & CS.AbortSignal, opts?: { kind?: FlagSyncKind }): Promise<FlagSyncResult> => {
 		if (!isEnabled()) return { kind: 'none', players: 0, addedFlags: 0, removedFlags: 0 }
-		const flagIds = (await getOrgFlags(ctx, { refresh: true })).map((f) => f.id)
 		const syncs = new Map(DB.all(ctx, Q.flagSyncs({})).map((row) => [row.kind, row]))
 		const full = syncs.get('full')
 		const recent = syncs.get('recent')
 		const startedAt = new Date()
 		const fullDue = !full || startedAt.getTime() - full.startedAt.getTime() >= FULL_FLAG_SYNC_AFTER_MS || opts?.kind === 'full'
+		const flagIds = (await getOrgFlags(ctx, { maxAgeMs: fullDue ? 0 : ORG_FLAGS_MAX_AGE_MS })).map((f) => f.id)
 
 		const touched = new Set<string>()
 		flagSyncsTouched.add(touched)
