@@ -20,9 +20,9 @@ notes and profile beside the actions taken against them. With no token, SLM hide
 SLM keeps a copy of which recorded players hold each of your organization's flags, so players who are not online can
 be found by flag on the history page and sorted into groups by flag. SLM reads every flagged player once a day, 100
 players per request. Every two minutes SLM also reads the flags of the players BattleMetrics has seen since the last
-read, and checks your organization's list of flags. A flag created or deleted on BattleMetrics reaches SLM within two
-minutes, with every player who holds it. Until the first daily read finishes, only the players seen online since the
-upgrade are known to hold a flag.
+read. Every 15 minutes SLM checks your organization's list of flags. A flag created or deleted on BattleMetrics reaches
+SLM within 17 minutes, with every player who holds it. Until the first daily read finishes, only the players seen
+online since the upgrade are known to hold a flag.
 
 BattleMetrics limits how many requests a token may make each minute, and the limit differs between accounts. SLM
 reads the limit from BattleMetrics' responses and spends at most 80% of it, leaving the rest to other tools that use
