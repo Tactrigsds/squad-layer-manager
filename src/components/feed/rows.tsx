@@ -863,11 +863,16 @@ function drawRow({ ctx, event }: { ctx: RC.RenderCtx; event: CHAT.EventEnriched 
 			return (
 				<Atoms.EventLine time={event.time} icon={<Icon name="Users" className="h-4 w-4 text-info shrink-0" />}>
 					{tr.richText(
-						CHAT_Msgs.squadCreated(
-							<Atoms.PlayerDisplay ctx={ctx} player={event.creator} matchId={event.matchId} />,
-							<Atoms.SquadDisplay ctx={ctx} squad={event.squad} matchId={event.matchId} showName showTeam={false} />,
-							<Atoms.MatchTeamDisplay ctx={ctx} matchId={event.matchId} teamId={event.squad.teamId} />,
-						),
+						event.creator
+							? CHAT_Msgs.squadCreated(
+									<Atoms.PlayerDisplay ctx={ctx} player={event.creator} matchId={event.matchId} />,
+									<Atoms.SquadDisplay ctx={ctx} squad={event.squad} matchId={event.matchId} showName showTeam={false} />,
+									<Atoms.MatchTeamDisplay ctx={ctx} matchId={event.matchId} teamId={event.squad.teamId} />,
+								)
+							: CHAT_Msgs.squadCreatedByUnknown(
+									<Atoms.SquadDisplay ctx={ctx} squad={event.squad} matchId={event.matchId} showName showTeam={false} />,
+									<Atoms.MatchTeamDisplay ctx={ctx} matchId={event.matchId} teamId={event.squad.teamId} />,
+								),
 					)}
 					{event.squad.locked ? <Icon name="Lock" className="h-3 w-3 text-danger inline-block ms-1" /> : null}
 				</Atoms.EventLine>

@@ -264,6 +264,14 @@ export type State = {
 	// the roster changes log and rcon events made since the last poll was requested (see reconcileTeamsUpdate)
 	rosterChangesAwaitingPoll: RosterChanges
 
+	// The roster that the events persisted so far build, which is what a replay of the feed holds at this point.
+	// currTeams is not: a poll's reconcile computes all of its events before applying any of them. See createEvent.
+	persistedTeams: SM.LiveTeams
+	// The players a replay of the persisted events counts as having taken part in the match (its recentPlayers).
+	persistedRecentPlayerIds: Set<SM.PlayerId>
+	// the logger the persisted roster's mutations report to
+	persistedLog: CS.Log
+
 	// the roster at the moment of the last RCON disconnect. When the reconnect resolves to the SAME match, the
 	// reseeding RESET reuses these squads' uniqueIds (an RCON blip shouldn't make every squad look recreated) and
 	// backfills name-derived player ids (usernameNoTag) that polls can't provide. Consumed on the next sync.
@@ -357,6 +365,9 @@ export function init(opts: {
 		pollAbsenceStreaks: new Map(),
 		unknownSquadStreaks: new Map(),
 		rosterChangesAwaitingPoll: initRosterChanges(),
+		persistedTeams: { players: new Map(), squads: new Map() },
+		persistedRecentPlayerIds: new Set(),
+		persistedLog: { log: opts.log, ...CS.init() },
 		staleTeamsFromDisconnect: null,
 		unassignedPlayers: new Set(),
 		destruction: DSTR.init(),
@@ -545,9 +556,200 @@ export function onTeamsPolled(
 // its appEventId column), so stamping after the insert would silently drop it. It also has to precede
 // applyEventTeamMutations -- SQUAD_DISBANDED resolves its squad out of currTeams, so the squad has to still be in
 // there.
-async function createEvent(state: State, event: SE.NewEvent): Promise<SE.Event> {
+//
+// An event that conflicts with the roster the events persisted before it built (see rosterConflict) would be a NOOP in
+// every replay, so it is refused here, and neither roster applies it. A kick, ban, chat message or squad creation
+// whose player has not taken part in the match carries them as `seen`, taken from `ids`, the player as the event's
+// log line names them. Returns the persisted event, or null when it was refused.
+async function createEvent(state: State, event: SE.NewEvent, ids?: SM.PlayerIds.Schema): Promise<SE.Event | null> {
+	const named = ids && SM.PlayerIds.getPlayerId(ids)
+	if (named && named === seeablePlayer(event) && !state.persistedRecentPlayerIds.has(named) && !state.persistedTeams.players.has(named)) {
+		event = { ...event, seen: { ids: ids!, isAdmin: state.admins.has(named), adminGroups: [], discordRoles: [] } } as SE.NewEvent
+	}
+	const conflict = rosterConflict(state.persistedTeams, state.persistedRecentPlayerIds, event)
+	if (conflict) {
+		state.log.warn('refused to persist %s: %s %s', event.type, conflict, JSON.stringify(event))
+		return null
+	}
 	applyExpectations(state, event)
-	return await state.hooks.createEvent(event)
+	const created = await state.hooks.createEvent(event)
+	if (created.type === 'NEW_GAME') {
+		// A replay of a stored match starts at its NEW_GAME with nothing, and a NEW_GAME states no roster since the
+		// RESET after it took that over. Whatever the last match left is dropped here too, so that the server
+		// accepts no event a replay of the new match would not.
+		const roster = SE.eventRoster(created)
+		state.persistedTeams = roster ? SM.toLiveTeams(roster) : { players: new Map(), squads: new Map() }
+	} else {
+		applyEventTeamMutations(state.persistedLog, state.persistedTeams, created)
+	}
+	recordRecentPlayers(state, created)
+	return created
+}
+
+// the player a `seen` on `event` would record
+function seeablePlayer(event: SE.NewEvent): SM.PlayerId | undefined {
+	switch (event.type) {
+		case 'PLAYER_KICKED':
+		case 'PLAYER_BANNED':
+		case 'CHAT_MESSAGE':
+			return event.player
+		case 'SQUAD_CREATED':
+			return event.squad.creator
+		default:
+			return undefined
+	}
+}
+
+// keeps persistedRecentPlayerIds what a replay's recentPlayers holds after `event`
+function recordRecentPlayers(state: State, event: SE.Event) {
+	const recent = state.persistedRecentPlayerIds
+	switch (event.type) {
+		case 'NEW_GAME':
+			state.persistedRecentPlayerIds = new Set(state.persistedTeams.players.keys())
+			break
+		case 'RESET':
+			for (const id of state.persistedTeams.players.keys()) recent.add(id)
+			break
+		case 'PLAYER_CONNECTED':
+		case 'PLAYER_RECONCILED':
+			recent.add(SM.PlayerIds.getPlayerId(event.player.ids))
+			break
+		case 'PLAYER_KICKED':
+		case 'PLAYER_BANNED':
+		case 'CHAT_MESSAGE':
+			if (event.seen) recent.add(event.player)
+			break
+		case 'SQUAD_CREATED':
+			if (event.seen) recent.add(event.squad.creator)
+			break
+		case 'MAP_SET':
+		case 'INGAME_VOTE_STARTED':
+		case 'RCON_CONNECTED':
+		case 'RCON_DISCONNECTED':
+		case 'ROUND_ENDED':
+		case 'PLAYER_DISCONNECTED':
+		case 'ADMIN_BROADCAST':
+		case 'POSSESSED_ADMIN_CAMERA':
+		case 'UNPOSSESSED_ADMIN_CAMERA':
+		case 'PLAYER_WARNED':
+		case 'PLAYER_DIED':
+		case 'PLAYER_WOUNDED':
+		case 'PLAYER_REVIVED':
+		case 'VEHICLE_DESTROYED':
+		case 'VEHICLE_DAMAGED':
+		case 'PLAYER_VEHICLE_CHANGED':
+		case 'DEPLOYABLE_DESTROYED':
+		case 'FOB_RADIO_DAMAGED':
+		case 'PLAYER_DETAILS_CHANGED':
+		case 'PLAYER_CHANGED_TEAM':
+		case 'PLAYER_LEFT_SQUAD':
+		case 'SQUAD_DISBANDED':
+		case 'SQUAD_DETAILS_CHANGED':
+		case 'SQUAD_RENAMED':
+		case 'PLAYER_JOINED_SQUAD':
+		case 'PLAYER_PROMOTED_TO_LEADER':
+		case 'PLAYER_PROMOTED_TO_COMMANDER':
+		case 'TEAMS_POLLED_UPDATE':
+		case 'TICKETS_CHANGED':
+		case 'QUEUE_CHANGED':
+		case 'FLAG_CAPTURED':
+		case 'FLAG_NEUTRALIZED':
+		case 'FLAG_CAPTURE_INFERRED':
+		case 'FOB_RADIO_LOST_INFERRED':
+			break
+		default:
+			assertNever(event)
+	}
+}
+
+/**
+ * Why `event` cannot apply after the events before it, or null when it can. `teams` is the roster they built, and
+ * `recent` holds every player who has taken part in the match. A player or squad the event acts on must be on the
+ * roster, and the event must not contradict it, as a connect for a player already connected does. A player the event
+ * only names, such as a kick's player or a death's attacker, must have taken part in the match, or be the event's
+ * `seen`. The server refuses to persist such an event and the replay draws it as an inconsistent NOOP, so the two
+ * hold one set of rules.
+ *
+ * A squad's creator and a broadcast's sender are not checked. Both are facts about something else, and either may
+ * have left the server before it was seen.
+ */
+export function rosterConflict(teams: SM.LiveTeams, recent: { has(id: SM.PlayerId): boolean }, event: SE.NewEvent): string | null {
+	const player = (role: string, id: SM.PlayerId | undefined) =>
+		id === undefined || teams.players.has(id) ? null : `${role} ${id} is not on the roster`
+	const named = (role: string, id: SM.PlayerId | undefined) =>
+		id === undefined || teams.players.has(id) || recent.has(id) ? null : `${role} ${id} has not taken part in the match`
+	const squad = (uniqueId: number) => (teams.squads.has(uniqueId) ? null : `squad ${uniqueId} is not on the roster`)
+	switch (event.type) {
+		case 'PLAYER_CONNECTED': {
+			const id = SM.PlayerIds.getPlayerId(event.player.ids)
+			return teams.players.has(id) ? `player ${id} is already on the roster` : null
+		}
+		case 'PLAYER_DISCONNECTED':
+		case 'PLAYER_DETAILS_CHANGED':
+		case 'PLAYER_CHANGED_TEAM':
+		case 'POSSESSED_ADMIN_CAMERA':
+		case 'UNPOSSESSED_ADMIN_CAMERA':
+		case 'PLAYER_VEHICLE_CHANGED':
+			return player('player', event.player)
+		case 'PLAYER_WARNED':
+			return named('player', event.player)
+		case 'PLAYER_BANNED':
+		case 'PLAYER_KICKED':
+		case 'CHAT_MESSAGE':
+			return event.seen && SM.PlayerIds.getPlayerId(event.seen.ids) === event.player ? null : named('player', event.player)
+		case 'SQUAD_DETAILS_CHANGED':
+		case 'SQUAD_RENAMED':
+		case 'SQUAD_DISBANDED':
+			return squad(event.uniqueId)
+		case 'PLAYER_LEFT_SQUAD':
+		case 'PLAYER_PROMOTED_TO_COMMANDER':
+			return player('player', event.player) ?? squad(event.uniqueId)
+		case 'PLAYER_JOINED_SQUAD': {
+			const missing = player('player', event.player) ?? squad(event.uniqueId)
+			if (missing) return missing
+			return SM.Squads.idsEqual(teams.players.get(event.player)!, teams.squads.get(event.uniqueId)!)
+				? `player ${event.player} is already in squad ${event.uniqueId}`
+				: null
+		}
+		case 'PLAYER_PROMOTED_TO_LEADER': {
+			const missing = player('player', event.player) ?? squad(event.uniqueId)
+			if (missing) return missing
+			return SM.Squads.idsEqual(teams.players.get(event.player)!, teams.squads.get(event.uniqueId)!)
+				? null
+				: `player ${event.player} is not in squad ${event.uniqueId}`
+		}
+		case 'SQUAD_CREATED':
+			return teams.squads.has(event.squad.uniqueId) ? `squad ${event.squad.uniqueId} is already on the roster` : null
+		case 'PLAYER_DIED':
+		case 'PLAYER_WOUNDED':
+			return player('victim', event.victim) ?? named('attacker', event.attacker)
+		case 'PLAYER_REVIVED':
+			return player('reviver', event.reviver) ?? player('revived', event.revived)
+		case 'VEHICLE_DAMAGED':
+		case 'VEHICLE_DESTROYED':
+		case 'DEPLOYABLE_DESTROYED':
+		case 'FOB_RADIO_DAMAGED':
+			return named('attacker', event.attacker)
+		case 'MAP_SET':
+		case 'INGAME_VOTE_STARTED':
+		case 'NEW_GAME':
+		case 'RESET':
+		case 'RCON_CONNECTED':
+		case 'RCON_DISCONNECTED':
+		case 'ROUND_ENDED':
+		case 'PLAYER_RECONCILED':
+		case 'ADMIN_BROADCAST':
+		case 'TEAMS_POLLED_UPDATE':
+		case 'TICKETS_CHANGED':
+		case 'QUEUE_CHANGED':
+		case 'FLAG_CAPTURED':
+		case 'FLAG_NEUTRALIZED':
+		case 'FLAG_CAPTURE_INFERRED':
+		case 'FOB_RADIO_LOST_INFERRED':
+			return null
+		default:
+			assertNever(event)
+	}
 }
 
 // the events one process() call emits
@@ -555,15 +757,17 @@ type Pass = { ctx: CS.Log; events: SE.Event[] }
 
 // Persists an event and folds it into `state` before returning, so the code after an emit sees the roster it produced.
 // Every roster change outside a poll's reconcile goes through here, so it is recorded in rosterChangesAwaitingPoll.
-async function emit(state: State, pass: Pass, newEvent: SE.NewEvent) {
-	const event = await createEvent(state, newEvent)
+async function emit(state: State, pass: Pass, newEvent: SE.NewEvent, ids?: SM.PlayerIds.Schema) {
+	const event = await createEvent(state, newEvent, ids)
+	if (!event) return
 	applyEventToState(state, pass.ctx, event, state.rosterChangesAwaitingPoll)
 	pass.events.push(event)
 }
 
 // Persists an event without folding it into `state`; the caller applies `out` once it has produced all of it.
 async function emitUnapplied(state: State, out: SE.Event[], newEvent: SE.NewEvent) {
-	out.push(await createEvent(state, newEvent))
+	const event = await createEvent(state, newEvent)
+	if (event) out.push(event)
 }
 
 // Fold an emitted event into `state`: seed an empty roster if a roster-bearing event needs one, then apply team
@@ -869,6 +1073,13 @@ export function applyEventTeamMutations(ctx: CS.Log, teams: SM.LiveTeams, event:
 			teams.squads.delete(event.uniqueId)
 			recordSquadChange(changes, squad, event.time)
 			if (SM.isCommandSquad(squad)) setCommander(teams, squad.teamId, null, changes, event.time)
+			// Members are dropped from the squad. A poll missing every squad disbands them all without a leave for
+			// each member, and a member left holding the squad id would read as being in the next squad to take it.
+			for (const [id, player] of teams.players) {
+				if (!SM.Squads.idsEqual(player, squad)) continue
+				teams.players.set(id, { ...player, squadId: null, isLeader: false, isCommander: false })
+				changes?.players.set(id, event.time)
+			}
 			break
 		}
 
@@ -1386,8 +1597,10 @@ async function processPendingEvent(state: State, pass: Pass, time: number, pendi
 		case 'PLAYER_KICKED_CHAIN': {
 			const events = pendingEvent.events
 			let player: SM.PlayerId
+			let ids: SM.PlayerIds.Schema | undefined
 			if (events.PLAYER_KICKED) {
 				player = SM.PlayerIds.getPlayerId(events.PLAYER_KICKED.playerIds)
+				ids = events.PLAYER_KICKED.playerIds
 			} else {
 				const held = SM.PlayerIds.findByDisplayName(
 					[...state.currTeams.players.values()],
@@ -1401,23 +1614,33 @@ async function processPendingEvent(state: State, pass: Pass, time: number, pendi
 				}
 				player = SM.PlayerIds.getPlayerId(held.ids)
 			}
-			await emit(state, pass, {
-				...base,
-				type: 'PLAYER_KICKED',
-				player,
-				reason: events.KICKING_PLAYER.reason,
-			})
+			await emit(
+				state,
+				pass,
+				{
+					...base,
+					type: 'PLAYER_KICKED',
+					player,
+					reason: events.KICKING_PLAYER.reason,
+				},
+				ids,
+			)
 			break
 		}
 
 		// carryover from squadjs, no recent instances of this in current prod logs
 		case 'PLAYER_BANNED': {
-			await emit(state, pass, {
-				...base,
-				type: 'PLAYER_BANNED',
-				player: SM.PlayerIds.getPlayerId(pendingEvent.playerIds),
-				interval: pendingEvent.interval,
-			})
+			await emit(
+				state,
+				pass,
+				{
+					...base,
+					type: 'PLAYER_BANNED',
+					player: SM.PlayerIds.getPlayerId(pendingEvent.playerIds),
+					interval: pendingEvent.interval,
+				},
+				pendingEvent.playerIds,
+			)
 			break
 		}
 
@@ -1593,11 +1816,16 @@ async function processPendingEvent(state: State, pass: Pass, time: number, pendi
 				)
 			}
 
-			await emit(state, pass, {
-				type: 'SQUAD_CREATED',
-				squad: squad,
-				...base,
-			})
+			await emit(
+				state,
+				pass,
+				{
+					type: 'SQUAD_CREATED',
+					squad: squad,
+					...base,
+				},
+				pendingEvent.creatorIds,
+			)
 
 			break
 		}
@@ -1931,13 +2159,18 @@ async function processPendingEvent(state: State, pass: Pass, time: number, pendi
 				if (squad) channel = { ...squadChannel, uniqueId: squad.uniqueId }
 			}
 
-			await emit(state, pass, {
-				type: 'CHAT_MESSAGE',
-				message: pendingEvent.message,
-				player: SM.PlayerIds.getPlayerId(pendingEvent.playerIds),
-				channel,
-				...base,
-			})
+			await emit(
+				state,
+				pass,
+				{
+					type: 'CHAT_MESSAGE',
+					message: pendingEvent.message,
+					player: SM.PlayerIds.getPlayerId(pendingEvent.playerIds),
+					channel,
+					...base,
+				},
+				pendingEvent.playerIds,
+			)
 			break
 		}
 

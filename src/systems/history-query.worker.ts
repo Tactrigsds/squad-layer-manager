@@ -564,8 +564,9 @@ async function loadEventPage(
 	const events = ordered.flatMap((row) => kept.get(row.id) ?? [])
 	// the same direction the hits were paged in, so each further page stacks on in reading order
 	events.sort((a, b) => (opts.order === 'newest' ? b.time - a.time : a.time - b.time))
-	const revived = MatchEventsCache.reviveNoops(ctx, events, { keepSuppressed: true })
-	return { events: revived.length > 0 ? CHAT.Wire.encode(revived) : null, matches: matchRows }
+	// A NOOP stays: it is a hit, the index having no idea a pattern suppresses it, and dropping it would leave the page
+	// short of its own result count, so the renderer stands a placeholder in for it (see RenderCtx.placeholderUndrawn)
+	return { events: events.length > 0 ? CHAT.Wire.encode(events) : null, matches: matchRows }
 }
 
 // -------- the engine entrypoint --------

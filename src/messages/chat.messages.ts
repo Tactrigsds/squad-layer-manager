@@ -242,6 +242,9 @@ export const squadCreated = def((creator: Rendered, squad: Rendered, team: Rende
 	rt('{creator} created {squad} on {team}', { creator, squad, team }),
 )
 
+// the squad was learned of from a teams poll, and its creator left before SLM recorded them
+export const squadCreatedByUnknown = def((squad: Rendered, team: Rendered) => rt('{squad} was created on {team}', { squad, team }))
+
 export const playerBanned = def((player: Rendered, interval: string) =>
 	rt('{player} was banned reason: "{interval}"', { player, interval }),
 )
