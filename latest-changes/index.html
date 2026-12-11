@@ -44,6 +44,9 @@ the radio&#x27;s team loses, as a radio the team lost, without naming who took i
 crediting anyone with a kill.</p>
 </li>
 <li>
+<p><strong>Fixed:</strong> The event feed shows kicks of players who had not joined a team yet, such as a banned player kicked as they connect.</p>
+</li>
+<li>
 <p><strong>Fixed:</strong> A server page left open for several hours no longer fails with &quot;Maximum call stack size exceeded&quot;.</p>
 </li>
 <li>
@@ -76,7 +79,11 @@ shortens its label to make room.</p>
 the patch. A plugin that declares <code>^1.0</code> keeps loading on every later 1.x release.</p>
 </li>
 <li>
-<p><strong>Breaking:</strong> A plugin of your own needs <code>apiVersion: &#x27;^2.2&#x27;</code> in its manifest, or SLM refuses to start it. Plugin API 2.0 sends <code>PLAYER_DIED</code> and <code>PLAYER_WOUNDED</code> events with no <code>attacker</code> when the server log names none, so a plugin that reads <code>attacker</code> on those events must handle it being absent.</p>
+<p><strong>Breaking:</strong> A plugin of your own needs <code>apiVersion: &#x27;^3.0&#x27;</code> in its manifest, or SLM refuses to start it. Plugin API 2.0 sends <code>PLAYER_DIED</code> and <code>PLAYER_WOUNDED</code> events with no <code>attacker</code> when the server log names none, so a plugin that reads <code>attacker</code> on those events must handle it being absent.</p>
+<p>In plugin API 3.0, <code>getMatchEvents</code> can name a player who is not on a team: a squad&#x27;s creator or an attacker who has
+left the server, or a player who is kicked or chats before joining a team. That player&#x27;s <code>teamId</code> is <code>null</code>. The
+<code>creator</code> of a <code>SQUAD_CREATED</code> event is absent when SLM never recorded the creator, such as a squad whose creator
+left before SLM saw the match.</p>
 </li>
 </ul>
 <details><summary>Smaller fixes and tweaks</summary>
