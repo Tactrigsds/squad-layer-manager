@@ -637,7 +637,8 @@ test.describe('collaborative rotation editing', () => {
 		await expect(page.getByRole('heading', { name: 'Layers (2)' })).toBeVisible()
 	})
 
-	test('the layer pickers keep the collection and the applied filters from Explore Layers and across rotations', async ({ page }) => {
+	// TODO(#750): SuperMod is out of the v10.7.0 layer data until it is updated
+	test.skip('the layer pickers keep the collection and the applied filters from Explore Layers and across rotations', async ({ page }) => {
 		await gotoReady(page, app.loginUrl())
 		await expect(page.getByRole('link', { name: 'Rotations' })).toBeVisible()
 

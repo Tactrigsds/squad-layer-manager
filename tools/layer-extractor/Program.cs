@@ -430,7 +430,9 @@ var objectiveGamemodes = new HashSet<string> { "AAS", "RAAS", "Invasion", "Skirm
 
 var layerFiles = searchKeys
 	.Where(k =>
-		(k.Contains("Gameplay_Layer_Data/", StringComparison.OrdinalIgnoreCase) || k.Contains("/GLD/", StringComparison.OrdinalIgnoreCase))
+		(k.Contains("Gameplay_Layer_Data/", StringComparison.OrdinalIgnoreCase)
+			|| k.Contains("/GameplayLayerData/", StringComparison.OrdinalIgnoreCase)
+			|| k.Contains("/GLD/", StringComparison.OrdinalIgnoreCase))
 		&& k.EndsWith(".uasset"))
 	// the base game ships maps under three roots: SquadGame/Content, Plugins/Expansions/<Map> and a bare
 	// Plugins/<Map> (Al Basrah). Only Plugins/Mods is a mod, so vanilla is everything else (searchKeys has

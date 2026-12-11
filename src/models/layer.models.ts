@@ -441,7 +441,17 @@ export function areLayerIdArgsValid(layer: LayerIdArgs, components = StaticLayer
 
 // Layer strings are canonical: they come from the source export and mod naming follows no convention worth parsing,
 // so resolution is a catalog lookup, not string (re)construction.
-const layerConfigByLayer = LDC.derived((components) => new Map(components.mapLayers.map((config) => [config.Layer, config])))
+const layerConfigByLayer = LDC.derived((components) => {
+	const index = new Map(components.mapLayers.map((config) => [config.Layer, config]))
+	// Squad v10.7.0 world partitions base layers and drops the _WP layers beside them, so where no layer has the _WP
+	// name, an id stored as Yehorivka_RAAS_v1_WP names Yehorivka_RAAS_v1
+	for (const config of components.mapLayers) {
+		if (config.Layer.endsWith('_WP')) continue
+		const legacyName = `${config.Layer}_WP`
+		if (!index.has(legacyName)) index.set(legacyName, config)
+	}
+	return index
+})
 
 export function getLayerConfig(layer: string, components = StaticLayerComponents): LayerConfig | undefined {
 	return layerConfigByLayer(components).get(layer)

@@ -11,7 +11,7 @@ describe('vehicle classes', () => {
 	// (map_antiair, T_map_mgs) is the case that regresses. The chassis of each of these is unambiguous.
 	const expected: Record<string, string> = {
 		'BMP-2': 'IFV_TRACKED',
-		FV510: 'IFV_TRACKED',
+		'BMP-3M': 'IFV_TRACKED',
 		M2A3: 'IFV_TRACKED',
 		ASLAV: 'IFV_WHEELED',
 		'LAV 6': 'IFV_WHEELED',
@@ -19,7 +19,7 @@ describe('vehicle classes', () => {
 		'M113A3 M2': 'APC_TRACKED',
 		'MT-LB PKT': 'APC_TRACKED',
 		'AAVP-7A1': 'APC_TRACKED',
-		'BTR-80': 'APC_WHEELED',
+		'BTR-82A': 'APC_WHEELED',
 		'LAV-25': 'APC_WHEELED',
 		'M1126 CROWS M2': 'APC_WHEELED',
 		'MT-LB Logistics': 'LOGI_TRACKED',

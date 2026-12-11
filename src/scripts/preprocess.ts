@@ -423,8 +423,10 @@ function parseSourceLayers(source: LayerSource): ParsedSource {
 		// style weather variants keep their version), and the manifest's versionSuffixes are read out of the layer's name
 		const versionMatch = map.levelName.match(/_[vV](\d+)(?:[_-]|$)/)
 		let version = versionMatch ? `V${versionMatch[1]}` : null
-		if (version && map.worldPartitioned) version = L.worldPartitionVersion(version)
 		const nameSegments = map.levelName.split('_')
+		// only a _WP layer needs the suffix, to keep it apart from the base layer it was published beside. Since Squad
+		// v10.7.0 world-partitioned layers are the base layers, and carry no _WP
+		if (version && nameSegments.includes('WP')) version = L.worldPartitionVersion(version)
 		for (const [segment, suffix] of Object.entries(manifest.versionSuffixes)) {
 			if (version && nameSegments.includes(segment)) version = L.withVersionSuffix(version, suffix)
 		}
@@ -475,13 +477,16 @@ function parseSourceLayers(source: LayerSource): ParsedSource {
 		const sizeLetter = SIZE_LETTERS[size] ?? 'S'
 		const roleForTeam = (team: 1 | 2) => ((team === 1 ? map.teamConfigs.team1 : map.teamConfigs.team2)!.isDefendingTeam ? 'D' : 'O')
 		const lookupUnitName = (faction: string, unit: string, team: 1 | 2, variants: { boats: boolean; noHeli: boolean }) => {
-			const seed = segments.Gamemode === 'Seed'
 			const skirmish = segments.Gamemode === 'Skirmish'
 			const role = roleForTeam(team)
 			const positions = sizeLetter === 'S' ? ['S'] : [`${sizeLetter}${role}`, `${sizeLetter}${role === 'O' ? 'D' : 'O'}`]
-			for (const position of positions) {
-				const name = unitIndex.get([faction, unit, position, variants.boats, variants.noHeli, seed, skirmish].join('|'))
-				if (name) return name
+			// Oskil River's Seed layers field the regular large units rather than the *_Seed ones
+			const seedFlags = segments.Gamemode === 'Seed' ? [true, false] : [false]
+			for (const seed of seedFlags) {
+				for (const position of positions) {
+					const name = unitIndex.get([faction, unit, position, variants.boats, variants.noHeli, seed, skirmish].join('|'))
+					if (name) return name
+				}
 			}
 			return undefined
 		}

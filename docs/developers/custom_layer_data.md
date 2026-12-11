@@ -99,11 +99,11 @@ and classes in the new pair with the previous one, and pin anything that changed
 `src/models/vehicles.models.ts`, such as `VEH_TYPE_OVERRIDES`. `pnpm release:layers <version> --dry-run --csv <path>`
 builds a pair and stops, so it can be inspected before a release.
 
-A pair is stamped with the game version it was exported from. The installed version is recorded in the game binary as
-the UTF-16 string `Squad/v<version>`:
+A pair is stamped with the game version it was exported from. The installed version is recorded in the game binary's
+`ProductVersion`, such as `v10.7.0.727552.3539` for Squad v10.7.0. The first three numbers are the game version:
 
 ```sh
-python3 -c "import re,sys; print(set(re.findall(rb'S\0q\0u\0a\0d\0/\0v\0(?:[0-9.]\0)+', open(sys.argv[1],'rb').read())))" \
+python3 -c "import re,sys; print(set(m.decode('utf-16le') for m in re.findall(rb'P\0r\0o\0d\0u\0c\0t\0V\0e\0r\0s\0i\0o\0n\0(?:\0\0)+v\0((?:[0-9.]\0)+)', open(sys.argv[1],'rb').read())))" \
   ~/.local/share/Steam/steamapps/common/Squad/SquadGame/Binaries/Win64/SquadGame-Win64-Shipping.exe
 ```
 
