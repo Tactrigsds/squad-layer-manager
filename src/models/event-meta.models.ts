@@ -36,7 +36,7 @@ export type VoteFacts = {
 }
 
 export type EventMeta<E> = {
-	players: { assocType: ServerEventPlayerAssocType; get: (event: E) => AssocValues<SM.Player | SM.PlayerId> }[]
+	players: { assocType: ServerEventPlayerAssocType; get: (event: E) => AssocValues<SM.Player | SM.RecentPlayer | SM.PlayerId> }[]
 	// squads carry either the whole object (which registers the squad) or just its uniqueId (which references one)
 	squads: { get: (event: E) => AssocValues<SM.UniqueSquad | number> }[]
 	layers: { kind: LayerAssocKind; get: (event: E) => AssocValues<L.LayerId> }[]

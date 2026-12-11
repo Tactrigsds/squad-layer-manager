@@ -339,12 +339,11 @@ export const getMatchById = Instr.spanOp(
 
 /**
  * A past match's activity feed, replayed on the server so every reader of the match sees what the activity
- * feed shows: the same suppression patterns, the same folding, and the same revival of events whose players are
- * gone.
+ * feed shows: the same suppression patterns and the same folding.
  */
 export async function getMatchEvents(ctx: C.Db & MEC.Ctx & CS.AbortSignal, matchId: number): Promise<CHAT.EventEnriched[]> {
 	const enriched = await MatchEventsCache.getEnrichedEventsForMatches(ctx, Settings.GLOBAL_SETTINGS.chat, matchId)
-	return MatchEventsCache.reviveNoops(ctx, enriched, { keepSuppressed: false })
+	return enriched.filter((event) => event.type !== 'NOOP')
 }
 
 /**
@@ -355,7 +354,7 @@ export async function getMatchEvents(ctx: C.Db & MEC.Ctx & CS.AbortSignal, match
 export async function readMatchEvents(ctx: C.Db & CS.AbortSignal, matchId: number): Promise<CHAT.EventEnriched[]> {
 	const feeds = await MatchEventsCache.readMatchFeeds({ ...ctx, log }, [matchId])
 	const enriched = MatchEventsCache.enrichMatchFeed(feeds.get(matchId) ?? [], Settings.GLOBAL_SETTINGS.chat)
-	return MatchEventsCache.reviveNoops(ctx, enriched, { keepSuppressed: false })
+	return enriched.filter((event) => event.type !== 'NOOP')
 }
 
 function readCurrentMatch(ctx: C.Db & MH.Ctx) {

@@ -7,7 +7,6 @@ import * as CHAT from '@/models/chat.models'
 import type * as CS from '@/models/context-shared.models'
 import type * as MEC from '@/models/match-events-cache.models'
 import * as SE from '@/models/server-events.models'
-import type * as SM from '@/models/squad.models'
 import type * as C from '@/server/context'
 import * as DB from '@/server/db'
 import * as Instr from '@/server/instrumentation'
@@ -25,14 +24,6 @@ namespace Q {
 		'appEventsOfMatches',
 		matchIdsP,
 		SQL.select().from(Schema.appEvents).where(SQL.inJson(Schema.appEvents.matchId, matchIdsP.ids)).orderBy(E.asc(Schema.appEvents.time)),
-	)
-	const playerIdsP = SQL.params({ ids: SQL.list(Schema.players.eosId) })
-	export const playerNames = SQL.def(
-		'playerNames',
-		playerIdsP,
-		SQL.select({ eosId: Schema.players.eosId, username: Schema.players.username, steamId: Schema.players.steamId })
-			.from(Schema.players)
-			.where(SQL.inJson(Schema.players.eosId, playerIdsP.ids)),
 	)
 }
 
@@ -160,74 +151,3 @@ export const getEnrichedEventsForMatches = Instr.spanOp(
 		return [...byMatch.values()].flatMap((events) => enrichMatchFeed(events, opts))
 	},
 )
-
-/**
- * Put players back on the events a replay could not resolve them for.
- *
- * Interpolation NOOPs an event whose players are missing from the replayed roster, which is what a match SLM
- * restarted in the middle of looks like: the roster reseeds from the next teams poll, so everything before it
- * resolves against nothing. The raw event is revived with minimal players -- name from the players table, no
- * team or squad -- on the fields interpolation reads.
- *
- * A suppressed event is never revived, since that would undo the suppression, so `keepSuppressed` only decides
- * whether it stays as the NOOP it is. A results page keeps it: it is a hit, the index having no idea a pattern
- * matches it, and dropping it would leave the page short of its own result count, so the renderer stands a
- * placeholder in for it (see RenderCtx.placeholderUndrawn). A feed drops it, as the live feed does.
- */
-export function reviveNoops(ctx: C.Db, events: CHAT.EventEnriched[], opts: { keepSuppressed: boolean }): CHAT.EventEnriched[] {
-	const playerFieldsOf = (type: string) =>
-		(CHAT.Wire.FIELDS as Record<string, { players?: readonly string[]; playerLists?: readonly string[] }>)[type]
-	const revivable = (e: CHAT.EventEnriched): e is CHAT.NoopEvent => e.type === 'NOOP' && e.cause === 'unresolved'
-	// everything a revival pass does not touch, which after it is only the suppressed NOOPs
-	const kept = (e: CHAT.EventEnriched) => opts.keepSuppressed || e.type !== 'NOOP'
-
-	const missing = new Set<string>()
-	for (const event of events) {
-		if (!revivable(event)) continue
-		const original = event.originalEvent as unknown as Record<string, unknown>
-		const fields = playerFieldsOf(event.originalEvent.type)
-		for (const key of fields?.players ?? []) {
-			if (typeof original[key] === 'string') missing.add(original[key])
-		}
-		for (const key of fields?.playerLists ?? []) {
-			for (const id of Array.isArray(original[key]) ? (original[key] as unknown[]) : []) {
-				if (typeof id === 'string') missing.add(id)
-			}
-		}
-	}
-	if (missing.size === 0) return events.filter((e) => !revivable(e) && kept(e))
-
-	const nameRows = DB.all(ctx, Q.playerNames({ ids: [...missing] }))
-	const names = new Map(nameRows.map((r) => [r.eosId, r]))
-	const synth = (value: unknown) => {
-		if (typeof value !== 'string') return value
-		const row = names.get(value)
-		return {
-			ids: { eos: value, username: row?.username ?? value, steam: row?.steamId?.toString() },
-			teamId: null,
-			squadId: null,
-			isLeader: false,
-			isAdmin: false,
-			role: '',
-		} satisfies SM.Player
-	}
-
-	const out: CHAT.EventEnriched[] = []
-	for (const event of events) {
-		if (!revivable(event)) {
-			if (kept(event)) out.push(event)
-			continue
-		}
-		const fields = playerFieldsOf(event.originalEvent.type)
-		if (!fields) continue
-		const revived = { ...(event.originalEvent as unknown as Record<string, unknown>) }
-		for (const key of fields.players ?? []) {
-			if (revived[key] !== undefined && revived[key] !== null) revived[key] = synth(revived[key])
-		}
-		for (const key of fields.playerLists ?? []) {
-			if (Array.isArray(revived[key])) revived[key] = (revived[key] as unknown[]).map(synth)
-		}
-		out.push(revived as unknown as CHAT.EventEnriched)
-	}
-	return out
-}

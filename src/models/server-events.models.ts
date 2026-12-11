@@ -167,21 +167,31 @@ export type SquadCreated = {
 	// from an RCON teams poll (see reconcileTeamsUpdate). membership/leadership for synthesized squads is established
 	// by the join/promote events reconciled from the same poll rather than by this event.
 	synthesized?: true
+	// the creator, when they had not taken part in the match before it (see Seen)
+	seen?: SM.RecentPlayer
 } & Base
 
 export const SQUAD_CREATED_META = meta<SquadCreated>({
 	squads: [{ get: (e) => e.squad }],
-	players: [{ assocType: 'player', get: (e) => e.squad.creator }],
+	players: [{ assocType: 'player', get: (e) => e.seen ?? e.squad.creator }],
 })
+
+// The player a kick, ban, chat message or squad creation names, when they had not taken part in the match before it:
+// a player kicked or chatting before they were given a team, or a squad's creator whose connect has not been
+// recorded yet. The event's own log line supplies them. A replay records them as having taken part, which is what
+// lets it name them. Only on the stored event: the enriched one names them in `player` or `creator`.
+type Seen<P> = P extends SM.PlayerId ? { seen?: SM.RecentPlayer } : unknown
+const seenOrPlayer = (e: SM.PlayerAssoc<'player', AnyPlayer> & { seen?: SM.RecentPlayer }) => e.seen ?? e.player
 
 export type ChatMessage<P = SM.PlayerId> = {
 	type: 'CHAT_MESSAGE'
 	message: string
 	channel: SM.ChatChannel
 } & SM.PlayerAssoc<'player', P> &
+	Seen<P> &
 	Base
 export const CHAT_MESSAGE_META = meta<ChatMessage<AnyPlayer>>({
-	players: [{ assocType: 'player', get: (e) => e.player }],
+	players: [{ assocType: 'player', get: seenOrPlayer }],
 	squads: [{ get: (e) => (e.channel.type === 'ChatSquad' ? e.channel.uniqueId : undefined) }],
 })
 
@@ -351,8 +361,9 @@ export type PlayerKicked<P = SM.PlayerId> = {
 	reason?: string
 	source?: ActionSource
 } & SM.PlayerAssoc<'player', P> &
+	Seen<P> &
 	Base
-export const PLAYER_KICKED_META = meta<PlayerKicked<AnyPlayer>>({ players: [{ assocType: 'player', get: (e) => e.player }] })
+export const PLAYER_KICKED_META = meta<PlayerKicked<AnyPlayer>>({ players: [{ assocType: 'player', get: seenOrPlayer }] })
 
 export type PossessedAdminCamera<P = SM.PlayerId> = {
 	type: 'POSSESSED_ADMIN_CAMERA'
@@ -370,8 +381,8 @@ export const UNPOSSESSED_ADMIN_CAMERA_META = meta<UnpossessedAdminCamera<AnyPlay
 	players: [{ assocType: 'player', get: (e) => e.player }],
 })
 
-export type PlayerBanned<P = SM.PlayerId> = { type: 'PLAYER_BANNED'; interval: string } & SM.PlayerAssoc<'player', P> & Base
-export const PLAYER_BANNED_META = meta<PlayerBanned<AnyPlayer>>({ players: [{ assocType: 'player', get: (e) => e.player }] })
+export type PlayerBanned<P = SM.PlayerId> = { type: 'PLAYER_BANNED'; interval: string } & SM.PlayerAssoc<'player', P> & Seen<P> & Base
+export const PLAYER_BANNED_META = meta<PlayerBanned<AnyPlayer>>({ players: [{ assocType: 'player', get: seenOrPlayer }] })
 
 export type PlayerWarned<P = SM.PlayerId> = { type: 'PLAYER_WARNED'; reason: string; source?: ActionSource } & SM.PlayerAssoc<'player', P> &
 	Base
@@ -688,11 +699,16 @@ export const RoundEndedSchema = event('ROUND_ENDED', {
 export const PlayerConnectedSchema = event('PLAYER_CONNECTED', { player: SM.PlayerSchema })
 export const PlayerReconciledSchema = event('PLAYER_RECONCILED', { player: SM.PlayerSchema })
 export const PlayerDisconnectedSchema = event('PLAYER_DISCONNECTED', { player: SM.PlayerIdSchema })
-export const SquadCreatedSchema = event('SQUAD_CREATED', { squad: SM.UniqueSquadSchema, synthesized: z.literal(true).optional() })
+export const SquadCreatedSchema = event('SQUAD_CREATED', {
+	squad: SM.UniqueSquadSchema,
+	synthesized: z.literal(true).optional(),
+	seen: SM.RecentPlayerSchema.optional(),
+})
 export const ChatMessageSchema = event('CHAT_MESSAGE', {
 	message: z.string(),
 	channel: SM.ChatChannelSchema,
 	player: SM.PlayerIdSchema,
+	seen: SM.RecentPlayerSchema.optional(),
 })
 export const AdminBroadcastSchema = event('ADMIN_BROADCAST', {
 	message: z.string(),
@@ -705,8 +721,13 @@ export const PlayerKickedSchema = event('PLAYER_KICKED', {
 	reason: z.string().optional(),
 	source: ActionSourceSchema.optional(),
 	player: SM.PlayerIdSchema,
+	seen: SM.RecentPlayerSchema.optional(),
 })
-export const PlayerBannedSchema = event('PLAYER_BANNED', { interval: z.string(), player: SM.PlayerIdSchema })
+export const PlayerBannedSchema = event('PLAYER_BANNED', {
+	interval: z.string(),
+	player: SM.PlayerIdSchema,
+	seen: SM.RecentPlayerSchema.optional(),
+})
 export const PlayerWarnedSchema = event('PLAYER_WARNED', {
 	reason: z.string(),
 	source: ActionSourceSchema.optional(),

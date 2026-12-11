@@ -58,7 +58,7 @@ import type { MigrationDriver } from '@/server/migrate'
  * An open union declares in its docstring that new members may be added. A plugin switching over an open union
  * needs a default branch instead of assertNever(). Every other union is closed.
  */
-export const API_VERSION = { major: 2, minor: 2, patch: 0 }
+export const API_VERSION = { major: 3, minor: 0, patch: 0 }
 
 /** `API_VERSION` as a semver string, for the report header and anything shown to an admin. */
 export function formatApiVersion(): string {

@@ -298,9 +298,6 @@ history:userNamesByIds
 match-events-cache:appEventsOfMatches
   select "id", "type", "time", "actorType", "actorUserId", "actorPlayerId", "actorPluginId", "serverId", "matchId", "causeId", "instanceId", "feedVisible", "version", "data" from "appEvents" where "appEvents"."matchId" in (select value from json_each(?)) order by "appEvents"."time" asc
 
-match-events-cache:playerNames
-  select "eosId", "username", "steamId" from "players" where "players"."eosId" in (select value from json_each(?))
-
 match-history:finalizeMatch(false)
   update "matchHistory" set "endTime" = ?, "outcome" = ? where "matchHistory"."id" = ?
 

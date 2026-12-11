@@ -399,7 +399,11 @@ async function setupManagedServer(ctx: C.Db & CS.AbortSignal, serverState: SS.Se
 	// // -------- watch events --------
 	server.event$.subscribe(([, event]) => {
 		try {
-			CHAT.interpolateEvent(server.chatInterpolatedState, event)
+			const enriched = CHAT.interpolateEvent(server.chatInterpolatedState, event)
+			// pending events refuses an event that conflicts with the roster, so the replay disagreeing with it is a bug
+			if (enriched.type === 'NOOP' && enriched.cause === 'inconsistent') {
+				SquadServer.log.error('replay drew %s %d as inconsistent: %s', event.type, event.id, enriched.reason)
+			}
 			Activity.note(server.activity, event)
 		} catch (error) {
 			SquadServer.log.error(error, 'Error handling event: %s %d', event.type, event.id)

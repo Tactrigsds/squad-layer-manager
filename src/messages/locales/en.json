@@ -3579,6 +3579,7 @@
 	"{squadId}. {squadName} ({size})": "{squadId}. {squadName} ({size})",
 	"{squadName} (team {teamId} squad {squadId})": "{squadName} (team {teamId} squad {squadId})",
 	"{squad} renamed to <strong>\"{newName}\"</strong>": "{squad} renamed to <strong>\"{newName}\"</strong>",
+	"{squad} was created on {team}": "{squad} was created on {team}",
 	"{squad} was disbanded": "{squad} was disbanded",
 	"{squad} {locked, select, yes {locked} other {unlocked}}": "{squad} {locked, select, yes {locked} other {unlocked}}",
 	"{stat, select, start {At start} end {At round end} now {Now} peak {Peak} low {Lowest} average {Average} median {Median} full {Time full} idle {Idle} gap {Team gap} joins {Joins} leaves {Leaves} churn {Churn} queue {Queue} matches {Matches} other {{stat}}}": "{stat, select, start {At start} end {At round end} now {Now} peak {Peak} low {Lowest} average {Average} median {Median} full {Time full} idle {Idle} gap {Team gap} joins {Joins} leaves {Leaves} churn {Churn} queue {Queue} matches {Matches} other {{stat}}}",

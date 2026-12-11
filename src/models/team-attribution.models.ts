@@ -180,7 +180,8 @@ export function computeTeamAttribution(events: readonly CHAT.EventEnriched[], se
 			}
 			case 'SQUAD_CREATED': {
 				recordSquad(event.squad)
-				get(event.creator).squad = event.squad.uniqueId
+				// a creator who has left is off the roster, with no team
+				if (event.creator && event.creator.teamId !== null) get(event.creator).squad = event.squad.uniqueId
 				break
 			}
 			case 'PLAYER_JOINED_SQUAD': {

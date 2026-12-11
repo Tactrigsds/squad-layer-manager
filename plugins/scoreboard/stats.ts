@@ -117,7 +117,7 @@ export function tally(events: readonly MatchHistory.MatchEvent[]): MatchTally {
 				nameOf(event.player)
 				break
 			case 'SQUAD_CREATED':
-				nameOf(event.creator)
+				if (event.creator) nameOf(event.creator)
 				trackSquad(event.squad)
 				break
 			case 'PLAYER_JOINED_SQUAD':

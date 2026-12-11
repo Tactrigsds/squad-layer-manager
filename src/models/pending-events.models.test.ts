@@ -1,6 +1,7 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import * as Gen from '@/lib/generator-utils'
+import * as CHAT from '@/models/chat.models'
 import type * as CS from '@/models/context-shared.models'
 import * as GLD from '@/models/game-layer-data.models'
 import * as L from '@/models/layer.models'
@@ -18,6 +19,24 @@ const LAYER_A_CLASSNAME = 'Gorodok_RAAS_v1'
 const LAYER_B = L.fromStoredLayerText('RAW:Narva_RAAS_v1 CAF+CombinedArms RGF+CombinedArms')!
 
 // --- Helpers ---
+
+// Every event the server emits must apply cleanly to the roster the events before it built, since that replay is
+// how the feed and every past match are read. A test fails when the server refuses an event as conflicting with
+// that roster, or when the replay of what it persisted draws an inconsistent NOOP. A test that seeds currTeams
+// directly calls reseedRosters after it.
+const replays: { state: PendingEvents.State; noops: CHAT.NoopEvent[] }[] = []
+const replayOf = new WeakMap<PendingEvents.State, CHAT.InterpolableState>()
+afterEach(() => {
+	const failures = replays.flatMap(({ state, noops }) => [
+		...noops.map((n) => `replay: ${n.originalEvent.type}: ${n.reason}`),
+		...vi
+			.mocked(state.log.warn)
+			.mock.calls.filter(([msg]) => typeof msg === 'string' && msg.startsWith('refused to persist'))
+			.map((args) => `server: ${args.slice(1, 3).join(': ')}`),
+	])
+	replays.length = 0
+	expect(failures).toEqual([])
+})
 
 function makeLog(): CS.Logger {
 	return {
@@ -51,6 +70,9 @@ function makeState(
 	} = {},
 ): { state: PendingEvents.State; hooks: PendingEvents.State['hooks'] } {
 	const eventIdCounter = Gen.counter()
+	const replay = CHAT.getInitialInterpolatedState()
+	const noops: CHAT.NoopEvent[] = []
+
 	const hooks: PendingEvents.State['hooks'] = {
 		onNewGameDuringSync: vi.fn().mockResolvedValue({
 			match: makeMatchDetails(opts.matchId ?? 1, opts.layerId ?? LAYER_A),
@@ -66,7 +88,10 @@ function makeState(
 		// stands in for the db insert: hands out ids in emission order, exactly as the autoincrement column does
 		createEvent: (event) => {
 			const id = Gen.next(eventIdCounter)
-			return Promise.resolve({ ...event, id } as SE.Event)
+			const created = { ...event, id } as SE.Event
+			const enriched = CHAT.interpolateEvent(replay, created)
+			if (enriched.type === 'NOOP' && enriched.cause === 'inconsistent') noops.push(enriched)
+			return Promise.resolve(created)
 		},
 	}
 	const state = PendingEvents.init({
@@ -75,6 +100,8 @@ function makeState(
 		log: makeLog(),
 		hooks,
 	})
+	replayOf.set(state, replay)
+	replays.push({ state, noops })
 	return { state, hooks }
 }
 
@@ -104,12 +131,22 @@ function makeSquad(squadId: number, teamId: SM.TeamId, creatorEos: string, uniqu
 	return { squadId, teamId, creator: creatorEos, uniqueId, squadName: `Squad ${squadId}`, locked: false }
 }
 
+// restates currTeams as the roster persisted so far, for a test that wrote it directly rather than through events
+function reseedRosters(state: PendingEvents.State) {
+	const teams = state.currTeams ? SM.fromLiveTeams(state.currTeams) : { players: [], squads: [] }
+	state.persistedTeams = SM.toLiveTeams(teams)
+	for (const player of teams.players) state.persistedRecentPlayerIds.add(SM.PlayerIds.getPlayerId(player.ids))
+	const matchId = state.currentMatch === 'PENDING' ? 0 : state.currentMatch.historyEntryId
+	CHAT.interpolateEvent(replayOf.get(state)!, { type: 'RESET', id: -1, time: 0, matchId, source: 'slm-started', state: teams })
+}
+
 // syncUp assigns squad uniqueIds off a counter, so a test that wants to assert on the one it seeded re-keys it.
 function pinSquadUniqueId(state: PendingEvents.State, uniqueId: number) {
 	const squads = state.currTeams!.squads
 	const [[key, squad]] = squads.entries()
 	squads.delete(key)
 	squads.set(uniqueId, { ...squad, uniqueId })
+	reseedRosters(state)
 }
 
 function makeTeams(players: SM.Player[] = [], squads: SM.Squad[] = []): SM.Teams {
@@ -472,6 +509,33 @@ describe('PendingEvents', () => {
 			expect(state.currTeams!.players.get('eos-straggler')?.teamId).toBe(2)
 		})
 
+		it('names a player who chats still team-less after a roll, as a replay of the new match alone needs', async () => {
+			const { state } = makeState({ layerId: LAYER_A })
+			await syncUp(state, { layerId: LAYER_A, teams: makeTeams([makePlayer('eos-001', 1), makePlayer('eos-straggler', 2)]) })
+			state.nextLayerId = LAYER_A
+			const persisted: SE.Event[] = []
+			for (const layerClassname of ['TransitionMap', LAYER_A_CLASSNAME]) {
+				PendingEvents.onLogEvent(state, { type: 'NEW_GAME', time: 300, chainID: 0, raw: '', mapClassname: 'Gorodok', layerClassname })
+				persisted.push(...(await collect(state)))
+			}
+			PendingEvents.onTeamsPolled(state, makeTeams([makePlayer('eos-001', 1), makePlayer('eos-straggler', 1, { teamId: null })]), 401)
+			PendingEvents.onRconEvent(state, {
+				type: 'CHAT_MESSAGE',
+				time: 410,
+				channelType: 'ChatAll',
+				message: 'loading...',
+				playerIds: { eos: 'eos-straggler', username: 'Straggler' },
+			})
+			PendingEvents.onLogEvent(state, makeUnknownLogEvent(420))
+			persisted.push(...(await collect(state)))
+
+			expect(persisted.find((e) => e.type === 'CHAT_MESSAGE')).toMatchObject({ seen: { ids: { eos: 'eos-straggler' } } })
+			const newMatch = persisted.slice(persisted.findIndex((e) => e.type === 'NEW_GAME' && e.source === 'server-roll'))
+			const replay = CHAT.getInitialInterpolatedState()
+			const noops = newMatch.map((e) => CHAT.interpolateEvent(replay, e)).filter((e) => e.type === 'NOOP' && e.cause === 'inconsistent')
+			expect(noops).toEqual([])
+		})
+
 		it('defers sync on a transitional poll where players exist but none are teamed', async () => {
 			const { state } = makeState({ layerId: LAYER_A })
 			PendingEvents.onRconConnected(state, 100, LAYER_A, LAYER_A)
@@ -676,6 +740,7 @@ describe('PendingEvents', () => {
 				creatorIds: { eos: 'eos-001', playerController: 'ctrl_eos-001', username: 'eos-001' },
 			}
 			state.currTeams!.players.set('eos-001', makePlayer('eos-001', 1))
+			reseedRosters(state)
 			PendingEvents.onRconEvent(state, squadCreatedEvent)
 
 			// No log event at t>=200 yet — rcon event should not fire
@@ -999,6 +1064,23 @@ describe('PendingEvents', () => {
 			expect(events[0]).toMatchObject({ type: 'SQUAD_CREATED', squad: expect.objectContaining({ squadName: 'Alpha', teamId: 1 }) })
 			expect(state.currTeams?.squads).toHaveLength(1)
 			expect([...state.currTeams!.players.values()][0].squadId).toBe(1)
+		})
+
+		it('names a creator whose connect has not been recorded yet', async () => {
+			const state = makeSyncedState([makePlayer('eos-001', 1)], [])
+			PendingEvents.onRconEvent(state, {
+				type: 'SQUAD_CREATED',
+				time: 200,
+				squadId: 1,
+				squadName: 'Alpha',
+				teamName: 'Russian Ground Forces',
+				creatorIds: { eos: 'eos-new', playerController: 'ctrl_eos-new', username: 'New' },
+			})
+			PendingEvents.onLogEvent(state, makeUnknownLogEvent(201))
+			expect((await collect(state)).find((e) => e.type === 'SQUAD_CREATED')).toMatchObject({
+				squad: { creator: 'eos-new' },
+				seen: { ids: { eos: 'eos-new', username: 'New' } },
+			})
 		})
 
 		it('resolves to team 2 when faction matches Faction_2', async () => {
@@ -1351,6 +1433,7 @@ describe('PendingEvents', () => {
 		state.currentMatch = { historyEntryId: 1, layerId: LAYER_A }
 		state.currTeams = SM.toLiveTeams({ players, squads })
 		state.lastKnownLogEventTime = 1000
+		reseedRosters(state)
 		return state
 	}
 
@@ -1366,6 +1449,33 @@ describe('PendingEvents', () => {
 			PendingEvents.onLogEvent(state, makeUnknownLogEvent(time + 1))
 			return collect(state)
 		}
+
+		it('drops the members of a squad a poll disbanded, so they can join the squad that takes its id', async () => {
+			const state = makeSyncedState(
+				[makePlayer('eos-1', 1, { squadId: 1, isLeader: true }), makePlayer('eos-2', 1, { squadId: 1 })],
+				[makeSquad(1, 1, 'eos-1', 101)],
+			)
+			// a poll that lost everyone: the players are kept until they miss more polls, the squads are not
+			PendingEvents.onTeamsPolled(state, makeTeams([], []), 2000)
+			PendingEvents.onLogEvent(state, makeUnknownLogEvent(2001))
+			expect(await collect(state)).toContainEqual(expect.objectContaining({ type: 'SQUAD_DISBANDED', uniqueId: 101 }))
+			expect(state.currTeams!.players.get('eos-1')).toMatchObject({ squadId: null, isLeader: false })
+
+			const squad: SM.Squad = { squadId: 1, teamId: 1, creator: 'eos-2', squadName: 'Alpha', locked: false }
+			const players = [makePlayer('eos-1', 1, { squadId: 1 }), makePlayer('eos-2', 1, { squadId: 1, isLeader: true })]
+			const events: SE.Event[] = []
+			for (let i = 0; i < PendingEvents.UNKNOWN_SQUAD_SYNTHESIS_THRESHOLD; i++) {
+				PendingEvents.onTeamsPolled(state, makeTeams(players, [squad]), 3000 + i * 1000)
+				PendingEvents.onLogEvent(state, makeUnknownLogEvent(3001 + i * 1000))
+				events.push(...(await collect(state)))
+			}
+			expect(
+				events
+					.filter((e) => e.type === 'PLAYER_JOINED_SQUAD')
+					.map((e) => (e as SE.PlayerJoinedSquad).player)
+					.sort(),
+			).toEqual(['eos-1', 'eos-2'])
+		})
 
 		it('synthesizes SQUAD_CREATED once the unknown-squad poll streak reaches the threshold', async () => {
 			const state = makeSyncedState([makePlayer('eos-001', 1)], [])
@@ -1552,6 +1662,22 @@ describe('PendingEvents', () => {
 			PendingEvents.onLogEvent(state, die(1300, 'eos-vic', null, 'diedOfWounds'))
 			const died = (await collect(state)).find((e) => e.type === 'PLAYER_DIED')
 			expect(died).toMatchObject({ deathVariant: 'diedOfWounds', variant: 'teamkill', attacker: 'eos-mate' })
+		})
+
+		it('names an attacker who left between the wound and the death', async () => {
+			const state = makeSyncedState([makePlayer('eos-vic', 1), makePlayer('eos-atk', 2)], [])
+			PendingEvents.onLogEvent(state, wound(1100, 'eos-vic', 'eos-atk'))
+			PendingEvents.onLogEvent(state, {
+				type: 'PLAYER_DISCONNECTED',
+				time: 1200,
+				chainID: 0,
+				raw: '',
+				playerIds: { eos: 'eos-atk', playerController: 'ctrl_eos-atk' },
+				ip: '1.2.3.4',
+			})
+			PendingEvents.onLogEvent(state, die(1300, 'eos-vic', null, 'diedOfWounds'))
+			const events = await collect(state)
+			expect(events.find((e) => e.type === 'PLAYER_DIED')).toMatchObject({ attacker: 'eos-atk' })
 		})
 
 		it('records a kill the log names no attacker for, and books its ticket', async () => {
@@ -1825,6 +1951,16 @@ describe('PendingEvents', () => {
 				player: 'eos-001',
 				reason: 'Kicked from the server: crash',
 			})
+		})
+
+		it('names a player kicked before they had a team, once a match', async () => {
+			const state = makeSyncedState([makePlayer('eos-001', 1)], [])
+			PendingEvents.onLogEvent(state, kickChain('Banned', 'eos-009'))
+			PendingEvents.onLogEvent(state, { ...kickChain('Banned', 'eos-009'), time: 202 })
+			PendingEvents.onLogEvent(state, makeUnknownLogEvent(203))
+			const kicks = (await collect(state)).filter((e) => e.type === 'PLAYER_KICKED')
+			expect(kicks).toMatchObject([{ player: 'eos-009', seen: { ids: { eos: 'eos-009', username: 'Banned' } } }, { player: 'eos-009' }])
+			expect(kicks[1]).not.toHaveProperty('seen')
 		})
 
 		it('drops a kick no admin issued for a player the roster does not hold', async () => {
@@ -2560,6 +2696,7 @@ describe('PendingEvents', () => {
 			state.currentMatch = { historyEntryId: 1, layerId: LAYER_A }
 			state.currTeams = SM.toLiveTeams({ players: [], squads: [] })
 			state.lastKnownLogEventTime = 1000
+			reseedRosters(state)
 			return state
 		}
 

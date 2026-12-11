@@ -7,7 +7,7 @@ import * as AppEvents from '@/models/app-events.models'
 import * as CS from '@/models/context-shared.models'
 import * as MH from '@/models/match-history.models'
 import { t } from '@/models/messages.models'
-import { applyEventTeamMutations } from '@/models/pending-events.models'
+import { applyEventTeamMutations, rosterConflict } from '@/models/pending-events.models'
 import * as SDoc from '@/models/schema-docs.models'
 import * as SE from '@/models/server-events.models'
 import * as SM from '@/models/squad.models'
@@ -290,7 +290,8 @@ export type EventEnriched =
 	| SE.FobRadioLostInferred
 	| (SE.SquadDisbanded & { squad: SM.UniqueSquad })
 	| (SE.PlayerLeftSquad<SM.Player> & { wasLeader: boolean; squad: SM.UniqueSquad })
-	| (SE.SquadCreated & { creator: SM.Player; squad: SM.UniqueSquad })
+	// unset when the squad was learned of from a teams poll, and its creator left before SLM recorded them
+	| (SE.SquadCreated & { creator?: SM.Player; squad: SM.UniqueSquad })
 	| EnrichedWarn
 	| SE.PlayerBanned<SM.Player>
 	| SE.PlayerKicked<SM.Player>
@@ -308,10 +309,11 @@ export type EventEnriched =
 	| SE.FobRadioDamaged<SM.Player>
 	| Burst
 
-// Why the event drew nothing. 'unresolved' is a replay that could not name the event's players (see
-// reviveNoops); 'suppressed' is a configured pattern deliberately keeping it out of the feed. Readers that
-// stand something in for a dropped event have to tell the two apart.
-export type NoopCause = 'unresolved' | 'suppressed'
+// Why the event drew nothing. 'suppressed' is a configured pattern keeping it out of the feed, and 'filtered' is an
+// event the feed never shows, such as a vote that is not for the next layer. 'inconsistent' is an event that
+// conflicts with the roster the events before it built (see rosterConflict). The server refuses to persist one, so
+// it is either from before that check or a bug.
+export type NoopCause = 'suppressed' | 'filtered' | 'inconsistent'
 
 export type NoopEvent = {
 	type: 'NOOP'
@@ -436,7 +438,6 @@ export namespace Wire {
 	}
 
 	// Exhaustive over the union so a new event type has to declare what it embeds, even if that is nothing.
-	// Exported for the history results revival of NOOPed events, which puts players back on the same fields.
 	export const FIELDS = {
 		CHAT_MESSAGE: { players: ['player'] },
 		ADMIN_BROADCAST: { players: ['player'] },
@@ -1043,6 +1044,10 @@ export type InterpolationOptions = {
 }
 
 export function interpolateEvent(state: InterpolableState, event: SE.Event, opts?: InterpolationOptions): EventEnriched {
+	const conflict = rosterConflict(state, state.recentPlayers, event)
+	if (conflict) return noop(conflict, 'inconsistent')
+	// rosterConflict has just established that every player and squad the cases below act on is on the roster, and
+	// that every player they only name has taken part in the match
 	switch (event.type) {
 		case 'MAP_SET':
 		case 'NEW_GAME':
@@ -1089,7 +1094,7 @@ export function interpolateEvent(state: InterpolableState, event: SE.Event, opts
 		case 'FOB_RADIO_LOST_INFERRED':
 		case 'INGAME_VOTE_STARTED': {
 			if (event.type === 'INGAME_VOTE_STARTED' && event.container !== 'Vote_NextLayer')
-				return noop("Skipping INGAME_VOTE_STARTED that doesn't have container Vote_NextLayer")
+				return noop("Skipping INGAME_VOTE_STARTED that doesn't have container Vote_NextLayer", 'filtered')
 			// enrichment adds nothing to these, and nothing downstream writes through a feed entry, so the event is
 			// its own enriched form -- a copy per teams poll is several hundred objects a match for no difference
 			return event
@@ -1104,9 +1109,6 @@ export function interpolateEvent(state: InterpolableState, event: SE.Event, opts
 		}
 
 		case 'PLAYER_CONNECTED': {
-			if (state.players.has(SM.PlayerIds.getPlayerId(event.player.ids))) {
-				return noop(`Player ${SM.PlayerIds.prettyPrint(event.player.ids)} connected but was already in the player list`)
-			}
 			applyEventTeamMutations(chatLog, InterpolableState.writableTeams(state), event)
 			InterpolableState.recordRecentPlayer(state, event.player)
 			// the event already carries the whole player; enrichment has nothing to add
@@ -1141,19 +1143,13 @@ export function interpolateEvent(state: InterpolableState, event: SE.Event, opts
 		}
 
 		case 'PLAYER_DISCONNECTED': {
-			const player = state.players.get(event.player)
-			if (!player) {
-				return noop(`Player ${SM.PlayerIds.prettyPrint(event.player)} disconnected but was not found in the player list`)
-			}
+			const player = state.players.get(event.player)!
 			dropFromAdminCam(state, event.player)
 			applyEventTeamMutations(chatLog, InterpolableState.writableTeams(state), event)
 			return { ...event, player }
 		}
 
 		case 'PLAYER_DETAILS_CHANGED': {
-			if (!state.players.has(event.player)) {
-				return noop(`Player ${SM.PlayerIds.prettyPrint(event.player)} had details changed but was not found in the player list`)
-			}
 			applyEventTeamMutations(chatLog, InterpolableState.writableTeams(state), event)
 			const changed = state.players.get(event.player)!
 			InterpolableState.recordRecentPlayer(state, changed)
@@ -1161,19 +1157,13 @@ export function interpolateEvent(state: InterpolableState, event: SE.Event, opts
 		}
 
 		case 'SQUAD_DETAILS_CHANGED': {
-			const prev = state.squads.get(event.uniqueId)
-			if (!prev) {
-				return noop(`Squad ${event.uniqueId} had details changed but was not found in the squad list`)
-			}
+			const prev = state.squads.get(event.uniqueId)!
 			const prevDetails: SE.SquadDetailsChanged['details'] = { locked: prev.locked }
 			applyEventTeamMutations(chatLog, InterpolableState.writableTeams(state), event)
 			return { ...event, squad: state.squads.get(event.uniqueId)!, prevDetails }
 		}
 
 		case 'SQUAD_RENAMED': {
-			if (!state.squads.has(event.uniqueId)) {
-				return noop(`Squad ${event.uniqueId} was renamed but was not found in the squad list`)
-			}
 			applyEventTeamMutations(chatLog, InterpolableState.writableTeams(state), event)
 			const renamed = state.squads.get(event.uniqueId)!
 			InterpolableState.recordRecentSquad(state, renamed)
@@ -1181,142 +1171,74 @@ export function interpolateEvent(state: InterpolableState, event: SE.Event, opts
 		}
 
 		case 'PLAYER_CHANGED_TEAM': {
-			const before = state.players.get(event.player)
-			if (!before) {
-				return noop(`Player ${SM.PlayerIds.prettyPrint(event.player)} joined squad but was not found in the player list`)
-			}
+			const before = state.players.get(event.player)!
 			const prevTeamId = before.teamId
 			applyEventTeamMutations(chatLog, InterpolableState.writableTeams(state), event)
 			return { ...event, player: state.players.get(event.player)!, prevTeamId }
 		}
 
 		case 'PLAYER_JOINED_SQUAD': {
-			const joiner = state.players.get(event.player)
-			if (!joiner) {
-				return noop(`Player ${SM.PlayerIds.prettyPrint(event.player)} joined squad but was not found in the player list`)
-			}
-			const squad = state.squads.get(event.uniqueId)
-			if (!squad) {
-				return noop(`Squad ${event.uniqueId} not found`)
-			}
-			if (SM.Squads.idsEqual(joiner, squad)) {
-				return noop(
-					`Player ${SM.PlayerIds.prettyPrint(event.player)} joined squad but was already in it ${
-						event.player === squad.creator ? '(is creator)' : ''
-					}`,
-				)
-			}
+			const squad = state.squads.get(event.uniqueId)!
 			applyEventTeamMutations(chatLog, InterpolableState.writableTeams(state), event)
 			return { ...event, player: state.players.get(event.player)!, squad }
 		}
 
 		case 'PLAYER_PROMOTED_TO_LEADER': {
-			const squad = state.squads.get(event.uniqueId)
-			if (!squad) {
-				return noop(`Squad ${event.uniqueId} not found for PLAYER_PROMOTED_TO_LEADER`)
-			}
-			const promoted = state.players.get(event.player)
-			if (!promoted || promoted.squadId !== squad.squadId || promoted.teamId !== squad.teamId) {
-				return noop(`Player ${SM.PlayerIds.prettyPrint(event.player)} promoted to leader but was not found in the player list`)
-			}
+			const squad = state.squads.get(event.uniqueId)!
 			applyEventTeamMutations(chatLog, InterpolableState.writableTeams(state), event)
 			return { ...event, player: state.players.get(event.player)!, squad }
 		}
 
 		case 'PLAYER_PROMOTED_TO_COMMANDER': {
-			const squad = state.squads.get(event.uniqueId)
-			if (!squad) return noop(`Squad ${event.uniqueId} not found for PLAYER_PROMOTED_TO_COMMANDER`)
-			const promoted = state.players.get(event.player)
-			if (!promoted) {
-				return noop(`Player ${SM.PlayerIds.prettyPrint(event.player)} promoted to commander but was not found in the player list`)
-			}
+			const squad = state.squads.get(event.uniqueId)!
 			applyEventTeamMutations(chatLog, InterpolableState.writableTeams(state), event)
 			return { ...event, player: state.players.get(event.player)!, squad }
 		}
 
 		case 'SQUAD_DISBANDED': {
-			const squad = state.squads.get(event.uniqueId)
-			if (!squad) {
-				return noop(`Squad ${event.uniqueId} disbanded but was not found in the squad list`)
-			}
+			const squad = state.squads.get(event.uniqueId)!
 			applyEventTeamMutations(chatLog, InterpolableState.writableTeams(state), event)
 			return { ...event, squad }
 		}
 
 		case 'PLAYER_LEFT_SQUAD': {
-			const leaver = state.players.get(event.player)
-			if (!leaver) {
-				return noop(`Player ${SM.PlayerIds.prettyPrint(event.player)} left squad but was not found in the player list`)
-			}
-			const wasLeader = leaver.isLeader
-			const squad = state.squads.get(event.uniqueId)
-			if (!squad) {
-				return noop(`Squad ${event.uniqueId} not found for PLAYER_LEFT_SQUAD`)
-			}
+			const wasLeader = state.players.get(event.player)!.isLeader
+			const squad = state.squads.get(event.uniqueId)!
 			applyEventTeamMutations(chatLog, InterpolableState.writableTeams(state), event)
 			return { ...event, player: state.players.get(event.player)!, wasLeader, squad }
 		}
 
 		case 'SQUAD_CREATED': {
-			if (state.squads.has(event.squad.uniqueId)) {
-				return noop(`Squad ${event.squad.uniqueId} already exists`)
-			}
+			const { seen, ...rest } = event
+			if (seen) InterpolableState.recordRecentPlayer(state, seen)
 			const squad: SM.UniqueSquad = event.squad
-			// Track the squad even when its creator isn't on the roster yet. SQUAD_CREATED (parsed from the log
-			// stream) races the creator's PLAYER_CONNECTED (reconciled from the teams poll), so it can arrive first;
-			// dropping the squad here would strand every later PLAYER_JOINED_SQUAD referencing it (squad-not-found),
-			// leaving its members stuck as Unassigned. applyEventTeamMutations tracks it regardless and only skips
-			// establishing membership when the creator is unknown.
 			applyEventTeamMutations(chatLog, InterpolableState.writableTeams(state), event)
 			InterpolableState.recordRecentSquad(state, squad)
-			const creator = state.players.get(event.squad.creator)
-			if (!creator) {
-				return noop(
-					`Squad ${SM.Squads.printKey(squad)} "${event.squad.squadName}" created by unknown player ${SM.PlayerIds.prettyPrint(
-						squad.creator,
-					)}`,
-				)
-			}
-			if (creator.teamId !== squad.teamId) {
-				return noop(
-					`Creator ${SM.PlayerIds.prettyPrint(creator.ids)} is not in the same team as the squad they created ${SM.Squads.printKey(
-						squad,
-					)}`,
-				)
-			}
-			return { ...event, creator }
+			return { ...rest, creator: resolvePlayer(state, squad.creator) }
 		}
 
 		case 'PLAYER_WARNED': {
 			if (testPatterns(opts?.warnSuppressionPatterns ?? [], event.reason)) {
 				return noop(`Warn reason ${event.reason} matches warn suppression pattern`, 'suppressed')
 			}
-			const player = state.players.get(event.player)
-			if (!player) {
-				return noop(
-					`Player ${SM.PlayerIds.prettyPrint(
-						event.player,
-					)} was involved in ${event.type} but was not found in the interpolated player list`,
-				)
-			}
+			const player = resolvePlayer(state, event.player)!
 			return { ...event, player, targetSquadId: playerSquadUniqueId(state, player) }
 		}
 
 		case 'PLAYER_BANNED':
-		case 'PLAYER_KICKED':
+		case 'PLAYER_KICKED': {
+			const { seen, ...rest } = event
+			if (seen) InterpolableState.recordRecentPlayer(state, seen)
+			const player = resolvePlayer(state, event.player)!
+			if (rest.type === 'PLAYER_KICKED') {
+				return { ...rest, player, reason: rest.reason?.replace('Kicked from the server: ', '').trim() }
+			}
+			return { ...rest, player }
+		}
+
 		case 'POSSESSED_ADMIN_CAMERA':
 		case 'UNPOSSESSED_ADMIN_CAMERA': {
-			const player = state.players.get(event.player)
-			if (!player) {
-				return noop(
-					`Player ${SM.PlayerIds.prettyPrint(
-						event.player,
-					)} was involved in ${event.type} but was not found in the interpolated player list`,
-				)
-			}
-			if (event.type === 'PLAYER_KICKED') {
-				return { ...event, player, reason: event.reason?.replace('Kicked from the server: ', '').trim() }
-			}
+			const player = state.players.get(event.player)!
 			if (event.type === 'POSSESSED_ADMIN_CAMERA' && !state.adminCamPlayerIds.includes(event.player)) {
 				state.adminCamPlayerIds = [...state.adminCamPlayerIds, event.player]
 			}
@@ -1325,15 +1247,10 @@ export function interpolateEvent(state: InterpolableState, event: SE.Event, opts
 		}
 
 		case 'CHAT_MESSAGE': {
-			const player = state.players.get(event.player)
-			if (!player) {
-				return noop(
-					`Player ${SM.PlayerIds.prettyPrint(
-						event.player,
-					)} was involved in ${event.type} but was not found in the interpolated player list`,
-				)
-			}
-			return { ...event, player, authorSquadId: playerSquadUniqueId(state, player) }
+			const { seen, ...rest } = event
+			if (seen) InterpolableState.recordRecentPlayer(state, seen)
+			const player = resolvePlayer(state, event.player)!
+			return { ...rest, player, authorSquadId: playerSquadUniqueId(state, player) }
 		}
 
 		case 'ADMIN_BROADCAST': {
@@ -1344,26 +1261,10 @@ export function interpolateEvent(state: InterpolableState, event: SE.Event, opts
 					}
 					return { ...event, player: undefined } as SE.AdminBroadcast & { player: undefined }
 				}
-				const player = state.players.get(SM.PlayerIds.getPlayerId(event.from))
-				if (!player) {
-					return noop(
-						`Player ${SM.PlayerIds.prettyPrint(
-							event.from,
-						)} was involved in ${event.type} but was not found in the interpolated player list`,
-					)
-				}
-				return { ...event, player } as SE.AdminBroadcast & { player: SM.Player }
+				return { ...event, player: state.players.get(SM.PlayerIds.getPlayerId(event.from)) }
 			} else if (event.source) {
 				if (event.source.type === 'player') {
-					const player = state.players.get(SM.PlayerIds.getPlayerId(event.source.playerIds))
-					if (!player) {
-						return noop(
-							`Player ${SM.PlayerIds.prettyPrint(
-								event.source,
-							)} was involved in ${event.type} but was not found in the interpolated player list`,
-						)
-					}
-					return { ...event, player } as SE.AdminBroadcast & { player: SM.Player }
+					return { ...event, player: state.players.get(SM.PlayerIds.getPlayerId(event.source.playerIds)) }
 				}
 				// nobody in-game sent it: an external rcon tool, or SLM itself. An SLM broadcast carries the app
 				// event that sent it and collapses under that entry rather than rendering here (see handleEvent).
@@ -1375,25 +1276,8 @@ export function interpolateEvent(state: InterpolableState, event: SE.Event, opts
 
 		case 'PLAYER_DIED':
 		case 'PLAYER_WOUNDED': {
-			const victim = state.players.get(event.victim)
-			if (!victim) {
-				return noop(
-					`Victim ${SM.PlayerIds.prettyPrint(
-						event.victim,
-					)} was involved in ${event.type} but was not found in the interpolated player list`,
-				)
-			}
-			let attacker: SM.Player | undefined
-			if (event.attacker !== undefined) {
-				attacker = state.players.get(event.attacker)
-				if (!attacker) {
-					return noop(
-						`Attacker ${SM.PlayerIds.prettyPrint(
-							event.attacker,
-						)} was involved in ${event.type} but was not found in the interpolated player list`,
-					)
-				}
-			}
+			const victim = state.players.get(event.victim)!
+			const attacker = event.attacker !== undefined ? resolvePlayer(state, event.attacker)! : undefined
 			if (event.type === 'PLAYER_DIED') bumpPlayerStat(state, SM.PlayerIds.getPlayerId(victim.ids), 'deaths')
 			if (attacker) {
 				const attackerId = SM.PlayerIds.getPlayerId(attacker.ids)
@@ -1408,58 +1292,35 @@ export function interpolateEvent(state: InterpolableState, event: SE.Event, opts
 		}
 
 		case 'PLAYER_REVIVED': {
-			const reviver = state.players.get(event.reviver)
-			if (!reviver) {
-				return noop(`Reviver ${SM.PlayerIds.prettyPrint(event.reviver)} of ${event.type} was not found in the interpolated player list`)
-			}
-			const revived = state.players.get(event.revived)
-			if (!revived) {
-				return noop(`Revived ${SM.PlayerIds.prettyPrint(event.revived)} of ${event.type} was not found in the interpolated player list`)
-			}
+			const reviver = state.players.get(event.reviver)!
+			const revived = state.players.get(event.revived)!
 			return { ...event, reviver, revived }
 		}
 
 		case 'VEHICLE_DAMAGED': {
-			const attacker = state.players.get(event.attacker)
-			if (!attacker) {
-				return noop(
-					`Attacker ${SM.PlayerIds.prettyPrint(event.attacker)} of ${event.type} was not found in the interpolated player list`,
-				)
-			}
+			const attacker = resolvePlayer(state, event.attacker)!
 			return { ...event, attacker }
 		}
 
-		// Nothing is lost to a missing crew member, so only an attacker who cannot be named drops the event, as a
-		// kill with an unknown attacker does.
+		// a crew member who is not on the roster is left out of the crew rather than conflicting
 		case 'VEHICLE_DESTROYED':
 		case 'DEPLOYABLE_DESTROYED':
 		case 'FOB_RADIO_DAMAGED': {
-			let attacker: SM.Player | undefined
-			if (event.attacker !== undefined) {
-				attacker = state.players.get(event.attacker)
-				if (!attacker) {
-					return noop(
-						`Attacker ${SM.PlayerIds.prettyPrint(event.attacker)} of ${event.type} was not found in the interpolated player list`,
-					)
-				}
-			}
+			const attacker = event.attacker !== undefined ? resolvePlayer(state, event.attacker)! : undefined
 			if (event.type !== 'VEHICLE_DESTROYED') return { ...event, attacker }
 			const crew = event.crew.map((id) => state.players.get(id)).filter((p): p is SM.Player => p !== undefined)
 			return { ...event, attacker, crew }
 		}
 
 		case 'PLAYER_VEHICLE_CHANGED': {
-			const player = state.players.get(event.player)
-			if (!player) {
-				return noop(`Player ${SM.PlayerIds.prettyPrint(event.player)} of ${event.type} was not found in the interpolated player list`)
-			}
+			const player = state.players.get(event.player)!
 			return { ...event, player }
 		}
 
 		default:
 			assertNever(event)
 	}
-	function noop(reason: string, cause: NoopCause = 'unresolved') {
+	function noop(reason: string, cause: NoopCause) {
 		return {
 			type: 'NOOP' as const,
 			reason,
@@ -1633,9 +1494,10 @@ export function* iterAssocPlayers(
 		}
 		return
 	}
+	// an enriched event carries no `seen`, the one stored player that is not an SM.Player
 	for (const [player, assocType] of SE.iterAssocPlayers(event)) {
 		const id = typeof player === 'string' ? player : SM.PlayerIds.getPlayerId(player.ids)
-		if (!playerId || id === playerId) yield [player, assocType] as const
+		if (!playerId || id === playerId) yield [player as SM.Player | SM.PlayerId, assocType] as const
 	}
 }
 
