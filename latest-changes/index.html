@@ -39,6 +39,15 @@ the radio&#x27;s team loses, as a radio the team lost, without naming who took i
 <p>The team breakdown now counts only players who were in a squad on their team at that moment. Before, joining any squad during the match was enough.</p>
 </li>
 <li>
+<p><strong>Changed:</strong> The layer catalog follows Squad v10.7.0, with its new layers, factions and units.</p>
+<p>Squad v10.7.0 moves several vehicles into new classes. The BMP-1, BMD-1M, BTR-80, MT-LBM 6MB, M7A3, FV510, FV107 and
+Coyote are recon scout vehicles (RSV), and the MT-LB ZU-23 is self-propelled anti-air (SPAA). A filter on a vehicle class matches these
+vehicles by their new class.</p>
+<p>SuperMod layers are no longer in the layer catalog, because SuperMod has not been updated for Squad v10.7.0. They
+return once the mod is updated. A queue item on a SuperMod layer stays in the queue, marked as an unknown layer. A
+server whose <em>Installed Mods</em> names SuperMod lists it as not in the catalog.</p>
+</li>
+<li>
 <p><strong>Fixed:</strong> The event feed and player stats now include deaths and wounds the server log records without an attacker. Most are players who bled out after the player who wounded them left the server, and the feed names that player.</p>
 <p>Kills by bots and other deaths with no known attacker read &quot;was killed&quot; in the feed, and count as deaths without
 crediting anyone with a kill.</p>
@@ -69,6 +78,7 @@ shortens its label to make room.</p>
 <li><strong>Changed:</strong> On a phone, switch servers from the server picker in the top bar, which replaces the server name. The menu no longer lists other servers.</li>
 <li><strong>Fixed:</strong> On phones and in narrow panels, the find bar fits the panel. The search field gets shorter to make room, and on the narrowest screens the buttons move to a second row.</li>
 <li><strong>Fixed:</strong> The player details window shows the player&#x27;s name for players who are not in the current match. It showed &quot;Player details&quot; in their place.</li>
+<li><strong>Fixed:</strong> Queue entries, history and filters that name a Yehorivka <code>_WP</code> layer find that layer under the name Squad v10.7.0 gives it, such as <code>Yehorivka_RAAS_v1</code>.</li>
 </ul>
 </details>
 <h2 id="for-operators" class="docs-heading">For operators<a href="#for-operators" class="docs-heading-link" aria-label="Link to this section" data-pagefind-ignore=""><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-link size-3.5" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg></a><a href="https://github.com/Tactrigsds/squad-layer-manager/blob/main/changes#for-operators" class="docs-heading-src" aria-label="View the source of this section" data-pagefind-ignore=""><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-code size-3.5" aria-hidden="true"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>source</a></h2>
