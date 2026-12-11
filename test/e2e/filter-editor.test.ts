@@ -312,7 +312,8 @@ test.describe('collaborative filter editing', () => {
 // vehicle classes are too many to tab through and drill in instead. Runs against a new filter, so it owns
 // no seeded state and cannot disturb anything above it.
 test.describe('option groupings', () => {
-	test('narrows a vehicle picker by collection and class together', async ({ page }) => {
+	// TODO(#750): SuperMod is out of the v10.7.0 layer data until it is updated
+	test.skip('narrows a vehicle picker by collection and class together', async ({ page }) => {
 		await page.goto(app.loginUrl(app.adminUser, '/filters/new'))
 		await page.getByRole('dialog', { name: 'New Filter' }).getByRole('button', { name: 'Cancel' }).click()
 		const addCondition = page.getByRole('button', { name: 'Add condition' }).first()

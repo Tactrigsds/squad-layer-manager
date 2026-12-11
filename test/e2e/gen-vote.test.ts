@@ -52,7 +52,16 @@ test.beforeAll(async () => {
 		filters: [
 			// mod layer names spell their gamemode unpredictably, so the weighted pools pin the vanilla collections
 			filter('vanilla', 'Vanilla', FB.and([FB.eq('Collection', 'OWI')])),
-			filter('three-maps', 'Three Maps', FB.and([FB.eq('Collection', 'OWI'), FB.inValues('Map', ['Gorodok', 'Narva', 'Sumari'])])),
+			// seeding and training layers are never repeats, so the repeat rules test leaves them out
+			filter(
+				'three-maps',
+				'Three Maps',
+				FB.and([
+					FB.eq('Collection', 'OWI'),
+					FB.inValues('Map', ['Gorodok', 'Narva', 'Sumari']),
+					FB.notInValues('Gamemode', ['Seed', 'Training']),
+				]),
+			),
 		],
 		repeatRules: [],
 	})
