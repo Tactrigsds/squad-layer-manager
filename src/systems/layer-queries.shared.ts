@@ -328,8 +328,9 @@ function repeatedValuesIr(ctx: LE.Ctx, list: LQY.LayerItemsState, cursorIndex: n
 				case 'Size':
 				case 'Layer': {
 					const value = layer[rule.field]
-					if (value && (rule.targetValues?.includes(value) ?? true)) {
-						const dbValue = LC.dbValue(rule.field, value, ctx)
+					if (!value || LQY.layerWideValueFilteredByTargetValues(rule, rule.field, value)) break
+					for (const equivalent of LQY.repeatRuleEquivalents(rule.field, value)) {
+						const dbValue = LC.dbValue(rule.field, equivalent, ctx)
 						if (!LC.isUnmappedDbValue(dbValue) && dbValue !== null) values.add(Number(dbValue))
 					}
 					break
@@ -1221,6 +1222,10 @@ export async function solveRepeatViolations({ ctx, input }: { ctx: QueryCtx; inp
 		if (LQY.valueFilteredByTargetValues(rule, str)) return LE.NO_RULE_VALUE
 		return MapUtils.defaultInsGet(interned, str, interned.size)
 	}
+	const internLayerWide = (rule: LQY.RepeatRule, field: LQY.LayerWideRepeatRuleField, value: string | null | undefined) => {
+		if (!value || LQY.layerWideValueFilteredByTargetValues(rule, field, value)) return LE.NO_RULE_VALUE
+		return MapUtils.defaultInsGet(interned, LQY.repeatRuleValue(field, value), interned.size)
+	}
 	const layers: [number, number][][] = []
 	const layerIndexes = new Map<L.LayerId, number>()
 	const layerIndex = (layerId: L.LayerId) => {
@@ -1234,7 +1239,7 @@ export async function solveRepeatViolations({ ctx, input }: { ctx: QueryCtx; inp
 					case 'Gamemode':
 					case 'Layer':
 					case 'Size': {
-						const value = intern(rule, layer[rule.field])
+						const value = internLayerWide(rule, rule.field, layer[rule.field])
 						return [value, value]
 					}
 					case 'Faction':
@@ -1518,15 +1523,19 @@ export function getRepeatRuleMatchDescriptors(
 				case 'Map':
 				case 'Gamemode':
 				case 'Layer':
-				case 'Size':
+				case 'Size': {
+					const value = layer[rule.field]
+					const targetValue = targetLayer[rule.field]
 					if (
-						layer[rule.field] &&
-						targetLayer[rule.field] === layer[rule.field] &&
-						!LQY.valueFilteredByTargetValues(rule, layer[rule.field])
+						value &&
+						targetValue &&
+						LQY.repeatRuleValue(rule.field, targetValue) === LQY.repeatRuleValue(rule.field, value) &&
+						!LQY.layerWideValueFilteredByTargetValues(rule, rule.field, value)
 					) {
 						descriptors.push(getViolationDescriptor(rule.field))
 					}
 					break
+				}
 				case 'Faction':
 				case 'Unit':
 				case 'Alliance': {

@@ -63,6 +63,75 @@ export function valueFilteredByTargetValues(rule: RepeatRule, value?: string): b
 	return !rule.targetValues.includes(value as string)
 }
 
+export type LayerWideRepeatRuleField = 'Map' | 'Gamemode' | 'Layer' | 'Size'
+
+// FRAAS is RAAS with fog of war turned off partway through, so repeat rules read both as one gamemode, (F)RAAS, and a
+// layer of either as the same layer, such as Narva_(F)RAAS_v1. The combined value is also what a target value holds.
+export const RAAS_FAMILY = '(F)RAAS'
+const RAAS_FAMILY_IN_LAYER = /\(F\)RAAS|FRAAS|RAAS/
+
+export function repeatRuleValue(field: LayerWideRepeatRuleField, value: string): string {
+	switch (field) {
+		case 'Gamemode':
+			return value === 'RAAS' || value === 'FRAAS' ? RAAS_FAMILY : value
+		case 'Layer':
+			return value.replace(RAAS_FAMILY_IN_LAYER, RAAS_FAMILY)
+		case 'Map':
+		case 'Size':
+			return value
+		default:
+			assertNever(field)
+	}
+}
+
+// every raw value that repeatRuleValue reads as `value`
+export function repeatRuleEquivalents(field: LayerWideRepeatRuleField, value: string): string[] {
+	const canonical = repeatRuleValue(field, value)
+	switch (field) {
+		case 'Gamemode':
+			return canonical === RAAS_FAMILY ? ['RAAS', 'FRAAS'] : [canonical]
+		case 'Layer':
+			return canonical.includes(RAAS_FAMILY)
+				? [canonical.replace(RAAS_FAMILY, 'RAAS'), canonical.replace(RAAS_FAMILY, 'FRAAS')]
+				: [canonical]
+		case 'Map':
+		case 'Size':
+			return [canonical]
+		default:
+			assertNever(field)
+	}
+}
+
+// the values a rule on `field` can target, each once, as repeatRuleValue reads them
+export function repeatRuleTargetValues(field: RepeatRuleField, values: readonly string[]): string[] {
+	switch (field) {
+		case 'Gamemode':
+		case 'Layer':
+			return [...new Set(values.map((value) => repeatRuleValue(field, value)))]
+		case 'Map':
+		case 'Size':
+		case 'Faction':
+		case 'Unit':
+		case 'UnitMatchup':
+		case 'Alliance':
+			return [...values]
+		default:
+			assertNever(field)
+	}
+}
+
+// a raw value standing in for a target value, for lookups such as the collection a value belongs to
+export function repeatRuleTargetGroupingValue(field: RepeatRuleField, value: string): string {
+	return field === 'Gamemode' || field === 'Layer' ? repeatRuleEquivalents(field, value)[0] : value
+}
+
+// valueFilteredByTargetValues, with a target value covering every value repeatRuleValue reads the same
+export function layerWideValueFilteredByTargetValues(rule: RepeatRule, field: LayerWideRepeatRuleField, value: string): boolean {
+	if (!rule.targetValues || rule.targetValues.length === 0) return false
+	const canonical = repeatRuleValue(field, value)
+	return !rule.targetValues.some((target) => repeatRuleValue(field, target) === canonical)
+}
+
 export type TeamSpecificRepeatRuleField = 'Faction' | 'Unit' | 'Alliance'
 export function isTeamSpecificRepeatRuleField(field: RepeatRuleField): field is TeamSpecificRepeatRuleField {
 	switch (field) {
