@@ -1411,6 +1411,15 @@ function isAdminActionEvent(event: EventEnriched): boolean {
 	}
 }
 
+// flag and FOB radio events: only ALL shows them
+export const OBJECTIVE_EVENT_TYPES = [
+	'FLAG_CAPTURED',
+	'FLAG_NEUTRALIZED',
+	'FLAG_CAPTURE_INFERRED',
+	'FOB_RADIO_LOST_INFERRED',
+] as const satisfies readonly EventEnriched['type'][]
+const OBJECTIVE_EVENT_TYPE_SET: ReadonlySet<string> = new Set(OBJECTIVE_EVENT_TYPES)
+
 export type SecondaryFilterContext = {
 	// only read when selectedOnly is set
 	selectedPlayerIds?: ReadonlySet<SM.PlayerId>
@@ -1429,6 +1438,7 @@ function matchesFilterState(event: EventEnriched, filterState: SecondaryFilterSt
 			if (event.type === 'PLAYER_REVIVED' || event.type === 'VEHICLE_DAMAGED' || event.type === 'PLAYER_VEHICLE_CHANGED') return false
 			if (SE.isTargetedEvent(event) && event.variant !== 'teamkill') return false
 			if (event.type === 'PLAYER_JOINED_SQUAD' || event.type === 'PLAYER_LEFT_SQUAD') return false
+			if (OBJECTIVE_EVENT_TYPE_SET.has(event.type)) return false
 			return true
 		case 'CHAT':
 			return event.type === 'CHAT_MESSAGE' || isBroadcastEvent(event)
