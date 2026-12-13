@@ -214,7 +214,7 @@ namespace Q {
 	export const playerById = SQL.def(
 		'playerById',
 		playerP,
-		SQL.select({ username: Schema.players.username, steamId: Schema.players.steamId })
+		SQL.select({ username: Schema.players.username, tag: Schema.players.tag, steamId: Schema.players.steamId })
 			.from(Schema.players)
 			.where(E.eq(Schema.players.eosId, playerP.eosId)),
 	)
@@ -534,6 +534,7 @@ export const router = {
 		return {
 			code: 'ok' as const,
 			username: row.username,
+			tag: row.tag || null,
 			steamId: row.steamId?.toString() ?? null,
 			adminGroups: standing.groups,
 			adminListUrls: standing.listUrls,

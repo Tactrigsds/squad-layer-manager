@@ -277,6 +277,10 @@ export type State = {
 	// backfills name-derived player ids (usernameNoTag) that polls can't provide. Consumed on the next sync.
 	staleTeamsFromDisconnect: { matchId: number; teams: SM.LiveTeams } | null
 
+	// Until when a player's recorded clan tag outlasts a poll that reports them without it (see
+	// SM.PlayerIds.lacksKnownTag). Set as a player enters the roster, which is when the tag has yet to load.
+	tagHolds: Map<SM.PlayerId, number>
+
 	// players RCON currently reports without a team (still loading / unassigned). currTeams stays teamed-only, so
 	// these aren't in it yet. When one later appears teamed we recognize it as a backfill of a player we were
 	// already aware of (PLAYER_RECONCILED) rather than a fresh arrival (PLAYER_CONNECTED). Rebuilt every poll.
@@ -314,8 +318,8 @@ export type State = {
 		) => Promise<{ match: MH.MatchDetails; nextLayerId: L.LayerId | null }>
 		onNewGameDuringSync: (newLayerId: L.LayerId, time: number) => Promise<{ match: MH.MatchDetails; isNewMatch: boolean }>
 		fetchLayersStatus: () => Promise<SM.LayersStatus | null>
-		// the usernameNoTag an earlier join log recorded for each player, where the username still matches
-		fetchUsernamesNoTag: (players: { eos: SM.PlayerId; username: string }[]) => Promise<Map<SM.PlayerId, string>>
+		// the name each player was last recorded under, for those an earlier join log gave a tagless name
+		fetchRecordedNames: (players: SM.PlayerId[]) => Promise<Map<SM.PlayerId, RecordedName>>
 		// whether to leave destroyed vehicles and deployables unrecorded on a training layer, read per event so a
 		// settings change applies straight away
 		skipDestroyedOnTrainingLayers: () => boolean
@@ -370,6 +374,7 @@ export function init(opts: {
 		persistedLog: { log: opts.log, ...CS.init() },
 		staleTeamsFromDisconnect: null,
 		unassignedPlayers: new Set(),
+		tagHolds: new Map(),
 		destruction: DSTR.init(),
 		ticketLedger: TLG.init(),
 		vehicleSeats: VS.init(),
@@ -1291,6 +1296,7 @@ async function processPendingEvent(state: State, pass: Pass, time: number, pendi
 		state.unknownSquadStreaks.clear()
 		state.rosterChangesAwaitingPoll = initRosterChanges()
 		state.unassignedPlayers.clear()
+		state.tagHolds.clear()
 		if (state.currentMatch !== 'PENDING') {
 			await emit(state, pass, {
 				type: 'RCON_DISCONNECTED',
@@ -1319,7 +1325,9 @@ async function processPendingEvent(state: State, pass: Pass, time: number, pendi
 		state.staleTeamsFromDisconnect = null
 		const prior = stale ? { teams: stale.teams, sameMatch: stale.matchId === state.currentMatch.historyEntryId } : undefined
 		const teams = initUniqueTeams(state, { players: teamedPlayers, squads: pendingEvent.teams.squads }, prior)
-		await backfillUsernamesNoTag(state, teams)
+		await backfillRecordedNames(state, teams)
+		state.tagHolds.clear()
+		holdTags(state, teams.players.keys(), pendingEvent.time)
 
 		// The definitive roster always arrives via RESET. For a new match the roster-less NEW_GAME boundary was
 		// already emitted at RCON_CONNECTED; a same-match reconnect emits only this RESET.
@@ -1351,7 +1359,9 @@ async function processPendingEvent(state: State, pass: Pass, time: number, pendi
 		// the stale pre-roll roster is a different match (never reuse squad ids), but its name-derived player ids carry over
 		const prior = state.currTeams ? { teams: state.currTeams, sameMatch: false } : undefined
 		const teams = initUniqueTeams(state, { players: teamedPlayers, squads: pendingEvent.teams.squads }, prior)
-		await backfillUsernamesNoTag(state, teams)
+		await backfillRecordedNames(state, teams)
+		state.tagHolds.clear()
+		holdTags(state, teams.players.keys(), pendingEvent.time)
 		// The roster-less NEW_GAME(server-roll) boundary was emitted when the real-layer NEW_GAME log arrived; this
 		// first post-boundary poll carries the definitive roster as a RESET. The reducer applies it to currTeams.
 		await emit(state, pass, {
@@ -1716,6 +1726,12 @@ async function processPendingEvent(state: State, pass: Pass, time: number, pendi
 				break
 			}
 
+			// The join log names the player without their tag, which loads later. The recorded name supplies it meanwhile,
+			// and holdTags keeps the polls that still lack it from undoing that.
+			const playerId = SM.PlayerIds.getPlayerId(player.ids)
+			const recorded = (await fetchRecordedNames(state, [playerId])).get(playerId)
+			if (recorded && SM.PlayerIds.lacksKnownTag(recorded, player.ids.username)) player.ids.username = recorded.username
+			holdTags(state, [playerId], base.time)
 			await emit(state, pass, {
 				type: 'PLAYER_CONNECTED',
 				...base,
@@ -2527,9 +2543,9 @@ async function reconcileTeamsUpdate(state: State, event: TeamsUpdateEvent, out: 
 	// the poll's roster as a set, so the REMOVE loop below is a lookup per player rather than a scan per player
 	const polledIds = new Set<SM.PlayerId>()
 	for (const player of nextTeams.players) polledIds.add(SM.PlayerIds.getPlayerId(player.ids))
-	const storedUsernamesNoTag = await fetchUsernamesNoTag(
+	const recordedNames = await fetchRecordedNames(
 		state,
-		nextTeams.players.filter((p) => p.teamId != null && !state.currTeams!.players.has(SM.PlayerIds.getPlayerId(p.ids))),
+		lackingNoTag(nextTeams.players.filter((p) => p.teamId != null && !state.currTeams!.players.has(SM.PlayerIds.getPlayerId(p.ids)))),
 	)
 	for (const nextPlayer of nextTeams.players) {
 		const playerId = SM.PlayerIds.getPlayerId(nextPlayer.ids)
@@ -2558,12 +2574,11 @@ async function reconcileTeamsUpdate(state: State, event: TeamsUpdateEvent, out: 
 			continue
 		}
 		emittedEvent = true
+		holdTags(state, [playerId], base.time)
 		await emitUnapplied(state, out, {
 			type: prevUnassigned.has(playerId) ? 'PLAYER_RECONCILED' : 'PLAYER_CONNECTED',
 			player: {
-				ids: storedUsernamesNoTag.has(playerId)
-					? { ...nextPlayer.ids, usernameNoTag: storedUsernamesNoTag.get(playerId) }
-					: nextPlayer.ids,
+				ids: withRecordedName(nextPlayer, recordedNames.get(playerId)).ids,
 				teamId: nextPlayer.teamId,
 				squadId: null,
 				isLeader: false,
@@ -2752,7 +2767,12 @@ async function reconcileTeamsUpdate(state: State, event: TeamsUpdateEvent, out: 
 		if (prevPlayer) {
 			const details = playerDetails(player)
 			const prevDetails = playerDetails(prevPlayer)
-			const newUsername = prevPlayer.ids.username !== player.ids.username ? player.ids.username : undefined
+			const reported = player.ids.username
+			const renamed =
+				!!reported &&
+				!SM.PlayerIds.sameName(prevPlayer.ids.username ?? '', reported) &&
+				!(SM.PlayerIds.lacksKnownTag(prevPlayer.ids, reported) && tagHeld(state, playerId, base.time))
+			const newUsername = renamed ? reported : undefined
 			if (!Obj.deepEqual(details, prevDetails) || newUsername) {
 				emittedEvent = true
 				await emitUnapplied(state, out, {
@@ -2827,26 +2847,49 @@ async function emitLeaveSquadEvents(
 	}
 }
 
+export type RecordedName = { username: string; usernameNoTag: string }
+
+// Prod measured the tag loading 5-31s after a join or map load
+const TAG_LOAD_WINDOW_MS = 60_000
+
+function holdTags(state: State, players: Iterable<SM.PlayerId>, time: number) {
+	for (const id of players) state.tagHolds.set(id, time + TAG_LOAD_WINDOW_MS)
+}
+
+function tagHeld(state: State, playerId: SM.PlayerId, time: number): boolean {
+	const until = state.tagHolds.get(playerId)
+	if (until === undefined) return false
+	if (time < until) return true
+	state.tagHolds.delete(playerId)
+	return false
+}
+
 // A lookup failure only costs the tagless names, so it never blocks the roster.
-async function fetchUsernamesNoTag(state: State, players: Iterable<SM.Player>): Promise<Map<SM.PlayerId, string>> {
-	const missing: { eos: SM.PlayerId; username: string }[] = []
-	for (const p of players) {
-		if (!p.ids.usernameNoTag && p.ids.username) missing.push({ eos: SM.PlayerIds.getPlayerId(p.ids), username: p.ids.username })
-	}
-	if (missing.length === 0) return new Map()
+async function fetchRecordedNames(state: State, players: SM.PlayerId[]): Promise<Map<SM.PlayerId, RecordedName>> {
+	if (players.length === 0) return new Map()
 	try {
-		return await state.hooks.fetchUsernamesNoTag(missing)
+		return await state.hooks.fetchRecordedNames(players)
 	} catch (err) {
-		state.log.warn({ err }, 'failed to fetch stored usernameNoTag values')
+		state.log.warn({ err }, 'failed to fetch recorded player names')
 		return new Map()
 	}
 }
 
-// Fills usernameNoTag for players whose join log we never saw. Mutates `teams`, which must not be shared yet.
-async function backfillUsernamesNoTag(state: State, teams: SM.LiveTeams) {
-	for (const [id, usernameNoTag] of await fetchUsernamesNoTag(state, teams.players.values())) {
-		const player = teams.players.get(id)!
-		teams.players.set(id, { ...player, ids: { ...player.ids, usernameNoTag } })
+function lackingNoTag(players: Iterable<SM.Player>): SM.PlayerId[] {
+	const ids: SM.PlayerId[] = []
+	for (const p of players) if (!p.ids.usernameNoTag) ids.push(SM.PlayerIds.getPlayerId(p.ids))
+	return ids
+}
+
+function withRecordedName<P extends { ids: SM.Player['ids'] }>(player: P, recorded: RecordedName | undefined): P {
+	const merged = recorded && player.ids.username ? SM.PlayerIds.mergeRecordedName(recorded, player.ids.username) : undefined
+	return merged ? { ...player, ids: { ...player.ids, ...merged } } : player
+}
+
+// Fills the name-derived ids of players whose join log we never saw. Mutates `teams`, which must not be shared yet.
+async function backfillRecordedNames(state: State, teams: SM.LiveTeams) {
+	for (const [id, recorded] of await fetchRecordedNames(state, lackingNoTag(teams.players.values()))) {
+		teams.players.set(id, withRecordedName(teams.players.get(id)!, recorded))
 	}
 }
 
@@ -2860,9 +2903,9 @@ function initUniqueTeams(state: State, teams: SM.Teams, prior?: { teams: SM.Live
 		const prev = prior?.teams.players.get(id)
 		// RCON does not report the commander, so a same-match reseed keeps the one already known
 		const carried = prior?.sameMatch && prev?.isCommander && prev.teamId === player.teamId ? { ...player, isCommander: true } : player
-		// only trust the cached name-derived id if the username is unchanged
-		if (!prev?.ids.usernameNoTag || prev.ids.username !== player.ids.username) players.set(id, carried)
-		else players.set(id, { ...carried, ids: { usernameNoTag: prev.ids.usernameNoTag, ...player.ids } })
+		const recorded =
+			prev?.ids.username && prev.ids.usernameNoTag ? { username: prev.ids.username, usernameNoTag: prev.ids.usernameNoTag } : undefined
+		players.set(id, withRecordedName(carried, recorded))
 	}
 	const squads = new Map<number, SM.UniqueSquad>()
 	for (const squad of teams.squads) {

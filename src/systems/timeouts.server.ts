@@ -86,7 +86,8 @@ namespace Q {
 	const ensurePlayerP = SQL.params({
 		eosId: Schema.players.eosId,
 		steamId: Schema.players.steamId,
-		username: Schema.players.username,
+		// the whole in-game name: the tag stays unknown until the player is seen on a server
+		name: Schema.players.name,
 		now: Schema.players.createdAt,
 	})
 	export const ensurePlayer = SQL.def(
@@ -96,7 +97,7 @@ namespace Q {
 			.values({
 				eosId: ensurePlayerP.eosId,
 				steamId: ensurePlayerP.steamId,
-				username: ensurePlayerP.username,
+				name: ensurePlayerP.name,
 				createdAt: ensurePlayerP.now,
 				modifiedAt: ensurePlayerP.now,
 			})
@@ -228,7 +229,7 @@ export async function kickWithTimeout(
 			Q.ensurePlayer({
 				eosId: targetId,
 				steamId: opts.target.ids.steam ? BigInt(opts.target.ids.steam) : null,
-				username: opts.target.ids.username ?? targetId,
+				name: opts.target.ids.username ?? targetId,
 				now,
 			}),
 		)

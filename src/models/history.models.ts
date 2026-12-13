@@ -1133,6 +1133,8 @@ export function validateQueryNode(node: Node, problems: QueryProblem[] = []): Qu
 export type PlayerRow = {
 	playerId: string
 	username: string | null
+	// the clan tag `username` starts with, when known
+	tag: string | null
 	steamId: string | null
 	matches: number
 	kills: number

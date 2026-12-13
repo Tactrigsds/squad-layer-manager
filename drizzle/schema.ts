@@ -148,16 +148,22 @@ export const players = sqliteTable('players', {
 	eosId: text('eosId').notNull().primaryKey(),
 	steamId: bigintText('steamId').unique(),
 	epicId: text('epicId').unique(),
-	// exists for cases where we don't know wwhat the tag string is
-	username: text('username').notNull(),
-	usernameNoTag: text('usernameNoTag'),
+	// The in-game name without the clan tag, or the whole in-game name while `tag` is unknown
+	name: text('name').notNull(),
+	// The clan tag: NULL while unknown, '' for none. Known once a join log has given the tagless name.
+	tag: text('tag'),
+	username: text('username')
+		.notNull()
+		.generatedAlwaysAs(sql`CASE WHEN tag IS NULL OR tag = '' THEN name ELSE tag || ' ' || name END`, {
+			mode: 'virtual',
+		}),
 	createdAt: timestamp('createdAt').$defaultFn(() => new Date()),
 	modifiedAt: timestamp('modifiedAt').$defaultFn(() => new Date()),
 })
 
-// Every name a player has gone by: a row each time players.username changed, stamped with the time of the event
-// that carried the new name. Written only by triggers on players (migration 0139). WITHOUT ROWID, so one player's
-// names are one contiguous range.
+// Every name a player has gone by, without their clan tag: a row each time players.name changed, stamped with the
+// time of the event that carried the new name. Written only by triggers on players (migrations 0139 and 0151).
+// WITHOUT ROWID, so one player's names are one contiguous range.
 export const playerUsernames = sqliteTable(
 	'playerUsernames',
 	{
@@ -169,6 +175,22 @@ export const playerUsernames = sqliteTable(
 	},
 	(table) => ({
 		pk: primaryKey({ columns: [table.playerId, table.time, table.username] }),
+	}),
+)
+
+// Every clan tag a player has worn: a row each time players.tag changed to a known value, '' when they took it off.
+// Written only by triggers on players (migration 0151). WITHOUT ROWID.
+export const playerTags = sqliteTable(
+	'playerTags',
+	{
+		playerId: text('playerId')
+			.notNull()
+			.references(() => players.eosId, { onDelete: 'cascade' }),
+		time: timestamp('time').notNull(),
+		tag: text('tag').notNull(),
+	},
+	(table) => ({
+		pk: primaryKey({ columns: [table.playerId, table.time, table.tag] }),
 	}),
 )
 

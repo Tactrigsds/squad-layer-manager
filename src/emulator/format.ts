@@ -8,6 +8,8 @@ export type PlayerLike = {
 	steam: string
 	// verbatim, including the leading space squad renders for untagged names
 	name: string
+	// The clan tag RCON shows ahead of `name`. The log's join lines leave it out, as the game's do.
+	tag?: string
 	teamId: number | null
 	squadId: number | null
 	isLeader: boolean
@@ -116,12 +118,16 @@ export function showServerInfo(info: {
 
 export const RECENTLY_DISCONNECTED_SHOWN = 15
 
+function rconName(p: PlayerLike): string {
+	return p.tag ? `${p.tag} ${p.name.trim()}` : p.name
+}
+
 export function listPlayers(players: PlayerLike[], disconnected: PlayerLike[]): string {
 	const lines = ['----- Active Players -----']
 	let id = 0
 	for (const p of players) {
 		lines.push(
-			`ID: ${id++} | Online IDs: ${idsStr(p)} | Name: ${p.name} | Team ID: ${p.teamId ?? 'N/A'} | Party ID: ${
+			`ID: ${id++} | Online IDs: ${idsStr(p)} | Name: ${rconName(p)} | Team ID: ${p.teamId ?? 'N/A'} | Party ID: ${
 				p.partyId ?? 'N/A'
 			} | Squad ID: ${p.squadId ?? 'N/A'} | Is Leader: ${p.isLeader ? 'True' : 'False'} | Role: ${p.role} | Vehicle: ${
 				p.vehicle ?? 'N/A'
@@ -130,7 +136,7 @@ export function listPlayers(players: PlayerLike[], disconnected: PlayerLike[]): 
 	}
 	lines.push(`----- Recently Disconnected Players [Max of ${RECENTLY_DISCONNECTED_SHOWN}] -----`)
 	for (const p of disconnected.slice(-RECENTLY_DISCONNECTED_SHOWN)) {
-		lines.push(`ID: ${id++} | Online IDs: ${idsStr(p)} | Since Disconnect: 00m.30s | Name: ${p.name}`)
+		lines.push(`ID: ${id++} | Online IDs: ${idsStr(p)} | Since Disconnect: 00m.30s | Name: ${rconName(p)}`)
 	}
 	return lines.join('\n')
 }
@@ -163,7 +169,7 @@ export function missingArgument(usage: string, command: string): string {
 export type ChatChannel = 'ChatAll' | 'ChatTeam' | 'ChatSquad' | 'ChatAdmin'
 
 export function chatMessage(channel: ChatChannel, p: PlayerLike, message: string): string {
-	return `[${channel}] [Online IDs:${idsStr(p)}] ${p.name} : ${message}`
+	return `[${channel}] [Online IDs:${idsStr(p)}] ${rconName(p)} : ${message}`
 }
 
 export function playerWarnedBody(name: string, reason: string): string {

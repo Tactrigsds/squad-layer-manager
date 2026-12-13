@@ -54,7 +54,7 @@ namespace Q {
 			eosId: Schema.players.eosId,
 			steamId: Schema.players.steamId,
 			username: Schema.players.username,
-			usernameNoTag: Schema.players.usernameNoTag,
+			tag: Schema.players.tag,
 		})
 			.from(Schema.players)
 			.where(SQL.inJson(Schema.players.eosId, idsP.ids)),
@@ -165,7 +165,7 @@ function recompute(ctx: C.Db, playerIds: string[], groupings: [string, PG.Groupi
 				adminGroups: SM.AdminList.collectPlayerGroups(lists, ids),
 				isAdmin: SM.AdminList.isAdminInAny(lists, ids),
 				username: player.username,
-				tag: SM.PlayerIds.getTag({ username: player.username, usernameNoTag: player.usernameNoTag ?? undefined }),
+				tag: player.tag || undefined,
 				discordRoles: PlayerDiscordRoles.rolesForSteamId(player.steamId),
 				partyId: null,
 			}

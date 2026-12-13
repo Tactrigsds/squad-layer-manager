@@ -242,7 +242,7 @@ history-query-shared:newestOrdinalByServer
   select "serverId", max("ordinal") from "matchHistory" where "matchHistory"."serverId" in (select value from json_each(?)) group by "matchHistory"."serverId"
 
 history-query-shared:playerNamesByEosIds
-  select "eosId", "username", "steamId" from "players" where "players"."eosId" in (select value from json_each(?))
+  select "eosId", "username", "tag", "steamId" from "players" where "players"."eosId" in (select value from json_each(?))
 
 history-query-shared:playersByIdRefs
   select "eosId" from "players" where ("players"."steamId" in (select value from json_each(?)) or "players"."epicId" in (select value from json_each(?)))
@@ -272,7 +272,7 @@ history:insertSavedQuery
   insert into "savedQueries" ("id", "name", "ownerId", "visibility", "query", "createdAt", "updatedAt") values (?, ?, ?, ?, ?, ?, ?)
 
 history:playerById
-  select "username", "steamId" from "players" where "players"."eosId" = ?
+  select "username", "tag", "steamId" from "players" where "players"."eosId" = ?
 
 history:playerNamesBySteamIds
   select "steamId", "username" from "players" where "players"."steamId" in (select value from json_each(?))
@@ -395,7 +395,7 @@ player-groups:playerIdsAfter
   select "eosId" from "players" where "players"."eosId" > ? order by "players"."eosId" asc limit ?
 
 player-groups:playersByIds
-  select "eosId", "steamId", "username", "usernameNoTag" from "players" where "players"."eosId" in (select value from json_each(?))
+  select "eosId", "steamId", "username", "tag" from "players" where "players"."eosId" in (select value from json_each(?))
 
 player-groups:playersBySteamIds
   select "eosId" from "players" where "players"."steamId" in (select value from json_each(?))
@@ -632,10 +632,16 @@ server-event-writes:releaseSteamId
   update "players" set "steamId" = null, "modifiedAt" = ? where ("players"."steamId" = ? and "players"."eosId" <> ?) returning "eosId"
 
 server-event-writes:renamePlayer
-  update "players" set "username" = ?, "usernameNoTag" = CASE WHEN substr(?, -length("players"."usernameNoTag")) = "players"."usernameNoTag" THEN "players"."usernameNoTag" END, "modifiedAt" = ? where "players"."eosId" = ?
+  update "players" set "name" = CASE WHEN substr(?, -length("players"."name")) = "players"."name" THEN "players"."name" ELSE ? END, "tag" = CASE WHEN substr(?, -length("players"."name")) = "players"."name" THEN trim(substr(?, 1, length(?) - length("players"."name"))) END, "modifiedAt" = ? where "players"."eosId" = ?
 
 server-event-writes:upsertPlayer
-  insert into "players" ("eosId", "steamId", "epicId", "username", "usernameNoTag", "createdAt", "modifiedAt") values (?, ?, ?, ?, ?, ?, ?) on conflict ("players"."eosId") do update set "steamId" = excluded.steamId, "username" = CASE WHEN excluded.username = excluded.usernameNoTag AND substr("players"."username", -length(excluded.username)) = excluded.username THEN "players"."username" ELSE excluded.username END, "usernameNoTag" = CASE WHEN excluded.usernameNoTag IS NOT NULL THEN excluded.usernameNoTag WHEN substr(excluded.username, -length("players"."usernameNoTag")) = "players"."usernameNoTag" THEN "players"."usernameNoTag" END, "modifiedAt" = excluded.modifiedAt
+  insert into "players" ("eosId", "steamId", "epicId", "name", "tag", "createdAt", "modifiedAt") values (?, ?, ?, ?, ?, ?, ?) on conflict ("players"."eosId") do update set "steamId" = excluded.steamId, "name" = CASE
+						WHEN excluded.tag IS NULL AND "players"."tag" IS NOT NULL AND substr(excluded.name, -length("players"."name")) = "players"."name" THEN "players"."name"
+						ELSE excluded.name END, "tag" = CASE
+						WHEN excluded.tag = '' AND "players"."tag" IS NULL AND substr("players"."name", -length(excluded.name)) = excluded.name THEN trim(substr("players"."name", 1, length("players"."name") - length(excluded.name)))
+						WHEN excluded.tag IS NOT NULL THEN excluded.tag
+						WHEN "players"."tag" IS NOT NULL AND substr(excluded.name, -length("players"."name")) = "players"."name" THEN trim(substr(excluded.name, 1, length(excluded.name) - length("players"."name")))
+						END, "modifiedAt" = excluded.modifiedAt
 
 server-event-writes:upsertSquad
   insert into "squads" ("id", "ingameSquadId", "teamId", "name", "creatorId", "matchId", "createdAt") values (?, ?, ?, ?, ?, ?, ?) on conflict ("squads"."id") do update set "ingameSquadId" = excluded.ingameSquadId, "teamId" = excluded.teamId, "name" = excluded.name, "creatorId" = excluded.creatorId, "matchId" = excluded.matchId
@@ -712,11 +718,11 @@ squad-server:lifecycle:appEventsOf
 squad-server:lifecycle:lastMatchOf
   select "id" from "matchHistory" where "matchHistory"."serverId" = ? order by "matchHistory"."ordinal" desc limit ?
 
+squad-server:lifecycle:recordedNames
+  select "eosId", "username", "name" from "players" where ("players"."eosId" in (select value from json_each(?)) and "players"."tag" is not null)
+
 squad-server:lifecycle:serverEventsOf
   select "id", "type", "time", "matchId", "appEventId", "version", "data" from "serverEvents" where "serverEvents"."matchId" = ? order by "serverEvents"."id" asc
-
-squad-server:lifecycle:usernamesNoTag
-  select "eosId", "username", "usernameNoTag" from "players" where ("players"."eosId" in (select value from json_each(?)) and "players"."usernameNoTag" is not null)
 
 squad-server:serverById
   select "id", "displayName", "enabled", "defaultServer", "layerQueue", "teamswaps", "backburner", "switchRequests", "settings", "visibility", "ownerDiscordId" from "servers" where "servers"."id" = ?
@@ -755,7 +761,7 @@ timeouts:cancel
   update "timeouts" set "cancelled" = ? where "timeouts"."id" = ?
 
 timeouts:ensurePlayer
-  insert into "players" ("eosId", "steamId", "epicId", "username", "usernameNoTag", "createdAt", "modifiedAt") values (?, ?, null, ?, null, ?, ?) on conflict ("players"."eosId") do nothing
+  insert into "players" ("eosId", "steamId", "epicId", "name", "tag", "createdAt", "modifiedAt") values (?, ?, null, ?, null, ?, ?) on conflict ("players"."eosId") do nothing
 
 timeouts:insertTimeout
   insert into "timeouts" ("id", "playerId", "expiresAt", "cancelled", "createdAt", "appEventId", "issuedServerId", "reasonLabel", "reasonTemplate", "reasonVars") values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)

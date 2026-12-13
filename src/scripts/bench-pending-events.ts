@@ -63,7 +63,7 @@ function makeState(emitted: SE.Event[]) {
 			onNewGameDuringRoll: (layerId) => Promise.resolve({ match: match(layerId), nextLayerId: null }),
 			fetchLayersStatus: () =>
 				Promise.resolve({ currentLayer: { id: L.idFromParts({ Layer: lastClassname }), Layer: lastClassname }, nextLayer: null }),
-			fetchUsernamesNoTag: () => Promise.resolve(new Map()),
+			fetchRecordedNames: () => Promise.resolve(new Map()),
 			skipDestroyedOnTrainingLayers: () => false,
 			createEvent: (event) => {
 				const e = { ...event, id: Gen.next(ids) } as SE.Event

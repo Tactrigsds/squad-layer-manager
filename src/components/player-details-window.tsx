@@ -10,6 +10,7 @@ import { DiscordMemberSelect } from '@/components/discord-picker'
 import EventFilterSelect from '@/components/event-filter-select'
 import HistoryEvents from '@/components/history-events'
 import { PlayerMenuItems } from '@/components/player-context-menu-options'
+import { PlayerName } from '@/components/player-name'
 import { RequireAccess } from '@/components/require-access'
 import { SubtreeFindBar } from '@/components/subtree-find-bar'
 import { MatchTeamDisplay } from '@/components/teams-display'
@@ -137,6 +138,7 @@ function FramelessPlayerDetails({ playerId }: { playerId: string }) {
 		RPC.orpc.history.playerInfo.queryOptions({ input: { playerId }, select: (res) => RPC.selectLoaded(res) }),
 	)
 	const username = info?.code === 'ok' ? info.username : undefined
+	const tag = info?.code === 'ok' ? info.tag : undefined
 	const steamId = info?.code === 'ok' ? (info.steamId ?? undefined) : undefined
 	const { data: bmData } = useQuery(
 		RPC.orpc.battlemetrics.getPlayerBmData.queryOptions({
@@ -166,7 +168,7 @@ function FramelessPlayerDetails({ playerId }: { playerId: string }) {
 		<div className="min-w-0 min-h-0 flex-1 flex flex-col">
 			<DraggableWindowDragBar>
 				<DraggableWindowTitle style={groupColor ? { color: groupColor } : undefined}>
-					{username ?? tr.text(SM_Msgs.playerDetailsTitle())}
+					{username ? <PlayerName username={username} tag={tag} /> : tr.text(SM_Msgs.playerDetailsTitle())}
 				</DraggableWindowTitle>
 				<PlayerBmRefreshButton playerId={playerId} />
 				<DraggableWindowPinToggle />
@@ -390,7 +392,7 @@ function FramedPlayerDetails({ playerId, stores }: { playerId: string; stores: N
 		<div data-tour="player-details-window" className="min-w-0 min-h-0 flex-1 flex flex-col">
 			<DraggableWindowDragBar>
 				<DraggableWindowTitle style={groupColor ? { color: groupColor } : undefined}>
-					{username ?? tr.text(SM_Msgs.playerDetailsTitle())}
+					{username ? <PlayerName username={username} tag={ids && SM.PlayerIds.getTag(ids)} /> : tr.text(SM_Msgs.playerDetailsTitle())}
 					{livePlayer && (livePlayer.teamId !== null || livePlayer.squadId !== null) && (
 						<span className="text-muted-foreground font-normal ms-1">
 							(

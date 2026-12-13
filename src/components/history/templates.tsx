@@ -8,6 +8,7 @@ import * as Atoms from '@/components/feed/atoms'
 import { Icon } from '@/components/feed/icons'
 import * as MatchSummary from '@/components/feed/match-summary'
 import * as RC from '@/components/feed/render-context'
+import { PlayerName } from '@/components/player-name'
 import * as MsgFmt from '@/messages/format'
 import * as HistoryMsgs from '@/messages/history.messages'
 import * as I18n from '@/messages/i18n'
@@ -111,7 +112,7 @@ export function PlayerRow(props: { row: HQ.PlayerRow; timeZone: string; group?: 
 						preload: true,
 					})}
 				>
-					{row.username ?? row.playerId}
+					{row.username ? <PlayerName username={row.username} tag={row.tag} tagClassName="font-light" /> : row.playerId}
 				</button>
 			</td>
 			{group !== undefined && (

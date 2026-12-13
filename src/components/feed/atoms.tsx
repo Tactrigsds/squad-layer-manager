@@ -11,6 +11,7 @@
 import { formatInTimeZone } from 'date-fns-tz'
 import React from 'react'
 
+import { PlayerName } from '@/components/player-name'
 import * as Typo from '@/components/typography'
 import { withThrown } from '@/lib/error'
 import * as Obj from '@/lib/object-utils'
@@ -450,7 +451,7 @@ export function PlayerDisplay(props: PlayerDisplayProps & { ctx: RC.RenderCtx; g
 				})}
 				{...(props.disableContextMenu ? {} : RC.menuAttrs({ kind: 'player', playerId }, props.matchId))}
 			>
-				{player.ids.username}
+				<PlayerName username={player.ids.username ?? ''} tag={SM.PlayerIds.getTag(player.ids)} />
 			</button>
 			{(showTeam || showSquad) && (
 				<span className="inline-flex flex-nowrap">
