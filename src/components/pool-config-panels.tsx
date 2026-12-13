@@ -735,10 +735,12 @@ function RepeatRuleRow(props: {
 		default:
 			assertNever(rule.field)
 	}
-	const targetOptions = targetValueOptions.map((value) => ({
+	const field = rule.field
+	const targetOptions = LQY.repeatRuleTargetValues(field, targetValueOptions).map((value) => ({
 		value,
-		groups: targetValueColumn ? enumOptionGroups(targetValueColumn, value) : undefined,
+		groups: targetValueColumn ? enumOptionGroups(targetValueColumn, LQY.repeatRuleTargetGroupingValue(field, value)) : undefined,
 	}))
+	const targetValues = LQY.repeatRuleTargetValues(field, rule.targetValues ?? [])
 
 	return (
 		<li
@@ -791,7 +793,7 @@ function RepeatRuleRow(props: {
 					options={targetOptions}
 					groupings={targetValueColumn ? enumGroupings(targetValueColumn) : undefined}
 					disabled={!!api.writeDenied}
-					values={rule.targetValues ?? []}
+					values={targetValues}
 					onSelect={(updated) => {
 						setTargetValues(updated)
 					}}

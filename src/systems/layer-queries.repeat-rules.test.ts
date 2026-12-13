@@ -240,6 +240,54 @@ describe('the match descriptors a UnitMatchup repeat rule produces', () => {
 	})
 })
 
+describe('RAAS and FRAAS under repeat rules', () => {
+	const NARVA_RAAS = id('Narva_RAAS_v1:USA+CombinedArms:RGF+CombinedArms')
+	const NARVA_FRAAS = id('Narva_FRAAS_v1:USA+CombinedArms:RGF+CombinedArms')
+	const GORODOK_FRAAS = id('Gorodok_FRAAS_v1:USA+CombinedArms:RGF+CombinedArms')
+	const fieldsFor = (rule: LQY.RepeatRule, layerId: L.LayerId) =>
+		(getRepeatRuleMatchDescriptors(list, 1, 'rule', rule, layerId) ?? []).map((d) => d.field)
+	const gamemode = (value: string) => Number(LC.dbValue('Gamemode', value, ctx))
+	const layer = (value: string) => Number(LC.dbValue('Layer', value, ctx))
+
+	it('count as the same gamemode', () => {
+		const rule: LQY.RepeatRule = { field: 'Gamemode', within: 3 }
+		expect(fieldsFor(rule, GORODOK_FRAAS)).toEqual(['Gamemode'])
+		expect(fieldsFor(rule, NARVA_FRAAS)).toEqual(['Gamemode'])
+		expect(inVals(whereFor(rule)).find((c) => c.col === col('Gamemode') && c.vals.length === 2)?.vals).toEqual(
+			[gamemode('RAAS'), gamemode('FRAAS')].sort(ascending),
+		)
+	})
+
+	it('count a FRAAS layer as the same layer as its RAAS twin', () => {
+		const rule: LQY.RepeatRule = { field: 'Layer', within: 3 }
+		expect(fieldsFor(rule, GORODOK_FRAAS)).toEqual(['Layer'])
+		expect(fieldsFor(rule, NARVA_RAAS)).toEqual([])
+		expect(inVals(whereFor(rule, listAfter(NARVA_FRAAS)))).toContainEqual({
+			col: col('Layer'),
+			vals: [layer('Narva_RAAS_v1'), layer('Narva_FRAAS_v1')].sort(ascending),
+		})
+	})
+
+	it('share the target value (F)RAAS, which also covers a target value written as either one', () => {
+		const rule: LQY.RepeatRule = { field: 'Gamemode', within: 3, targetValues: [LQY.RAAS_FAMILY] }
+		expect(fieldsFor(rule, GORODOK_FRAAS)).toEqual(['Gamemode'])
+		expect(fieldsFor({ ...rule, targetValues: ['RAAS'] }, GORODOK_FRAAS)).toEqual(['Gamemode'])
+		expect(fieldsFor({ ...rule, targetValues: ['AAS'] }, GORODOK_FRAAS)).toEqual([])
+		expect(inVals(whereFor(rule))).toContainEqual({ col: col('Gamemode'), vals: [gamemode('RAAS'), gamemode('FRAAS')].sort(ascending) })
+	})
+
+	it('are offered as a single target value', () => {
+		const gamemodes = LQY.repeatRuleTargetValues('Gamemode', L.StaticLayerComponents.gamemodes)
+		expect(gamemodes).toContain(LQY.RAAS_FAMILY)
+		expect(gamemodes).not.toContain('RAAS')
+		expect(gamemodes).not.toContain('FRAAS')
+		const layers = LQY.repeatRuleTargetValues('Layer', L.StaticLayerComponents.layers)
+		expect(layers).toContain('Narva_(F)RAAS_v1')
+		expect(layers).not.toContain('Narva_RAAS_v1')
+		expect(fieldsFor({ field: 'Layer', within: 3, targetValues: ['Gorodok_(F)RAAS_v1'] }, GORODOK_FRAAS)).toEqual(['Layer'])
+	})
+})
+
 describe('the match descriptors a Faction repeat rule produces', () => {
 	const fieldsFor = (rule: LQY.RepeatRule, layerId: L.LayerId) =>
 		(getRepeatRuleMatchDescriptors(list, 1, 'rule', rule, layerId) ?? []).map((d) => d.field)
@@ -543,7 +591,7 @@ describe('the Hide Repeats filter and the violation indicator', () => {
 		const pool: L.LayerId[] = []
 		// spelled in the old abbreviated format, which is the compact way to sweep a grid of maps and modes
 		for (const map of ['GD', 'NV', 'FL', 'YH', 'CH', 'MT', 'SM', 'TL', 'AB', 'KD']) {
-			for (const gamemode of ['RAAS', 'AAS', 'TC', 'SD']) {
+			for (const gamemode of ['RAAS', 'FRAAS', 'AAS', 'TC', 'SD']) {
 				for (const version of ['V1', 'V2']) {
 					for (let i = 0; i < teams.length; i++) {
 						const layerId = L.fromStoredLayerText(`${map}-${gamemode}-${version}:${teams[i]}:${teams[(i + 1) % teams.length]}`)

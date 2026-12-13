@@ -105,6 +105,10 @@ They treat a layer as a repeat when it reuses:
 - its `Layer`, which is the map, gamemode and version together, within 7 matches
 - its `Faction`, on the same side, within 3 matches
 
+Repeat rules treat RAAS and FRAAS as one gamemode, `(F)RAAS`. A `Gamemode` rule counts RAAS after FRAAS as a
+repeat, and a `Layer` rule counts `Narva_FRAAS_v1` after `Narva_RAAS_v1` as a repeat. _Target Values_ offers
+`(F)RAAS` and layers such as `Narva_(F)RAAS_v1` as single entries that cover both.
+
 A rule on a team-specific attribute such as `Faction` or `Unit` reads that side's own history, not both. One side can
 still play a faction the other side played recently.
 
