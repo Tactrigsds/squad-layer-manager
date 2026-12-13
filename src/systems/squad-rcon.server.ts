@@ -73,9 +73,10 @@ export function initSquadRcon(
 	)
 	cleanup.push(() => serverInfo.dispose())
 
+	const knownRosterAnomalies = new Set<string>()
 	const teams: SR.Ctx.Payload['teams'] = new AsyncResource<SM.TeamsRes, SR.Ctx.Rcon & CS.ServerId & CS.AbortSignal>(
 		'teams',
-		(ctx) => fetchTeams(ctx),
+		(ctx) => fetchTeams(ctx, knownRosterAnomalies),
 		module,
 		{
 			defaultTTL: TEAMS_TTL_MS * pollIntervalScale,
@@ -266,7 +267,17 @@ async function fetchSquads(ctx: SR.Ctx.Rcon & CS.AbortSignal) {
 	}
 }
 
-async function fetchTeams(ctx: SR.Ctx.Rcon & CS.ServerId & AsyncResourceInvocation & CS.AbortSignal): Promise<SM.TeamsRes> {
+// A roster mismatch between ListPlayers and ListSquads, which are separate snapshots.
+type RosterAnomaly = { key: string; message: string; repair: () => void }
+
+// Mismatches are refetched first, since most are a player moving between the two snapshots. One that survives every
+// retry is a Squad bug: it is repaired and logged, so a bad roster from the game cannot stop the managed server.
+// knownAnomalies holds the keys repaired by the last fetch, so a persisting anomaly is repaired at once without
+// refetching or logging again on every poll.
+async function fetchTeams(
+	ctx: SR.Ctx.Rcon & CS.ServerId & AsyncResourceInvocation & CS.AbortSignal,
+	knownAnomalies: Set<string>,
+): Promise<SM.TeamsRes> {
 	// stamped before the requests go out so it's a lower bound on the snapshot's validity; see TeamsRes.polledAt
 	const polledAt = Date.now()
 	const [playersRes, squadsRes] = await Promise.all([fetchPlayers(ctx), fetchSquads(ctx)])
@@ -274,54 +285,42 @@ async function fetchTeams(ctx: SR.Ctx.Rcon & CS.ServerId & AsyncResourceInvocati
 	if (playersRes.code === 'err:rcon') return playersRes
 	if (squadsRes.code === 'err:rcon') return squadsRes
 	const players = playersRes.players
-	const squads = squadsRes.squads
+	let squads = squadsRes.squads
 
-	const grouped = SM.Players.groupIntoSquads(players)
-
-	// -------- validate data coherence between players and squads --------
-	try {
-		for (const player of players) {
-			if (player.squadId !== null && player.teamId === null) {
-				throw ctx.refetch(`player ${SM.PlayerIds.prettyPrint(player.ids)} is in a squad without a team`)
-			}
-			if (player.isLeader && player.squadId === null) {
-				log.error(`player ${SM.PlayerIds.prettyPrint(player.ids)} is a leader without a squad, setting isLeader to false`)
-				player.isLeader = false
-			}
+	for (const player of players) {
+		if (player.isLeader && player.squadId === null) {
+			log.error(`player ${SM.PlayerIds.prettyPrint(player.ids)} is a leader without a squad, setting isLeader to false`)
+			player.isLeader = false
 		}
+	}
 
-		for (const squad of squads) {
-			const group = grouped.find((group) => SM.Squads.idsEqual(squad, group))
-			if (!group) {
-				throw ctx.refetch(`squad ${SM.Squads.printKey(squad)} is empty`)
-			}
-			const leaders = group.players.filter((player) => player.isLeader)
-			if (leaders.length === 0) {
-				throw ctx.refetch(`squad ${SM.Squads.printKey(squad)} has no leaders`)
-			}
-			if (leaders.length > 1) {
-				throw ctx.refetch(
-					`squad ${SM.Squads.printKey(squad)} has multiple leaders: ${leaders.map((p) => SM.PlayerIds.prettyPrint(p.ids)).join(', ')}`,
-				)
-			}
-		}
+	const anomalies = findRosterAnomalies(players, squads, (dropped) => {
+		squads = squads.filter((squad) => squad !== dropped)
+	})
 
-		for (const group of grouped) {
-			const squad = squads.find((squad) => SM.Squads.idsEqual(squad, group))
-			if (!squad) {
-				throw ctx.refetch(
-					`players ${group.players.map((p) => SM.PlayerIds.prettyPrint(p.ids)).join(', ')} are in a nonexistant squad ${SM.Squads.printKey(
-						group,
-					)}`,
-				)
+	if (anomalies.length === 0) {
+		knownAnomalies.clear()
+	} else {
+		const unknown = anomalies.filter((anomaly) => !knownAnomalies.has(anomaly.key))
+		if (unknown.length > 0) {
+			if (!ctx.finalAttempt) {
+				log.warn('Received error while validating players and squads: %s', unknown[0].message)
+				throw ctx.refetch(unknown[0].message)
 			}
+			// kept in the message rather than as attributes: as an object these two exploded into one key per
+			// player and per squad. As a body it stays a single (large, but rare) line.
+			log.error(
+				'Squad bug: the roster stayed inconsistent across every refetch, repairing it: %s. Parsed responses: players=%o squads=%o',
+				unknown.map((anomaly) => anomaly.message).join('; '),
+				playersRes,
+				squadsRes,
+			)
 		}
-	} catch (e) {
-		log.warn(e, 'Received error while validating players and squads.')
-		// kept in the message rather than as attributes: as an object these two exploded into one key per
-		// player and per squad, at warn level. As a body it stays a single (large, but rare) line.
-		log.warn('Parsed responses: players=%o squads=%o', playersRes, squadsRes)
-		throw e
+		knownAnomalies.clear()
+		for (const anomaly of anomalies) {
+			anomaly.repair()
+			knownAnomalies.add(anomaly.key)
+		}
 	}
 
 	return {
@@ -331,6 +330,62 @@ async function fetchTeams(ctx: SR.Ctx.Rcon & CS.ServerId & AsyncResourceInvocati
 		squads,
 		tickets: squadsRes.tickets,
 	}
+}
+
+function findRosterAnomalies(players: SM.Player[], squads: SM.Squad[], dropSquad: (squad: SM.Squad) => void): RosterAnomaly[] {
+	const anomalies: RosterAnomaly[] = []
+	const grouped = SM.Players.groupIntoSquads(players)
+
+	for (const player of players) {
+		if (player.squadId === null || player.teamId !== null) continue
+		const playerId = SM.PlayerIds.getPlayerId(player.ids)
+		anomalies.push({
+			key: `squad-without-team:${playerId}`,
+			message: `player ${SM.PlayerIds.prettyPrint(player.ids)} is in a squad without a team, removing them from the squad`,
+			repair: () => {
+				player.squadId = null
+				player.isLeader = false
+			},
+		})
+	}
+
+	for (const squad of squads) {
+		const key = SM.Squads.printKey(squad)
+		const group = grouped.find((group) => SM.Squads.idsEqual(squad, group))
+		if (!group) {
+			anomalies.push({ key: `empty:${key}`, message: `squad ${key} is empty, dropping it`, repair: () => dropSquad(squad) })
+			continue
+		}
+		const leaders = group.players.filter((player) => player.isLeader)
+		if (leaders.length === 0) {
+			anomalies.push({ key: `leaderless:${key}`, message: `squad ${key} has no leaders, keeping it without one`, repair: () => {} })
+		} else if (leaders.length > 1) {
+			anomalies.push({
+				key: `multiple-leaders:${key}`,
+				message: `squad ${key} has multiple leaders: ${leaders.map((p) => SM.PlayerIds.prettyPrint(p.ids)).join(', ')}, keeping the first`,
+				repair: () => {
+					for (const extra of leaders.slice(1)) extra.isLeader = false
+				},
+			})
+		}
+	}
+
+	for (const group of grouped) {
+		if (squads.some((squad) => SM.Squads.idsEqual(squad, group))) continue
+		const key = SM.Squads.printKey(group)
+		anomalies.push({
+			key: `nonexistent:${key}`,
+			message: `players ${group.players.map((p) => SM.PlayerIds.prettyPrint(p.ids)).join(', ')} are in a nonexistent squad ${key}, removing them from it`,
+			repair: () => {
+				for (const player of group.players) {
+					player.squadId = null
+					player.isLeader = false
+				}
+			},
+		})
+	}
+
+	return anomalies
 }
 
 const BROADCAST_PREFIX = 'AdminBroadcast '

@@ -38,7 +38,9 @@ type State = {
 	managedServers: Map<string, C.ManagedServer>
 	// guards every transition of a managed server between running and not, not just setup. See withLifecycleLock.
 	lifecycleMtxs: Map<string, MutexInterface>
-	// emits a serverId whenever a managed server is added to or removed from `managedServers`
+	// keyed by serverId; see SQS.PendingRestart
+	pendingRestarts: Map<string, SQS.PendingRestart>
+	// emits a serverId whenever `managedServers` or `pendingRestarts` changes for it
 	lifecycleUpdate$: Rx.Subject<string>
 	squadIdCounter: Generator<number, never, unknown>
 
@@ -101,6 +103,7 @@ export function init() {
 
 	globalState = {
 		managedServers: new Map(),
+		pendingRestarts: new Map(),
 		lifecycleUpdate$: new IsolatedSubject(),
 		squadIdCounter: undefined!,
 		lifecycleMtxs: new Map(),

@@ -1,3 +1,5 @@
+import fs from 'node:fs'
+
 import { type AppFixture, createAppFixture } from '../harness/app-fixture'
 import { gotoReady } from '../harness/ready'
 import { expect, test } from './fixtures'
@@ -60,5 +62,25 @@ test.describe('switching servers', () => {
 		await page.getByRole('button', { name: 'Server Actions' }).click()
 		await page.getByRole('menuitem', { name: 'Server Console' }).click()
 		await expect(page.getByText(`Server console: ${app.serverId}`)).toBeVisible({ timeout: 20_000 })
+	})
+})
+
+// Last, because it stops the first server. A directory where the log should be fails the log tail, which stops the server
+// and schedules its restart, even for a root user that file permissions would not stop.
+test.describe('a server stopped by an error', () => {
+	test('shows the error and when SLM will start it again', async ({ page }) => {
+		const movedLogPath = `${app.squadLogPath}.moved`
+		fs.renameSync(app.squadLogPath, movedLogPath)
+		fs.mkdirSync(app.squadLogPath)
+		try {
+			await gotoReady(page, app.loginUrl(app.adminUser, `/servers/${app.serverId}`))
+			const alert = page.getByRole('alert').filter({ hasText: 'The server stopped after an error' })
+			await expect(alert).toBeVisible({ timeout: 20_000 })
+			await expect(alert).toContainText('SLM will start it again at')
+			await expect(alert).toContainText('EISDIR')
+		} finally {
+			fs.rmdirSync(app.squadLogPath)
+			fs.renameSync(movedLogPath, app.squadLogPath)
+		}
 	})
 })

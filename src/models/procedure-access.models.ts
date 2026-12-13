@@ -55,6 +55,7 @@ export const PROCEDURE_ACCESS = {
 
 	'squadServer.listAdminListGroups': GLOBAL_SETTINGS_READ,
 	'squadServer.watchLoadedServers': Access.FILTERED,
+	'squadServer.watchPendingRestarts': Access.FILTERED,
 	'squadServer.watchLayersStatus': VIEW_SERVER,
 	'squadServer.watchServerRolling': VIEW_SERVER,
 	'squadServer.watchTickRate': VIEW_SERVER,
