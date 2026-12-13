@@ -75,6 +75,9 @@ there, and only while no server or rotation uses it.</p>
 <li>its <code>Layer</code>, which is the map, gamemode and version together, within 7 matches</li>
 <li>its <code>Faction</code>, on the same side, within 3 matches</li>
 </ul>
+<p>Repeat rules treat RAAS and FRAAS as one gamemode, <code>(F)RAAS</code>. A <code>Gamemode</code> rule counts RAAS after FRAAS as a
+repeat, and a <code>Layer</code> rule counts <code>Narva_FRAAS_v1</code> after <code>Narva_RAAS_v1</code> as a repeat. <em>Target Values</em> offers
+<code>(F)RAAS</code> and layers such as <code>Narva_(F)RAAS_v1</code> as single entries that cover both.</p>
 <p>A rule on a team-specific attribute such as <code>Faction</code> or <code>Unit</code> reads that side&#x27;s own history, not both. One side can
 still play a faction the other side played recently.</p>
 <p>Use <em>Target Values</em> to narrow a rule to named values:</p>
