@@ -215,7 +215,12 @@ export namespace Q {
 	export const playerNamesByEosIds = SQL.def(
 		'playerNamesByEosIds',
 		eosIdsP,
-		SQL.select({ eosId: Schema.players.eosId, username: Schema.players.username, steamId: Schema.players.steamId })
+		SQL.select({
+			eosId: Schema.players.eosId,
+			username: Schema.players.username,
+			tag: Schema.players.tag,
+			steamId: Schema.players.steamId,
+		})
 			.from(Schema.players)
 			.where(SQL.inJson(Schema.players.eosId, eosIdsP.ids)),
 	)

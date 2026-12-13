@@ -66,13 +66,13 @@ const module = initModule('squad-server')
 const SQL = Sql.forModule(module.child('lifecycle'))
 
 namespace Q {
-	const usernamesNoTagP = SQL.params({ eosIds: SQL.list(Schema.players.eosId) })
-	export const usernamesNoTag = SQL.def(
-		'usernamesNoTag',
-		usernamesNoTagP,
-		SQL.select({ eosId: Schema.players.eosId, username: Schema.players.username, usernameNoTag: Schema.players.usernameNoTag })
+	const recordedNamesP = SQL.params({ eosIds: SQL.list(Schema.players.eosId) })
+	export const recordedNames = SQL.def(
+		'recordedNames',
+		recordedNamesP,
+		SQL.select({ eosId: Schema.players.eosId, username: Schema.players.username, name: Schema.players.name })
 			.from(Schema.players)
-			.where(E.and(SQL.inJson(Schema.players.eosId, usernamesNoTagP.eosIds), E.isNotNull(Schema.players.usernameNoTag))),
+			.where(E.and(SQL.inJson(Schema.players.eosId, recordedNamesP.eosIds), E.isNotNull(Schema.players.tag))),
 	)
 	const serverIdP = SQL.params({ serverId: Schema.matchHistory.serverId })
 	export const lastMatchOf = SQL.def(
@@ -293,13 +293,11 @@ async function setupManagedServer(ctx: C.Db & CS.AbortSignal, serverState: SS.Se
 				return res.code === 'ok' ? res.data : null
 			}),
 			skipDestroyedOnTrainingLayers: () => serverSettings.settings.skipDestroyedOnTrainingLayers,
-			fetchUsernamesNoTag: async (players) => {
+			fetchRecordedNames: async (players) => {
 				const ctx = SquadServer.resolveCtx(SquadServer.getBaseCtx(), serverId)
-				const rows = DB.all(ctx, Q.usernamesNoTag({ eosIds: players.map((p) => p.eos) }))
-				const usernames = new Map(players.map((p) => [p.eos, p.username]))
-				const res = new Map<SM.PlayerId, string>()
-				for (const row of rows) {
-					if (row.usernameNoTag && usernames.get(row.eosId) === row.username) res.set(row.eosId, row.usernameNoTag)
+				const res = new Map<SM.PlayerId, PendingEvents.RecordedName>()
+				for (const row of DB.all(ctx, Q.recordedNames({ eosIds: players }))) {
+					if (row.username) res.set(row.eosId, { username: row.username, usernameNoTag: row.name })
 				}
 				return res
 			},

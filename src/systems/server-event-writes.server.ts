@@ -68,8 +68,7 @@ function buildAssociationRows(ctx: CS.Log, serverId: string, event: SE.Event): E
 			playerRows.push({
 				steamId: player.ids.steam ? BigInt(player.ids.steam) : null,
 				eosId: player.ids.eos,
-				username: player.ids.username,
-				usernameNoTag: player.ids.usernameNoTag,
+				...SM.PlayerIds.splitName(player.ids),
 				epicId: player.ids.epic,
 			})
 			playerId = SM.PlayerIds.getPlayerId(player.ids)
@@ -165,11 +164,15 @@ namespace Q {
 	const playerP = SQL.params({
 		eosId: Schema.players.eosId,
 		steamId: Schema.players.steamId,
-		username: Schema.players.username,
-		usernameNoTag: Schema.players.usernameNoTag,
+		name: Schema.players.name,
+		tag: Schema.players.tag,
 		epicId: Schema.players.epicId,
 		now: Schema.players.createdAt,
 	})
+	const p = Schema.players
+	// the part of `full` ahead of `name`, when `full` ends in it
+	const prefix = (full: unknown, name: unknown) => sql`trim(substr(${full}, 1, length(${full}) - length(${name})))`
+	const endsWith = (full: unknown, name: unknown) => sql`substr(${full}, -length(${name})) = ${name}`
 	export const upsertPlayer = SQL.def(
 		'upsertPlayer',
 		playerP,
@@ -177,8 +180,8 @@ namespace Q {
 			.values({
 				eosId: playerP.eosId,
 				steamId: playerP.steamId,
-				username: playerP.username,
-				usernameNoTag: playerP.usernameNoTag,
+				name: playerP.name,
+				tag: playerP.tag,
 				epicId: playerP.epicId,
 				createdAt: playerP.now,
 				modifiedAt: playerP.now,
@@ -187,25 +190,30 @@ namespace Q {
 				target: Schema.players.eosId,
 				set: {
 					steamId: sql`excluded.steamId`,
-					// a join log only knows the tagless name, and reports it as the username too. Keep the stored
-					// tagged username while it still ends in that name.
-					username: sql`CASE WHEN excluded.username = excluded.usernameNoTag AND substr(${Schema.players.username}, -length(excluded.username)) = excluded.username THEN ${Schema.players.username} ELSE excluded.username END`,
-					// polled players never carry it, so only a join log may set it. A polled rename keeps the stored one
-					// only while the new username still ends in it.
-					usernameNoTag: sql`CASE WHEN excluded.usernameNoTag IS NOT NULL THEN excluded.usernameNoTag WHEN substr(excluded.username, -length(${Schema.players.usernameNoTag})) = ${Schema.players.usernameNoTag} THEN ${Schema.players.usernameNoTag} END`,
+					// An event without a tagless name to split on carries the whole in-game name. It changes only the tag of a
+					// player whose name it ends in.
+					name: sql`CASE
+						WHEN excluded.tag IS NULL AND ${p.tag} IS NOT NULL AND ${endsWith(sql`excluded.name`, p.name)} THEN ${p.name}
+						ELSE excluded.name END`,
+					// A join log's tagless name, arriving for a player stored under their whole name, reveals the tag
+					tag: sql`CASE
+						WHEN excluded.tag = '' AND ${p.tag} IS NULL AND ${endsWith(p.name, sql`excluded.name`)} THEN ${prefix(p.name, sql`excluded.name`)}
+						WHEN excluded.tag IS NOT NULL THEN excluded.tag
+						WHEN ${p.tag} IS NOT NULL AND ${endsWith(sql`excluded.name`, p.name)} THEN ${prefix(sql`excluded.name`, p.name)}
+						END`,
 					modifiedAt: sql`excluded.modifiedAt`,
 				},
 			}),
 	)
-	const renameP = SQL.params({ eosId: Schema.players.eosId, username: Schema.players.username, time: Schema.players.modifiedAt })
+	const renameP = SQL.params({ eosId: Schema.players.eosId, username: SQL.value<string>(), time: Schema.players.modifiedAt })
 	export const renamePlayer = SQL.def(
 		'renamePlayer',
 		renameP,
 		SQL.update(Schema.players)
 			.set({
-				username: renameP.username,
-				// still valid if only the tag changed
-				usernameNoTag: sql`CASE WHEN substr(${renameP.username}, -length(${Schema.players.usernameNoTag})) = ${Schema.players.usernameNoTag} THEN ${Schema.players.usernameNoTag} END`,
+				// RCON's whole in-game name, so a name that still ends in the stored one changed only its tag
+				name: sql`CASE WHEN ${endsWith(renameP.username, p.name)} THEN ${p.name} ELSE ${renameP.username} END`,
+				tag: sql`CASE WHEN ${endsWith(renameP.username, p.name)} THEN ${prefix(renameP.username, p.name)} END`,
 				modifiedAt: renameP.time,
 			})
 			.where(E.eq(Schema.players.eosId, renameP.eosId)),
@@ -346,8 +354,8 @@ function insertAssociationRows(ctx: C.Db & CS.Log, rows: EventAssociationRows, i
 			Q.upsertPlayer({
 				eosId: player.eosId,
 				steamId,
-				username: player.username,
-				usernameNoTag: player.usernameNoTag ?? null,
+				name: player.name,
+				tag: player.tag ?? null,
 				epicId: player.epicId ?? null,
 				now: eventTime,
 			}),

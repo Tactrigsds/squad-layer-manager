@@ -111,6 +111,16 @@ export const SANDBOX_VERBS = {
 		},
 		mutatesWorld: true,
 	}),
+	'set-tag': def({
+		usage: 'set-tag <name> [tag]',
+		summary: "set the clan tag RCON shows ahead of a player's name (no tag = remove it)",
+		input: z.object({ name: PlayerNameSchema, tag: z.string().min(1).optional() }),
+		tokens: ([name, tag]) => {
+			requireTokens([name], 1, 'set-tag <name> [tag]')
+			return { name, tag }
+		},
+		mutatesWorld: true,
+	}),
 	'set-player-groups': def({
 		usage: 'set-player-groups <name> [group...]',
 		summary: 'set which admin-list groups a player is in (no groups = remove them from the list)',

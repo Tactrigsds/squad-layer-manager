@@ -369,6 +369,7 @@ export async function queryPlayerRows(
 		rows: rows.map((r): HQ.PlayerRow => ({
 			playerId: r.playerId,
 			username: names.get(r.playerId)?.username ?? null,
+			tag: names.get(r.playerId)?.tag || null,
 			steamId: names.get(r.playerId)?.steamId?.toString() ?? null,
 			matches: r.matches,
 			kills: r.kills ?? 0,

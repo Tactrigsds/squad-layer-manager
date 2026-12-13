@@ -1,6 +1,7 @@
 import * as Icons from 'lucide-react'
 import React from 'react'
 
+import { PlayerName } from '@/components/player-name'
 import { MatchTeamDisplay } from '@/components/teams-display'
 import { CounterbalanceCountdown, CounterbalanceSwitch } from '@/components/teams-panel/swaps-panel'
 import * as ChatPrt from '@/frame-partials/chat.partial'
@@ -13,7 +14,7 @@ import * as TSW_Msgs from '@/messages/teamswaps.messages'
 import * as UI_Msgs from '@/messages/ui.messages'
 import { WINDOW_ID } from '@/models/draggable-windows.models'
 import type * as MH from '@/models/match-history.models'
-import type * as SM from '@/models/squad.models'
+import * as SM from '@/models/squad.models'
 import { DraggableWindowStore } from '@/systems/draggable-window.client'
 import * as MatchHistoryClient from '@/systems/match-history.client'
 import { tr } from '@/systems/messages.client'
@@ -266,7 +267,9 @@ function SwapRow({
 				{swap.counterbalance && (
 					<Icons.Scale className="size-3.5 shrink-0 text-info" role="img" aria-label={tr.text(TSW_Msgs.counterbalanceSwap())} />
 				)}
-				<span className="truncate">{player.ids.username}</span>
+				<span className="truncate">
+					<PlayerName username={player.ids.username ?? ''} tag={SM.PlayerIds.getTag(player.ids)} />
+				</span>
 			</span>
 			<span className="whitespace-nowrap text-xs text-text-2">
 				{player.teamId !== null && match && <MatchTeamDisplay matchId={match.historyEntryId} teamId={player.teamId} stores={stores} />}

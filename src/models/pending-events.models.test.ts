@@ -83,7 +83,7 @@ function makeState(
 			nextLayerId: opts.layerId ?? LAYER_A,
 		}),
 		fetchLayersStatus: () => Promise.resolve(null),
-		fetchUsernamesNoTag: () => Promise.resolve(new Map()),
+		fetchRecordedNames: () => Promise.resolve(new Map()),
 		skipDestroyedOnTrainingLayers: () => true,
 		// stands in for the db insert: hands out ids in emission order, exactly as the autoincrement column does
 		createEvent: (event) => {
@@ -270,10 +270,10 @@ describe('PendingEvents', () => {
 
 		it('RESET backfills usernameNoTag from a join log recorded earlier', async () => {
 			const { state } = makeState()
-			const fetchUsernamesNoTag = vi.fn().mockResolvedValue(new Map([['eos-001', 'One']]))
-			state.hooks.fetchUsernamesNoTag = fetchUsernamesNoTag
+			const fetchRecordedNames = vi.fn().mockResolvedValue(new Map([['eos-001', { username: 'eos-001', usernameNoTag: 'One' }]]))
+			state.hooks.fetchRecordedNames = fetchRecordedNames
 			const events = await syncUp(state, { teams: makeTeams([makePlayer('eos-001', 1)]) })
-			expect(fetchUsernamesNoTag).toHaveBeenCalledWith([{ eos: 'eos-001', username: 'eos-001' }])
+			expect(fetchRecordedNames).toHaveBeenCalledWith(['eos-001'])
 			const reset = events.find((e) => e.type === 'RESET') as SE.Reset
 			expect(reset.state.players[0].ids.usernameNoTag).toBe('One')
 			expect(state.currTeams!.players.get('eos-001')!.ids.usernameNoTag).toBe('One')
@@ -1290,21 +1290,21 @@ describe('PendingEvents', () => {
 
 		it("fills a polled arrival's usernameNoTag from a join log recorded earlier", async () => {
 			const state = makeSyncedState([makePlayer('eos-001', 1)], [])
-			const fetchUsernamesNoTag = vi.fn().mockResolvedValue(new Map([['eos-002', 'Two']]))
-			state.hooks.fetchUsernamesNoTag = fetchUsernamesNoTag
+			const fetchRecordedNames = vi.fn().mockResolvedValue(new Map([['eos-002', { username: 'eos-002', usernameNoTag: 'Two' }]]))
+			state.hooks.fetchRecordedNames = fetchRecordedNames
 
 			PendingEvents.onTeamsPolled(state, makeTeams([makePlayer('eos-001', 1), makePlayer('eos-002', 2)]), 200)
 			PendingEvents.onLogEvent(state, makeUnknownLogEvent(201))
 			const events = await collect(state)
 
-			expect(fetchUsernamesNoTag).toHaveBeenCalledWith([{ eos: 'eos-002', username: 'eos-002' }])
+			expect(fetchRecordedNames).toHaveBeenCalledWith(['eos-002'])
 			const connected = events.find((e) => e.type === 'PLAYER_CONNECTED') as SE.PlayerConnected
 			expect(connected.player.ids.usernameNoTag).toBe('Two')
 		})
 
 		it('still adds a polled arrival when the usernameNoTag lookup fails', async () => {
 			const state = makeSyncedState([makePlayer('eos-001', 1)], [])
-			state.hooks.fetchUsernamesNoTag = vi.fn().mockRejectedValue(new Error('db down'))
+			state.hooks.fetchRecordedNames = vi.fn().mockRejectedValue(new Error('db down'))
 
 			PendingEvents.onTeamsPolled(state, makeTeams([makePlayer('eos-001', 1), makePlayer('eos-002', 2)]), 200)
 			PendingEvents.onLogEvent(state, makeUnknownLogEvent(201))
@@ -1436,6 +1436,53 @@ describe('PendingEvents', () => {
 		reseedRosters(state)
 		return state
 	}
+
+	describe('clan tags that load after the player appears', () => {
+		const tagged = { username: '[TT] grey', usernameNoTag: 'grey' }
+
+		async function poll(state: PendingEvents.State, time: number, username: string) {
+			PendingEvents.onTeamsPolled(state, makeTeams([makePlayer('eos-001', 1, { ids: { eos: 'eos-001', username } })]), time)
+			PendingEvents.onLogEvent(state, makeUnknownLogEvent(time + 1))
+			return (await collect(state)).filter((e) => e.type === 'PLAYER_DETAILS_CHANGED') as SE.PlayerDetailsChanged[]
+		}
+
+		it('keeps the recorded tag through polls that lack it, until the tag has had time to load', async () => {
+			const { state } = makeState()
+			state.hooks.fetchRecordedNames = vi.fn().mockResolvedValue(new Map([['eos-001', tagged]]))
+			const events = await syncUp(state, { teams: makeTeams([makePlayer('eos-001', 1, { ids: { eos: 'eos-001', username: 'grey' } })]) })
+			const reset = events.find((e) => e.type === 'RESET') as SE.Reset
+			expect(reset.state.players[0].ids).toMatchObject(tagged)
+
+			expect(await poll(state, 10_000, 'grey')).toEqual([])
+			expect(state.currTeams!.players.get('eos-001')!.ids.username).toBe('[TT] grey')
+
+			const dropped = await poll(state, 70_000, 'grey')
+			expect(dropped.map((e) => e.newUsername)).toEqual(['grey'])
+		})
+
+		it('takes a different tag straight away', async () => {
+			const state = makeSyncedState([makePlayer('eos-001', 1, { ids: { eos: 'eos-001', ...tagged } })], [])
+			const changed = await poll(state, 2000, '[XX] grey')
+			expect(changed.map((e) => e.newUsername)).toEqual(['[XX] grey'])
+		})
+
+		it('ignores a change in the spacing between tag and name', async () => {
+			const state = makeSyncedState([makePlayer('eos-001', 1, { ids: { eos: 'eos-001', ...tagged } })], [])
+			expect(await poll(state, 2000, '[TT]  grey')).toEqual([])
+		})
+
+		it('gives a player who joins the tag recorded for them', async () => {
+			const { state } = makeState()
+			await syncUp(state)
+			state.hooks.fetchRecordedNames = vi
+				.fn()
+				.mockResolvedValue(new Map([['eos-001', { username: '[TT] Test Player', usernameNoTag: 'Test Player' }]]))
+
+			PendingEvents.onLogEvent(state, makePlayerConnectedChain(300, 'eos-001', 'ctrl-001', 1))
+			const connected = (await collect(state)).find((e) => e.type === 'PLAYER_CONNECTED') as SE.PlayerConnected
+			expect(connected.player.ids).toMatchObject({ username: '[TT] Test Player', usernameNoTag: 'Test Player' })
+		})
+	})
 
 	describe('unknown-squad SQUAD_CREATED synthesis', () => {
 		// Poll a roster where eos-001 is in squad 1, whose creator ('eos-ghost') already left the server, advancing the clock.

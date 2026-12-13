@@ -227,7 +227,7 @@ function initPipeline(dbCtx: Parameters<typeof EventWrites.insertEvent>[0], serv
 				const id = layerIdOf(layer())
 				return Promise.resolve({ currentLayer: { id, Layer: layer().layer }, nextLayer: null } as never)
 			},
-			fetchUsernamesNoTag: () => Promise.resolve(new Map()),
+			fetchRecordedNames: () => Promise.resolve(new Map()),
 			skipDestroyedOnTrainingLayers: () => false,
 			createEvent: (event) => Promise.resolve(EventWrites.insertEvent(dbCtx, serverId, event)),
 		},

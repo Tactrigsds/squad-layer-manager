@@ -34,31 +34,41 @@ const joined = (username: string, usernameNoTag = username) =>
 const polled = (username: string) => write({ type: 'PLAYER_RECONCILED', player: { ids: { eos: EOS, username } } })
 const renamed = (newUsername: string) => write({ type: 'PLAYER_DETAILS_CHANGED', player: EOS, details: {}, newUsername })
 
-const stored = () => driver.prepare(`SELECT username, usernameNoTag FROM players WHERE eosId = ?`).get(EOS)
+const stored = () => driver.prepare(`SELECT name, tag, username FROM players WHERE eosId = ?`).get(EOS)
 const history = () =>
 	(driver.prepare(`SELECT username FROM playerUsernames WHERE playerId = ? ORDER BY time`).all(EOS) as { username: string }[]).map(
 		(r) => r.username,
 	)
+const tags = () =>
+	(driver.prepare(`SELECT tag FROM playerTags WHERE playerId = ? ORDER BY time`).all(EOS) as { tag: string }[]).map((r) => r.tag)
 
 describe('player name writes', () => {
-	test('a join log keeps a stored tagged name that still ends in the tagless one', () => {
+	test('a join log splits the tag off a name only a poll had reported', () => {
 		polled('[TT] grey')
+		expect(stored()).toEqual({ name: '[TT] grey', tag: null, username: '[TT] grey' })
 		joined('grey')
-		expect(stored()).toEqual({ username: '[TT] grey', usernameNoTag: 'grey' })
-		expect(history()).toEqual(['[TT] grey'])
+		expect(stored()).toEqual({ name: 'grey', tag: '[TT]', username: '[TT] grey' })
+		expect(history()).toEqual(['grey'])
+		expect(tags()).toEqual(['[TT]'])
 	})
 
-	test('a polled tag change keeps the tagless name', () => {
+	test('a tag change is recorded as a tag, not a name', () => {
 		joined('grey')
-		polled('[TT] grey')
-		expect(stored()).toEqual({ username: '[TT] grey', usernameNoTag: 'grey' })
+		joined('[TT]  grey', 'grey')
+		renamed('grey')
+		renamed('[XX] grey')
+		expect(stored()).toEqual({ name: 'grey', tag: '[XX]', username: '[XX] grey' })
+		expect(history()).toEqual(['grey'])
+		expect(tags()).toEqual(['', '[TT]', '', '[XX]'])
 	})
 
-	test('a polled rename clears a tagless name the new username does not end in', () => {
-		joined('Smelly Pee')
+	test('a poll without a tagless name changes only the tag of a player whose name it ends in', () => {
+		joined('grey')
+		polled('[TT] grey')
+		expect(stored()).toEqual({ name: 'grey', tag: '[TT]', username: '[TT] grey' })
 		polled('Bo')
-		expect(stored()).toEqual({ username: 'Bo', usernameNoTag: null })
-		expect(history()).toEqual(['Smelly Pee', 'Bo'])
+		expect(stored()).toEqual({ name: 'Bo', tag: null, username: 'Bo' })
+		expect(history()).toEqual(['grey', 'Bo'])
 	})
 
 	test('renames in the event batch, in event order, and records each name once per change', () => {
@@ -68,7 +78,7 @@ describe('player name writes', () => {
 		// a later event that repeats the current name records nothing
 		polled('Charlie')
 		renamed('Alpha')
-		expect(stored()).toEqual({ username: 'Alpha', usernameNoTag: null })
+		expect(stored()).toEqual({ name: 'Alpha', tag: null, username: 'Alpha' })
 		expect(history()).toEqual(['Alpha', 'Bravo', 'Charlie', 'Alpha'])
 	})
 })

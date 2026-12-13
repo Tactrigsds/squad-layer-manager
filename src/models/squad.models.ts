@@ -116,6 +116,35 @@ export namespace PlayerIds {
 		return username.slice(0, username.length - usernameNoTag.length).trim() || undefined
 	}
 
+	// The name and clan tag these ids make known: '' for no tag, null when there is no tagless name to split on
+	export function splitName(ids: { username: string; usernameNoTag?: string }): { name: string; tag: string | null } {
+		const { username, usernameNoTag } = ids
+		if (!usernameNoTag || !username.endsWith(usernameNoTag)) return { name: username, tag: null }
+		return { name: usernameNoTag, tag: getTag(ids) ?? '' }
+	}
+
+	// RCON pads the gap between tag and name with one to three spaces, varying from poll to poll
+	export function sameName(a: string, b: string): boolean {
+		return a === b || collapseWhitespace(a) === collapseWhitespace(b)
+	}
+
+	// RCON reports a player by their tagless name alone until their clan tag loads, 5-30s after they join or a map
+	// loads. True when `reported` is that tagless name and `known` carries a tag it leaves out.
+	export function lacksKnownTag(known: { username?: string; usernameNoTag?: string }, reported: string): boolean {
+		return getTag(known) !== undefined && sameName(reported, known.usernameNoTag!)
+	}
+
+	// The name to carry for a polled player, given the name and tagless name recorded for them earlier, or undefined
+	// when the recorded tagless name no longer fits. A report missing the recorded tag keeps it: see lacksKnownTag.
+	export function mergeRecordedName(
+		recorded: { username: string; usernameNoTag: string },
+		reported: string,
+	): { username: string; usernameNoTag: string } | undefined {
+		if (sameName(reported, recorded.username) || lacksKnownTag(recorded, reported)) return recorded
+		if (reported.endsWith(recorded.usernameNoTag)) return { username: reported, usernameNoTag: recorded.usernameNoTag }
+		return undefined
+	}
+
 	export const IdQuerySchema = IdFields()
 	export const Schema = IdFields('eos', 'username')
 	export type Schema = z.infer<typeof Schema>

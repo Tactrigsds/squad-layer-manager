@@ -148,6 +148,11 @@ export async function execute<V extends SB.SandboxVerb>(host: SandboxHost, verb:
 			const short = count > room ? ` (${count - room} refused: server full)` : ''
 			return `${names.length} joined${short}: ${names.join(', ')}`
 		}
+		case 'set-tag': {
+			const { name, tag } = input as SB.SandboxVerbInput<'set-tag'>
+			requirePlayer(host, name).tag = tag
+			return tag ? `${name} now wears ${tag}` : `${name} no longer wears a tag`
+		}
 		case 'set-player-groups': {
 			const { name, groups } = input as SB.SandboxVerbInput<'set-player-groups'>
 			requirePlayer(host, name)

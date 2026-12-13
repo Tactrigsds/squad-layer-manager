@@ -3,6 +3,7 @@ import * as Icons from 'lucide-react'
 import React from 'react'
 
 import { PermissionDeniedTooltip } from '@/components/permission-denied-tooltip'
+import { PlayerName } from '@/components/player-name'
 import { MatchTeamDisplay } from '@/components/teams-display'
 import { teamCountsAfterSwap } from '@/components/teams-panel/teams-panel.helpers'
 import type { TeamswapsHelpWindowProps } from '@/components/teamswaps-help-window.helpers'
@@ -338,7 +339,13 @@ function SwapBadge(props: { swap: TSWClient.Sel.EnrichedTeamswapWithMutation; st
 			{counterbalance && (
 				<Icons.Scale className="size-3 shrink-0 text-info" role="img" aria-label={tr.text(TSW_Msgs.counterbalanceSwap())} />
 			)}
-			<span className={mutation.removed ? 'line-through opacity-60' : undefined}>{props.swap.player.ids.username}</span>
+			<span className={mutation.removed ? 'line-through opacity-60' : undefined}>
+				<PlayerName
+					username={props.swap.player.ids.username ?? ''}
+					tag={SM.PlayerIds.getTag(props.swap.player.ids)}
+					tagClassName="font-light"
+				/>
+			</span>
 			{!mutation.removed && (
 				<button
 					type="button"
