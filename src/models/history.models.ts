@@ -952,6 +952,7 @@ export function feedFilterNode(feed: CHAT.SecondaryFilterState): Node | undefine
 					comp('event.type', HIGH_VOLUME_TYPES),
 					comp('event.type', SQUAD_MEMBERSHIP_TYPES),
 					comp('event.type', BOOKKEEPING_TYPES),
+					comp('event.type', [...CHAT.OBJECTIVE_EVENT_TYPES]),
 				],
 			}
 		case 'CHAT':
