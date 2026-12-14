@@ -14,6 +14,9 @@ import type * as SM from '@/models/squad.models'
 
 export type Ctx = CS.Ctx & { server: Ctx.Payload } & SR.Ctx
 
+// a server torn down by a fatal error, waiting out its backoff before SLM starts it again
+export type PendingRestart = { restartAt: number; reason: string }
+
 export namespace Ctx {
 	export type Payload = {
 		postRollEventsSub: Rx.Subscription | null

@@ -27,6 +27,15 @@ export const [useLoadedServerIds, loadedServerIds$] = ReactRx.bind(
 	RPC.observe('squadServer.watchLoadedServers', () => RPC.orpc.squadServer.watchLoadedServers.call()),
 )
 
+export const [usePendingRestart] = ReactRx.bind('squadServer.pendingRestart', (serverId: string) =>
+	RPC.observe('squadServer.watchPendingRestarts', () => RPC.orpc.squadServer.watchPendingRestarts.call()).pipe(
+		Rx.map((pending) => pending[serverId] ?? null),
+		// the starting page renders before the first value arrives, and has nothing above it to suspend into
+		Rx.startWith(null),
+		Rx.Ext.distinctDeepEquals(),
+	),
+)
+
 // why a server's dashboard can't be shown. `starting` is the runtime case the registry can't tell us about: the server is
 // configured to run and its settings are fine, but there's no live managed server backing it yet.
 export type ServerAvailability = 'ok' | 'not-found' | 'disabled' | 'broken' | 'starting'

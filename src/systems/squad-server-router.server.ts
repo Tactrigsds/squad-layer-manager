@@ -10,6 +10,7 @@ import * as L from '@/models/layer.models'
 import * as MH from '@/models/match-history.models'
 import type * as SE from '@/models/server-events.models'
 import type * as SR from '@/models/squad-rcon.models'
+import type * as SQS from '@/models/squad-server.models'
 import * as SM from '@/models/squad.models'
 import * as RBAC from '@/rbac.models'
 import type * as C from '@/server/context.ts'
@@ -60,6 +61,23 @@ export const orpcRouter = {
 			Rx.switchMap(async () => {
 				const canAccess = await Rbac.getUserAccessCheck(context)
 				return [...SquadServer.globalState.managedServers.keys()].filter((serverId) => canAccess(RBAC.Req.viewServer(serverId)))
+			}),
+			Rx.Ext.distinctDeepEquals(),
+			Rx.Ext.withAbortSignal(signal!),
+		)
+		yield* Rx.Ext.toAsyncGenerator(obs)
+	}),
+
+	watchPendingRestarts: orpcBase.meta({ logLevel: 'trace' }).handler(async function* ({ context, signal }) {
+		const obs = Rx.merge(SquadServer.globalState.lifecycleUpdate$, Rbac.userInvalidation$(context.user.discordId)).pipe(
+			Rx.startWith(null),
+			Rx.switchMap(async () => {
+				const canAccess = await Rbac.getUserAccessCheck(context)
+				const visible: Record<string, SQS.PendingRestart> = {}
+				for (const [serverId, pending] of SquadServer.globalState.pendingRestarts) {
+					if (canAccess(RBAC.Req.viewServer(serverId))) visible[serverId] = pending
+				}
+				return visible
 			}),
 			Rx.Ext.distinctDeepEquals(),
 			Rx.Ext.withAbortSignal(signal!),

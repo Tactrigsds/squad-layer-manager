@@ -413,6 +413,32 @@ describe('an admin list that cannot be read', () => {
 	})
 })
 
+// A real server reported this on 2026-12-13: the leader left and the game promoted nobody. Every fetch used to reject the
+// roster until the managed server tore itself down, and each restart read the same roster again.
+describe('a squad left without a leader', () => {
+	it('keeps the server running, and reports the squad once', async () => {
+		const creator = app.emu.world.connectPlayer(makePlayer({ name: ' orphan_creator', teamId: 1 }))
+		const orphan = app.emu.world.connectPlayer(makePlayer({ name: ' orphan_member', teamId: 1 }))
+		const squad = app.emu.world.createSquad(creator, 'ORPHANED')
+		app.emu.world.joinSquad(orphan, squad)
+		app.emu.world.leaveSquad(creator)
+		orphan.isLeader = false
+
+		await app.waitForRosterSync()
+		// a second fetch of the same roster repairs it without reporting it again
+		await app.waitForRosterSync()
+		const reports = fs
+			.readFileSync(app.logFile, 'utf8')
+			.split('\n')
+			.filter((line) => line.includes(`squad ${squad.teamId}-${squad.squadId} has no leaders`))
+		expect(reports.filter((line) => line.includes('Squad bug'))).toHaveLength(1)
+
+		app.emu.world.disconnectPlayer(orphan)
+		app.emu.world.disconnectPlayer(creator)
+		await app.waitForRosterSync()
+	})
+})
+
 // Last, because it takes the server's admin lists away and nothing after it would still have an in-game admin.
 describe("editing the server's admin lists", () => {
 	// which lists speak for a server is mirrored onto its registry entry, so an in-game permission check never reads the

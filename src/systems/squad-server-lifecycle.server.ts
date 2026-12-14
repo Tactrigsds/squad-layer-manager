@@ -173,6 +173,7 @@ async function destroyIfRunningLocked(serverId: string) {
 // running (disabled, broken, or not yet started), this just ensures it's running per the usual rules -- it never force-starts it.
 export async function restartIfRunning(serverId: string) {
 	await withLifecycleLock(serverId, async () => {
+		consecutiveFatalErrors.delete(serverId)
 		if (await destroyIfRunningLocked(serverId)) {
 			SquadServer.log.info(`Server ${serverId} torn down for restart`)
 		}
@@ -183,12 +184,22 @@ export async function restartIfRunning(serverId: string) {
 // lets destroyServer cancel a managed server's in-flight work before its cleanup tasks run
 const abortControllers = new Map<string, AbortController>()
 
-const FATAL_RESTART_DELAY_MS = 30_000
+// fatal errors since the server last stayed up for STABLE_UPTIME_MS, by serverId. Drives the restart backoff.
+const consecutiveFatalErrors = new Map<string, number>()
+
+const FATAL_RESTART_BASE_DELAY_MS = 30_000
+const FATAL_RESTART_MAX_DELAY_MS = 10 * 60_000
+const STABLE_UPTIME_MS = 10 * 60_000
+
+function fatalRestartDelayMs(consecutiveErrors: number) {
+	return Math.min(FATAL_RESTART_BASE_DELAY_MS * 2 ** (consecutiveErrors - 1), FATAL_RESTART_MAX_DELAY_MS)
+}
 
 async function setupManagedServer(ctx: C.Db & CS.AbortSignal, serverState: SS.ServerState) {
 	const serverId = serverState.id
 	const settings = serverState.settings
 	const cleanup: Cleanup.Tasks = []
+	const startedAt = Date.now()
 
 	const abort = new AbortController()
 	abortControllers.set(serverId, abort)
@@ -220,7 +231,8 @@ async function setupManagedServer(ctx: C.Db & CS.AbortSignal, serverState: SS.Se
 	cleanup.push(() => CommandPrompts.disposeFor(serverId))
 
 	// a resource that keeps failing after retries means the managed server can't do its job -- tear the managed server down instead of
-	// letting the error escalate to an unhandled rejection and crash the process, then boot a fresh one after FATAL_RESTART_DELAY_MS.
+	// letting the error escalate to an unhandled rejection and crash the process, then boot a fresh one after a backoff that grows
+	// while restarts keep failing, since a restart that hits the same error only repeats the teardown.
 	//
 	// Takes the lifecycle lock, which is safe only because AsyncResource discards this callback's return rather than awaiting it:
 	// nothing holding the lock ever waits on us, so there is no cycle. If the resource dies mid-setup we simply queue behind
@@ -234,11 +246,24 @@ async function setupManagedServer(ctx: C.Db & CS.AbortSignal, serverState: SS.Se
 			SquadServer.log.error(destroyErr, `Server ${serverId}: failed to tear the server down after fatal resource error`)
 			return
 		}
-		ServerConsole.recordSlm(serverId, 'info', `Restarting the server in ${FATAL_RESTART_DELAY_MS / 1000}s`)
+		const consecutiveErrors = Date.now() - startedAt >= STABLE_UPTIME_MS ? 1 : (consecutiveFatalErrors.get(serverId) ?? 0) + 1
+		consecutiveFatalErrors.set(serverId, consecutiveErrors)
+		const delayMs = fatalRestartDelayMs(consecutiveErrors)
+		SquadServer.log.warn(`Server ${serverId}: restarting in ${delayMs / 1000}s, fatal error ${consecutiveErrors} in a row`)
+		ServerConsole.recordSlm(serverId, 'info', `Restarting the server in ${delayMs / 1000}s`)
+		const pendingRestart = { restartAt: Date.now() + delayMs, reason: err instanceof Error ? err.message : String(err) }
+		SquadServer.globalState.pendingRestarts.set(serverId, pendingRestart)
+		SquadServer.globalState.lifecycleUpdate$.next(serverId)
 		try {
-			await Prom.sleep(FATAL_RESTART_DELAY_MS, CleanupSys.shutdownSignal)
+			await Prom.sleep(delayMs, CleanupSys.shutdownSignal)
 		} catch {
 			return
+		} finally {
+			// a manual restart that failed again during the wait has replaced this entry with its own
+			if (SquadServer.globalState.pendingRestarts.get(serverId) === pendingRestart) {
+				SquadServer.globalState.pendingRestarts.delete(serverId)
+				SquadServer.globalState.lifecycleUpdate$.next(serverId)
+			}
 		}
 		try {
 			await ensureRunning(serverId)

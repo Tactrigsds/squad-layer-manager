@@ -167,3 +167,9 @@ export const startingSlowTitle = def('This is taking longer than expected')
 export const startingSlowBlurb = def(
 	"The server still hasn't come online. It may have failed to start, in which case the logs will say why.",
 )
+
+export const pendingRestartTitle = def('The server stopped after an error')
+
+export const pendingRestartBlurb = def('SLM will start it again at {time}.', (time: string) => ({ time }))
+
+export const pendingRestartReason = def('Error: {reason}', (reason: string) => ({ reason }))

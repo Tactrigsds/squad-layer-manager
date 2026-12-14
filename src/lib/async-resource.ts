@@ -31,8 +31,12 @@ export type AsyncResourceInvocationOpts = {
 export type AsyncResourceInvocation = GCtx.Ctx & {
 	resOpts: AsyncResourceInvocationOpts
 	refetch: (...args: ConstructorParameters<typeof ImmediateRefetchError>) => ImmediateRefetchError
+	// true when a thrown error or error response from this attempt ends the fetch instead of being retried
+	finalAttempt: boolean
 }
-export const AsyncResourceInvocationDef = CD.defCtx<AsyncResourceInvocation>()(['resOpts', 'refetch'], { name: 'asyncResourceInvocation' })
+export const AsyncResourceInvocationDef = CD.defCtx<AsyncResourceInvocation>()(['resOpts', 'refetch', 'finalAttempt'], {
+	name: 'asyncResourceInvocation',
+})
 
 type AsyncValueState<T> = {
 	value: Promise<T>
@@ -56,6 +60,7 @@ export class AsyncResource<T, Ctx extends GCtx.Ctx & Partial<GCtx.AbortSignal> =
 			...ctx,
 			resOpts: opts,
 			refetch: (...args: ConstructorParameters<typeof ImmediateRefetchError>) => new ImmediateRefetchError(...args),
+			finalAttempt: false,
 		}
 	}
 
@@ -133,7 +138,7 @@ export class AsyncResource<T, Ctx extends GCtx.Ctx & Partial<GCtx.AbortSignal> =
 					// until it completes, so we never observe transient state
 					const [res, error] = await this.fetchMtx.runExclusive(() => {
 						abort.signal.throwIfAborted()
-						return withThrownAsync(() => this.cb(fetchCtx))
+						return withThrownAsync(() => this.cb({ ...fetchCtx, finalAttempt: retriesLeft === 0 }))
 					})
 					if (error !== null || this.opts.isErrorResponse(res!)) {
 						if (retriesLeft === 0 || (error === null && !this.opts.canRetryResponse(res!))) {

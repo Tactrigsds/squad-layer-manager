@@ -1,4 +1,5 @@
 import { Link } from '@tanstack/react-router'
+import * as dateFns from 'date-fns'
 import { AlertCircle, Home, Loader2 } from 'lucide-react'
 import React from 'react'
 
@@ -9,17 +10,17 @@ import * as Zus from '@/lib/zustand'
 import * as SS_Msgs from '@/messages/server-state.messages'
 import { tr } from '@/systems/messages.client'
 import * as SettingsClient from '@/systems/settings.client'
-import type * as SquadServerClient from '@/systems/squad-server.client'
+import * as SquadServerClient from '@/systems/squad-server.client'
 
 type Status = Exclude<SquadServerClient.ServerAvailability, 'ok'>
 
-// how long a server may sit enabled-but-not-running before we stop calling it "starting". A managed server that dies on a fatal
-// resource error is torn down and not retried, so it would otherwise spin here forever.
+// how long a server may sit enabled-but-not-running before we stop calling it "starting"
 const SLOW_START_MS = 20_000
 
 // the dashboard swaps itself back in as soon as the managed server appears (see useServerAvailability), so this is a waiting
 // state, not a dead end: enabling the server upgrades this view into the dashboard without a reload.
-function ServerStarting(props: { displayName: string }) {
+function ServerStarting(props: { serverId: string; displayName: string }) {
+	const pendingRestart = SquadServerClient.usePendingRestart(props.serverId)
 	const [slow, setSlow] = React.useState(false)
 	React.useEffect(() => {
 		const handle = setTimeout(() => setSlow(true), SLOW_START_MS)
@@ -37,7 +38,17 @@ function ServerStarting(props: { displayName: string }) {
 				</CardHeader>
 				<CardContent className="space-y-4">
 					<p className="text-sm text-muted-foreground text-center">{tr.text(SS_Msgs.startingBlurb())}</p>
-					{slow && (
+					{pendingRestart && (
+						<Alert variant="destructive">
+							<AlertCircle className="h-4 w-4" />
+							<AlertTitle>{tr.text(SS_Msgs.pendingRestartTitle())}</AlertTitle>
+							<AlertDescription>
+								<p>{tr.text(SS_Msgs.pendingRestartBlurb(dateFns.format(pendingRestart.restartAt, 'HH:mm:ss')))}</p>
+								<p className="break-words font-mono text-xs">{tr.text(SS_Msgs.pendingRestartReason(pendingRestart.reason))}</p>
+							</AlertDescription>
+						</Alert>
+					)}
+					{slow && !pendingRestart && (
 						<Alert variant="destructive">
 							<AlertCircle className="h-4 w-4" />
 							<AlertTitle>{tr.text(SS_Msgs.startingSlowTitle())}</AlertTitle>
@@ -55,7 +66,7 @@ export default function ServerUnavailable(props: { serverId: string; status: Sta
 	const serverConfig = settings?.servers.find((s) => s.id === props.serverId)
 	const displayName = serverConfig?.displayName ?? props.serverId
 
-	if (props.status === 'starting') return <ServerStarting displayName={displayName} />
+	if (props.status === 'starting') return <ServerStarting serverId={props.serverId} displayName={displayName} />
 	return <UnavailableCard serverId={props.serverId} status={props.status} displayName={displayName} />
 }
 

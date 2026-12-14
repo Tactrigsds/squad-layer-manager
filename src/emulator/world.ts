@@ -567,8 +567,7 @@ export class World {
 			this.squads = this.squads.filter((s) => s !== squad)
 			return
 		}
-		// the game hands the squad to someone still in it. A leaderless squad is a pair ListPlayers and ListSquads
-		// disagree about, which the app rejects and refetches until it gives up on the server.
+		// the game hands the squad to someone still in it
 		if (wasLeader) remaining[0].isLeader = true
 	}
 
