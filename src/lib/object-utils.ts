@@ -367,3 +367,140 @@ export function jsonEqual(a: unknown, b: unknown): boolean {
 	if (a === undefined || b === undefined) return false
 	return deepEqual(JSON.parse(JSON.stringify(a)), JSON.parse(JSON.stringify(b)))
 }
+
+// One step into a value: an object key, or an array element. An element's `index` is its position in the array the
+// row reads it from, and `id` is its identity field's value when its array is matched by one (see diffDetailed).
+export type DiffStep = { key: string } | { index: number; id?: string }
+
+export type DetailedChange =
+	| { kind: 'changed'; path: DiffStep[]; from: unknown; to: unknown }
+	| { kind: 'added'; path: DiffStep[]; value: unknown }
+	| { kind: 'removed'; path: DiffStep[]; value: unknown }
+	| { kind: 'moved'; path: DiffStep[]; value: unknown; fromIndex: number }
+
+// fields that name an element of an array of objects, tried in order
+const IDENTITY_KEYS = ['id', 'label', 'name', 'prefix', 'string']
+// the alignment table's size limit; a larger pair of arrays is reported as one changed value
+const MAX_ALIGN_CELLS = 250_000
+
+// The smallest changes that turn `from` into `to`, for showing a person exactly what changed. Unlike diffLeaves it
+// descends into arrays. Elements are matched by an identity field when every element of both arrays has a distinct one,
+// and otherwise by equality. Between matched elements, objects and arrays left over on both sides are paired up and
+// diffed in place; with identity fields, only when the counts on both sides agree, which reads as a rename. What stays
+// unpaired is added or removed, or moved when an equal (or same-identity) element turns up elsewhere.
+export function diffDetailed(from: unknown, to: unknown, path: DiffStep[] = [], out: DetailedChange[] = []): DetailedChange[] {
+	if (deepEqual(from, to)) return out
+	if (isPlainObject(from) && isPlainObject(to)) {
+		for (const key of new Set([...Object.keys(from), ...Object.keys(to)])) diffDetailed(from[key], to[key], [...path, { key }], out)
+	} else if (Array.isArray(from) && Array.isArray(to)) {
+		diffArrays(from, to, path, out)
+	} else {
+		out.push({ kind: 'changed', path, from, to })
+	}
+	return out
+}
+
+function diffArrays(from: unknown[], to: unknown[], path: DiffStep[], out: DetailedChange[]) {
+	if (from.length * to.length > MAX_ALIGN_CELLS) {
+		out.push({ kind: 'changed', path, from, to })
+		return
+	}
+	const idKey = identityKey(from, to)
+	const idOf = (v: unknown) => (idKey === undefined ? undefined : ((v as Record<string, unknown>)[idKey] as string))
+	const same = idKey === undefined ? deepEqual : (a: unknown, b: unknown) => idOf(a) === idOf(b)
+	const step = (index: number, v: unknown): DiffStep => (idKey === undefined ? { index } : { index, id: idOf(v) })
+
+	// an element whose identity the other side also has is matched to that element, never paired as a rename
+	const fromIds = idKey === undefined ? undefined : new Set(from.map(idOf))
+	const toIds = idKey === undefined ? undefined : new Set(to.map(idOf))
+	const renameable = (fi: number, tj: number) => !toIds!.has(idOf(from[fi])) && !fromIds!.has(idOf(to[tj]))
+
+	const removed: number[] = []
+	const added: number[] = []
+	let i = 0
+	let j = 0
+	const closeGap = (iEnd: number, jEnd: number) => {
+		const pairable = idKey === undefined || iEnd - i === jEnd - j
+		while (pairable && i < iEnd && j < jEnd && sameContainerKind(from[i], to[j]) && (idKey === undefined || renameable(i, j))) {
+			diffDetailed(from[i], to[j], [...path, step(j, to[j])], out)
+			i++
+			j++
+		}
+		for (; i < iEnd; i++) removed.push(i)
+		for (; j < jEnd; j++) added.push(j)
+	}
+	for (const [fi, tj] of alignedPairs(from, to, same)) {
+		closeGap(fi, tj)
+		if (idKey !== undefined) diffDetailed(from[fi], to[tj], [...path, step(tj, to[tj])], out)
+		i = fi + 1
+		j = tj + 1
+	}
+	closeGap(from.length, to.length)
+
+	for (const fi of removed) {
+		const slot = added.findIndex((tj) => tj !== -1 && same(from[fi], to[tj]))
+		if (slot === -1) {
+			out.push({ kind: 'removed', path: [...path, step(fi, from[fi])], value: from[fi] })
+			continue
+		}
+		const tj = added[slot]
+		added[slot] = -1
+		out.push({ kind: 'moved', path: [...path, step(tj, to[tj])], value: to[tj], fromIndex: fi })
+		if (idKey !== undefined) diffDetailed(from[fi], to[tj], [...path, step(tj, to[tj])], out)
+	}
+	for (const tj of added) {
+		if (tj !== -1) out.push({ kind: 'added', path: [...path, step(tj, to[tj])], value: to[tj] })
+	}
+}
+
+function identityKey(from: unknown[], to: unknown[]): string | undefined {
+	if (from.length === 0 && to.length === 0) return undefined
+	candidates: for (const key of IDENTITY_KEYS) {
+		for (const arr of [from, to]) {
+			const seen = new Set<string>()
+			for (const v of arr) {
+				if (!isPlainObject(v)) return undefined
+				const id = v[key]
+				if (typeof id !== 'string' || seen.has(id)) continue candidates
+				seen.add(id)
+			}
+		}
+		return key
+	}
+	return undefined
+}
+
+function sameContainerKind(a: unknown, b: unknown): boolean {
+	return (isPlainObject(a) && isPlainObject(b)) || (Array.isArray(a) && Array.isArray(b))
+}
+
+// index pairs of a longest common subsequence of the two arrays under `same`, in order
+function alignedPairs(from: unknown[], to: unknown[], same: (a: unknown, b: unknown) => boolean): [number, number][] {
+	const n = from.length
+	const m = to.length
+	const width = m + 1
+	// lengths[i * width + j]: the LCS length of from[i..] and to[j..]
+	const lengths = new Uint32Array((n + 1) * width)
+	for (let i = n - 1; i >= 0; i--) {
+		for (let j = m - 1; j >= 0; j--) {
+			lengths[i * width + j] = same(from[i], to[j])
+				? lengths[(i + 1) * width + j + 1] + 1
+				: Math.max(lengths[(i + 1) * width + j], lengths[i * width + j + 1])
+		}
+	}
+	const pairs: [number, number][] = []
+	let i = 0
+	let j = 0
+	while (i < n && j < m) {
+		if (same(from[i], to[j])) {
+			pairs.push([i, j])
+			i++
+			j++
+		} else if (lengths[(i + 1) * width + j] >= lengths[i * width + j + 1]) {
+			i++
+		} else {
+			j++
+		}
+	}
+	return pairs
+}

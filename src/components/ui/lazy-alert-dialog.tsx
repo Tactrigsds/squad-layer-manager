@@ -32,6 +32,8 @@ type AlertDialogOptions = {
 	// 'destructive' accents the dialog (title color + icon, border) and defaults action buttons to the
 	// destructive button variant, to match a destructive triggering action
 	variant?: 'default' | 'destructive'
+	// 'wide' for content that reads better on one line, such as a list of changes
+	size?: 'default' | 'wide'
 	onOpenChange?: (open: boolean) => void
 	onOpen?: () => void
 	onClose?: () => void
@@ -113,7 +115,7 @@ export function AlertDialogProvider({ children }: { children: React.ReactNode })
 			{children}
 			<AlertDialog open={open} onOpenChange={handleOpenChange}>
 				<AlertDialogContent
-					className={cn(isDestructive && 'border-destructive/50')}
+					className={cn(isDestructive && 'border-destructive/50', options?.size === 'wide' && 'max-w-5xl')}
 					onOpenAutoFocus={(e) => {
 						// only steal focus for content that has a text input; otherwise let the default (confirm button) win
 						const input = options?.content

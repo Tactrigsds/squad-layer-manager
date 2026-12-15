@@ -1021,6 +1021,7 @@ function SectionYamlEditor({
 		const result = await openDialog({
 			title: msg.title,
 			content: <SettingsChangeList changes={state.changes} />,
+			size: 'wide',
 			buttons: [{ id: 'save', label: msg.confirmLabel }],
 		})
 		if (result === 'save') void SettingsEditorFrame.Actions.save(stores)
