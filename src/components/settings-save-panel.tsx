@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { useAlertDialog } from '@/components/ui/lazy-alert-dialog'
 import { frameManager } from '@/frames/frame-manager'
 import * as SettingsEditorFrame from '@/frames/settings-editor.frame'
-import type * as Obj from '@/lib/object-utils'
+import * as Obj from '@/lib/object-utils'
 import * as RSel from '@/lib/reselect'
 import { assertNever } from '@/lib/type-guards'
 import * as Zus from '@/lib/zustand'
@@ -28,24 +28,102 @@ function displaySettingValue(path: string, v: unknown): string {
 	return masked === SETTINGS.SECRET_SETTING_MASK ? masked : formatChangeValue(masked)
 }
 
+// one detailed change within a changed setting. `maskPath` is its dotted path with array indices, for secret masking.
+type ChangeRow = { key: string; path: string; maskPath: string; comment: boolean; change: Obj.DetailedChange }
+
+function changeRows(changes: Obj.LeafChange[]): ChangeRow[] {
+	const rows: ChangeRow[] = []
+	for (const c of changes) {
+		const comment = c.path.startsWith(SETTINGS.COMMENTS_KEY + '.')
+		const base = SETTINGS.settingPathForChange(c.path)
+		for (const change of Obj.diffDetailed(c.from, c.to)) {
+			let path = base
+			let maskPath = c.path
+			for (const step of change.path) {
+				if ('key' in step) {
+					path += `.${step.key}`
+					maskPath += `.${step.key}`
+				} else {
+					path += step.id === undefined ? `[#${step.index + 1}]` : `[${step.id}]`
+					maskPath += `.${step.index}`
+				}
+			}
+			rows.push({ key: `${maskPath}:${change.kind}`, path, maskPath, comment, change })
+		}
+	}
+	return rows
+}
+
 export function SettingsChangeList({ changes }: { changes: Obj.LeafChange[] }) {
 	return (
 		<div className="max-h-[50vh] space-y-2 overflow-y-auto text-sm">
-			{changes.map((c) => (
-				<div key={c.path} className="border-b pb-1.5 last:border-0">
-					<code className="text-xs text-muted-foreground ltr-isolate">{SETTINGS.settingPathForChange(c.path)}</code>
-					{c.path.startsWith(SETTINGS.COMMENTS_KEY + '.') && (
-						<span className="ms-1 text-xs text-muted-foreground">({tr.text(SETTINGS_Msgs.commentChange())})</span>
-					)}
-					<div className="mt-0.5 flex flex-wrap items-center gap-2">
-						<span className="text-muted-foreground line-through break-all">{displaySettingValue(c.path, c.from)}</span>
-						<Icons.ArrowRight className="h-3 w-3 shrink-0 text-muted-foreground rtl:-scale-x-100" />
-						<span className="break-all">{displaySettingValue(c.path, c.to)}</span>
-					</div>
+			{changeRows(changes).map((row) => (
+				<div key={row.key} className="border-b pb-1.5 last:border-0">
+					<code className="text-xs text-muted-foreground ltr-isolate">
+						<SettingPath path={row.path} />
+					</code>
+					{row.comment && <span className="ms-1 text-xs text-muted-foreground">({tr.text(SETTINGS_Msgs.commentChange())})</span>}
+					<ChangeDetail row={row} />
 				</div>
 			))}
 		</div>
 	)
+}
+
+// a long path wraps after a dot or before a bracket, rather than inside a key
+function SettingPath({ path }: { path: string }) {
+	let prefix = ''
+	return path.split(/(?<=\.)|(?=\[)/).map((part) => {
+		const first = prefix === ''
+		prefix += part
+		return (
+			<React.Fragment key={prefix}>
+				{!first && <wbr />}
+				{part}
+			</React.Fragment>
+		)
+	})
+}
+
+function ChangeDetail({ row }: { row: ChangeRow }) {
+	const change = row.change
+	switch (change.kind) {
+		case 'changed':
+			return (
+				// two columns, so a long value wraps inside its own side rather than pushing the other onto a new line
+				<div className="mt-0.5 grid grid-cols-[fit-content(50%)_auto_minmax(0,1fr)] items-start gap-2">
+					<span className="text-muted-foreground line-through wrap-anywhere">{displaySettingValue(row.maskPath, change.from)}</span>
+					<Icons.ArrowRight className="mt-1 h-3 w-3 shrink-0 text-muted-foreground rtl:-scale-x-100" />
+					<span className="wrap-anywhere">{displaySettingValue(row.maskPath, change.to)}</span>
+				</div>
+			)
+		case 'added':
+			return (
+				<div className="mt-0.5 flex flex-wrap items-center gap-2">
+					<span className="text-xs font-medium text-added">{tr.text(SETTINGS_Msgs.changeAdded())}</span>
+					<span className="wrap-anywhere">{displaySettingValue(row.maskPath, change.value)}</span>
+				</div>
+			)
+		case 'removed':
+			return (
+				<div className="mt-0.5 flex flex-wrap items-center gap-2">
+					<span className="text-xs font-medium text-removed">{tr.text(SETTINGS_Msgs.changeRemoved())}</span>
+					<span className="text-muted-foreground line-through wrap-anywhere">{displaySettingValue(row.maskPath, change.value)}</span>
+				</div>
+			)
+		case 'moved': {
+			const last = change.path[change.path.length - 1]
+			const to = last && 'index' in last ? last.index : 0
+			return (
+				<div className="mt-0.5 flex flex-wrap items-center gap-2">
+					<span className="text-xs font-medium text-moved">{tr.text(SETTINGS_Msgs.changeMoved(change.fromIndex + 1, to + 1))}</span>
+					<span className="wrap-anywhere">{displaySettingValue(row.maskPath, change.value)}</span>
+				</div>
+			)
+		}
+		default:
+			assertNever(change)
+	}
 }
 
 type PanelSection = ReturnType<typeof SettingsEditorFrame.Sel.panelSections>[number]
@@ -159,6 +237,7 @@ export function SettingsSavePanel({
 					))}
 				</div>
 			),
+			size: 'wide',
 			buttons: [{ id: 'save', label: msg.confirmLabel }],
 		})
 		if (result === 'save') {

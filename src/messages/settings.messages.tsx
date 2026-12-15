@@ -521,6 +521,11 @@ export const showMore = def('more')
 export const showLess = def('less')
 // tags a change-list row whose path is a comment rather than the setting it annotates
 export const commentChange = def('comment')
+
+// labels for one item of a list setting in the change list
+export const changeAdded = def('Added')
+export const changeRemoved = def('Removed')
+export const changeMoved = def((from: number, to: number) => t('Moved from position {from} to {to}', { from, to }))
 export const commentedMarker = def('Has comments')
 
 export const advanced = def('Advanced')

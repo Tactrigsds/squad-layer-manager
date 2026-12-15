@@ -349,6 +349,7 @@ function PluginSettingsEditor({
 		const result = await openDialog({
 			title: msg.title,
 			content: <SettingsChangeList changes={changes} />,
+			size: 'wide',
 			buttons: [{ id: 'save', label: msg.confirmLabel }],
 		})
 		if (result === 'save') void SettingsEditorFrame.Actions.save(stores)

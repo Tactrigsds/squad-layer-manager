@@ -1487,6 +1487,7 @@
 	"Move {subject} to {toTeam} immediately?": "Move {subject} to {toTeam} immediately?",
 	"Moved a layer request": "Moved a layer request",
 	"Moved an item": "Moved an item",
+	"Moved from position {from} to {to}": "Moved from position {from} to {to}",
 	"Moving": "Moving",
 	"Moving {item}": "Moving {item}",
 	"Multiple({count}) flag matches found for \"{flag}\".": "Multiple({count}) flag matches found for \"{flag}\".",
