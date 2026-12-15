@@ -22,7 +22,7 @@ import {
 	savedServerSettings,
 	settingsUpdatedBlobs,
 } from '../harness/inspect'
-import { createOrpcClient, firstYield, layerDataHash, sessionCookie, type TestOrpcClient } from '../harness/orpc-client'
+import { createOrpcClient, firstYield, layerDataHash, saveGlobalSettings, sessionCookie, type TestOrpcClient } from '../harness/orpc-client'
 
 // Server-side gates, asserted over oRPC with the protocol the browser speaks. The client hides buttons and
 // disables entries, but nothing stops a caller from asking anyway -- these assert the handlers themselves
@@ -362,7 +362,7 @@ describe('integration credentials', () => {
 	it('keep the stored token when the placeholder comes back with another change beside it', async () => {
 		const current = await currentSettings()
 		const before = savedGlobalSettings(app).integrations.battlemetrics.token
-		const res = await adminClient.settings.global.updateSettings({
+		const res = await saveGlobalSettings(adminClient, {
 			integrations: { ...current.integrations, battlemetrics: { ...current.integrations!.battlemetrics, orgId: 'other-org' } },
 		})
 		expect(res.code).toBe('ok')
@@ -376,7 +376,7 @@ describe('integration credentials', () => {
 
 	it('seal a new token at rest, keep it out of the audit log, and switch the integration off for every client', async () => {
 		const current = await currentSettings()
-		const rotated = await adminClient.settings.global.updateSettings({
+		const rotated = await saveGlobalSettings(adminClient, {
 			integrations: { ...current.integrations, battlemetrics: { ...current.integrations!.battlemetrics, token: 'rotated-token' } },
 		})
 		expect(rotated.code).toBe('ok')
@@ -388,7 +388,7 @@ describe('integration credentials', () => {
 
 		const config = await firstYield((signal) => adminClient.config.watchConfig(undefined, { signal }), { label: 'the config' })
 		expect(config.integrations.battlemetrics).toBe(true)
-		const off = await adminClient.settings.global.updateSettings({
+		const off = await saveGlobalSettings(adminClient, {
 			integrations: { ...current.integrations, battlemetrics: { ...current.integrations!.battlemetrics, enabled: false } },
 		})
 		expect(off.code).toBe('ok')
@@ -399,7 +399,7 @@ describe('integration credentials', () => {
 			},
 			{ label: 'the integration to read as off' },
 		)
-		const on = await adminClient.settings.global.updateSettings({
+		const on = await saveGlobalSettings(adminClient, {
 			integrations: { ...current.integrations, battlemetrics: { ...current.integrations!.battlemetrics, enabled: true } },
 		})
 		expect(on.code).toBe('ok')
@@ -410,6 +410,40 @@ describe('integration credentials', () => {
 // author lacks. Each refused save is checked against the stored settings, so a refusal that still wrote fails here.
 // A saved color reaches every client's copy of the server list, and a new server's color is picked to stand apart from
 // the existing ones. Deletes the server it creates.
+// Two admins edit the global settings from the same version. Each save writes only the leaves its editor changed, and
+// refuses one whose `from` no longer matches what is stored.
+describe('concurrent global settings saves', () => {
+	it('keep each other where they touch different settings, and refuse a stale one where they overlap', async () => {
+		const loaded = await firstYield((signal) => adminClient.settings.global.watchSettings(undefined, { signal }), {
+			label: 'the global settings',
+		})
+		if ('code' in loaded) throw new Error(`could not read the settings: ${loaded.code}`)
+		const theirs = [{ label: 'Contact Admins', keywords: ['getadmin'], actionTexts: { broadcast: 'Type !admin to reach an admin.' } }]
+		expect(await saveGlobalSettings(adminClient, { adminMessageShorthands: theirs })).toMatchObject({ code: 'ok' })
+
+		const unrelated = await adminClient.settings.global.updateSettings({
+			changes: [{ path: ['requireReasonFor'], from: loaded.requireReasonFor, to: ['kick'] }],
+		})
+		expect(unrelated.code).toBe('ok')
+		expect(savedGlobalSettings(app).adminMessageShorthands.map((s: { label: string }) => s.label)).toEqual(['Contact Admins'])
+		expect(savedGlobalSettings(app).requireReasonFor).toEqual(['kick'])
+
+		const mine = [{ label: 'Report', keywords: ['report'], actionTexts: { broadcast: 'Type !admin to report a player.' } }]
+		const overlapping = await adminClient.settings.global.updateSettings({
+			changes: [{ path: ['adminMessageShorthands'], from: loaded.adminMessageShorthands, to: mine }],
+		})
+		expect(overlapping).toEqual({ code: 'err:stale', paths: ['adminMessageShorthands'] })
+		expect(savedGlobalSettings(app).adminMessageShorthands.map((s: { label: string }) => s.label)).toEqual(['Contact Admins'])
+
+		expect(
+			await saveGlobalSettings(adminClient, {
+				adminMessageShorthands: loaded.adminMessageShorthands,
+				requireReasonFor: loaded.requireReasonFor,
+			}),
+		).toMatchObject({ code: 'ok' })
+	})
+})
+
 describe('server colors', () => {
 	const NEW_SERVER_ID = 'colored'
 
@@ -490,21 +524,21 @@ describe('role settings escalation', () => {
 	it('refuses adding a permission its author lacks to their own role', async () => {
 		const rbac = structuredClone((await editorSettings()).rbac)!
 		rbac.roles!['role-editor'].permissions!.push('plugins:manage')
-		expect(await roleEditorClient.settings.global.updateSettings({ rbac })).toMatchObject({ code: 'err:permission-denied' })
+		expect(await saveGlobalSettings(roleEditorClient, { rbac })).toMatchObject({ code: 'err:permission-denied' })
 		expect(savedGlobalSettings(app).rbac.roles['role-editor'].permissions).not.toContain('plugins:manage')
 	})
 
 	it('refuses assigning its author a role that holds more than they do', async () => {
 		const rbac = structuredClone((await editorSettings()).rbac)!
 		rbac.roles!['list-plugin-managers'].assignments!.discordUserIds!.push(String(ROLE_EDITOR.discordId))
-		expect(await roleEditorClient.settings.global.updateSettings({ rbac })).toMatchObject({ code: 'err:permission-denied' })
+		expect(await saveGlobalSettings(roleEditorClient, { rbac })).toMatchObject({ code: 'err:permission-denied' })
 		expect(savedGlobalSettings(app).rbac.roles['list-plugin-managers'].assignments.discordUserIds).toEqual([])
 	})
 
 	it('refuses repointing an admin list that assigns a role holding more than its author does', async () => {
 		const adminLists = structuredClone((await editorSettings()).adminLists)!
 		adminLists[TEST_ADMIN_LIST]!.source = { type: 'remote', source: 'https://admins.example/Admins.cfg' }
-		expect(await roleEditorClient.settings.global.updateSettings({ adminLists })).toMatchObject({ code: 'err:permission-denied' })
+		expect(await saveGlobalSettings(roleEditorClient, { adminLists })).toMatchObject({ code: 'err:permission-denied' })
 		expect(savedGlobalSettings(app).adminLists[TEST_ADMIN_LIST].source.type).toBe('local')
 	})
 
@@ -512,9 +546,9 @@ describe('role settings escalation', () => {
 		const rbac = structuredClone((await editorSettings()).rbac)!
 		const assigned = rbac.roles!['dashboard-only'].assignments!.discordUserIds!
 		assigned.push(String(ROLE_EDITOR.discordId))
-		expect(await roleEditorClient.settings.global.updateSettings({ rbac })).toMatchObject({ code: 'ok' })
+		expect(await saveGlobalSettings(roleEditorClient, { rbac })).toMatchObject({ code: 'ok' })
 		assigned.pop()
-		expect(await roleEditorClient.settings.global.updateSettings({ rbac })).toMatchObject({ code: 'ok' })
+		expect(await saveGlobalSettings(roleEditorClient, { rbac })).toMatchObject({ code: 'ok' })
 	})
 })
 
@@ -529,7 +563,7 @@ describe('revoking access from an open stream', () => {
 		if ('code' in current) throw new Error(`could not read the settings: ${current.code}`)
 		const rbac = structuredClone(current.rbac)!
 		rbac.roles!['dashboard-only'].permissions = permissions
-		const res = await adminClient.settings.global.updateSettings({ rbac })
+		const res = await saveGlobalSettings(adminClient, { rbac })
 		if (res.code !== 'ok') throw new Error(`could not update the settings: ${res.code}`)
 	}
 
@@ -578,7 +612,7 @@ describe('losing site access', () => {
 		if ('code' in current) throw new Error(`could not read the settings: ${current.code}`)
 		const rbac = structuredClone(current.rbac)!
 		rbac.roles!['evicted'].permissions = []
-		expect(await adminClient.settings.global.updateSettings({ rbac })).toMatchObject({ code: 'ok' })
+		expect(await saveGlobalSettings(adminClient, { rbac })).toMatchObject({ code: 'ok' })
 
 		expect(await closed).toBe(4001)
 	})
@@ -595,13 +629,13 @@ describe('local admin list sources', () => {
 		const original = structuredClone(current.adminLists)!
 		const outside = structuredClone(original)
 		outside[TEST_ADMIN_LIST]!.source = { type: 'local', source: '/etc/hostname' }
-		expect(await adminClient.settings.global.updateSettings({ adminLists: outside })).toMatchObject({ code: 'ok' })
+		expect(await saveGlobalSettings(adminClient, { adminLists: outside })).toMatchObject({ code: 'ok' })
 		try {
 			await app.waitFor(() => fs.readFileSync(path.join(app.tmpDir, 'app.log'), 'utf8').includes('LOCAL_ADMIN_LISTS_DIR') || null, {
 				label: 'the refusal in the app log',
 			})
 		} finally {
-			expect(await adminClient.settings.global.updateSettings({ adminLists: original })).toMatchObject({ code: 'ok' })
+			expect(await saveGlobalSettings(adminClient, { adminLists: original })).toMatchObject({ code: 'ok' })
 		}
 	})
 })

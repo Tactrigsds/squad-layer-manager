@@ -6,7 +6,8 @@ import * as TZ from '@/lib/time-zones'
 import type { AppFixture } from '../harness/app-fixture'
 import * as Dash from '../harness/dashboard'
 import { centerOf, dragFrom } from '../harness/drag'
-import { indexedEventsFor, indexedKillsFor, searchableChatMatches } from '../harness/inspect'
+import { indexedEventsFor, indexedKillsFor, savedGlobalSettings, searchableChatMatches } from '../harness/inspect'
+import { saveGlobalSettings } from '../harness/orpc-client'
 import { gotoReady } from '../harness/ready'
 import { adminClient, rearrange } from '../harness/rearrange'
 import { expectStyleBudget } from '../harness/style-budget'
@@ -497,6 +498,51 @@ plainTest.describe('settings page', () => {
 			await expect(page.getByRole('listbox')).toBeHidden()
 		})
 		await expect(toggle).toHaveAttribute('aria-checked', checked!)
+	})
+
+	// Another admin's save reaches an open page with unsaved edits. The page takes it in wherever it has no edit of its
+	// own, so saving the page's edit keeps it; an edit to a setting the other admin saved since is refused.
+	plainTest("another admin's save survives an open page's save, and an overlapping edit is refused", async ({ app, page }) => {
+		const other = await adminClient(app)
+		const before = savedGlobalSettings(app)
+		await gotoReady(page, app.loginUrl(app.adminUser, '/settings'))
+		const sandboxToggle = page.locator('[id="setting:seedSandboxServer"]').getByRole('switch')
+		await expect(sandboxToggle).toBeEnabled({ timeout: 20_000 })
+		await sandboxToggle.click()
+
+		const contactAdmins = {
+			label: 'Contact Admins',
+			keywords: ['getadmin'],
+			actionTexts: { broadcast: 'Type !admin to reach an admin.' },
+		}
+		expect(await saveGlobalSettings(other, { adminMessageShorthands: [contactAdmins] })).toMatchObject({ code: 'ok' })
+		const labelInput = page.locator('[id="setting:adminMessageShorthands.0"]').getByPlaceholder('Label')
+		await expect(labelInput).toHaveValue('Contact Admins')
+
+		await page.getByRole('button', { name: 'Save', exact: true }).click()
+		await page.getByRole('alertdialog').getByRole('button', { name: 'Save', exact: true }).click()
+		await expect(page.getByText('Settings saved')).toBeVisible()
+		expect(savedGlobalSettings(app).seedSandboxServer).toBe(!before.seedSandboxServer)
+		expect(savedGlobalSettings(app).adminMessageShorthands.map((s: { label: string }) => s.label)).toEqual(['Contact Admins'])
+
+		await labelInput.fill('Contact the Admins')
+		await expect(page.getByRole('button', { name: 'Reset', exact: true })).toBeVisible()
+		expect(await saveGlobalSettings(other, { adminMessageShorthands: [{ ...contactAdmins, label: 'Admins' }] })).toMatchObject({
+			code: 'ok',
+		})
+		await page.getByRole('button', { name: 'Save', exact: true }).click()
+		await page.getByRole('alertdialog').getByRole('button', { name: 'Save', exact: true }).click()
+		await expect(page.getByText('Settings not saved')).toBeVisible()
+		expect(savedGlobalSettings(app).adminMessageShorthands.map((s: { label: string }) => s.label)).toEqual(['Admins'])
+
+		await page.getByRole('button', { name: 'Reset', exact: true }).click()
+		await expect(labelInput).toHaveValue('Admins')
+		expect(
+			await saveGlobalSettings(other, {
+				adminMessageShorthands: before.adminMessageShorthands,
+				seedSandboxServer: before.seedSandboxServer,
+			}),
+		).toMatchObject({ code: 'ok' })
 	})
 
 	// A comment is part of the settings document: written under a field in the GUI, it rides through the YAML editor

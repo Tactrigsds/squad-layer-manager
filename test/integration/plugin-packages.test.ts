@@ -14,7 +14,7 @@ import * as SLL from '@/models/shared-layer-list.models'
 import { ADMIN_USER, type AppFixture, createAppFixture, type TestUser } from '../harness/app-fixture'
 import { LAYERS, queue, role } from '../harness/arrange'
 import * as Inspect from '../harness/inspect'
-import { createOrpcClient, firstYield, sessionCookie, type TestOrpcClient } from '../harness/orpc-client'
+import { createOrpcClient, firstYield, saveGlobalSettings, sessionCookie, type TestOrpcClient } from '../harness/orpc-client'
 
 // procedures answer with the app's in-memory ids; the layer data this process loads names them as canonical text
 const asText = (id: unknown) => L.toLayerText(id as L.LayerId)
@@ -1107,7 +1107,7 @@ describe('packaged plugins', () => {
 			if ('code' in current) throw new Error(`could not read the settings: ${current.code}`)
 			const rbac = structuredClone(current.rbac)!
 			rbac.roles!['plugin-rpc-outsider'].pluginGrants = []
-			expect(await client.settings.global.updateSettings({ rbac })).toMatchObject({ code: 'ok' })
+			expect(await saveGlobalSettings(client, { rbac })).toMatchObject({ code: 'ok' })
 
 			await app.waitFor(() => received.some((u) => u.data?.code === 'err:permission-denied') || null, { label: 'the denial' })
 		} finally {

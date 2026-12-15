@@ -465,6 +465,19 @@ export const saveFailed = def((reason: string) => ({
 	toast: [t('Could not save settings'), { description: raw(reason) }],
 }))
 
+// paths are the settings another user saved after this draft was edited from them
+export const staleSave = def((paths: string[]) => ({
+	toast: [
+		t('Settings not saved'),
+		{
+			description: t(
+				'Another user saved {paths} after the edits on this page began. Discard your changes to load the latest settings, then make the edits again.',
+				{ paths: paths.join(', ') },
+			),
+		},
+	],
+}))
+
 export const serverNotFound = def(() => ({ toast: [t('Server not found')] }))
 
 export const serverIdTaken = def(() => ({ toast: [t('A server with that ID already exists')] }))

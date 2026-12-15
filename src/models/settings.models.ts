@@ -1863,6 +1863,24 @@ export function applySettingMutations(settings: object, mutations: SettingMutati
 	}
 }
 
+// One leaf a global settings save writes, in the encoded shape with secrets masked. `from` is the value the editor
+// started from, so a save refuses a leaf someone else has changed since. An absent `from` or `to` means unset.
+export const GlobalSettingsChangeSchema = z.object({
+	path: z
+		.array(z.union([z.string(), z.number()]))
+		.min(1)
+		.refine(
+			(path) =>
+				typeof path[0] === 'string' &&
+				Object.hasOwn(GlobalSettingsSchema.shape, path[0]) &&
+				!path.some((key) => typeof key === 'string' && PROTOTYPE_KEYS.has(key)),
+			{ error: 'Path must be within the global settings' },
+		),
+	from: z.unknown().optional(),
+	to: z.unknown().optional(),
+})
+export type GlobalSettingsChange = z.infer<typeof GlobalSettingsChangeSchema>
+
 export function getPublicSettings(settings: ServerSettings): PublicServerSettings {
 	return Obj.omit(settings, ['connections', COMMENTS_KEY])
 }

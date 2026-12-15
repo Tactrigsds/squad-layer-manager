@@ -330,16 +330,40 @@ export function isPlainObject(value: unknown): value is Record<string, unknown> 
 
 export type LeafChange = { path: string; from: unknown; to: unknown }
 
-// a leaf-level diff of two values keyed by dotted path. Objects recurse; arrays and scalars are leaves, so a changed
-// array is a single entry.
-export function diffLeaves(from: any, to: any, path: string[] = [], out: LeafChange[] = []): LeafChange[] {
+// a LeafChange keyed by path segments, for documents whose keys can contain dots, such as the settings comments map
+export type SegmentedLeafChange = { segments: string[]; from: unknown; to: unknown }
+
+// a leaf-level diff of two values. Objects recurse; arrays and scalars are leaves, so a changed array is a single entry.
+export function diffLeafSegments(from: any, to: any, path: string[] = [], out: SegmentedLeafChange[] = []): SegmentedLeafChange[] {
 	const isPlainObj = (v: any) => v !== null && typeof v === 'object' && !Array.isArray(v)
 	if (isPlainObj(from) && isPlainObj(to)) {
 		for (const key of new Set([...Object.keys(from), ...Object.keys(to)])) {
-			diffLeaves(from[key], to[key], [...path, key], out)
+			diffLeafSegments(from[key], to[key], [...path, key], out)
 		}
 	} else if (!deepEqual(from, to)) {
-		out.push({ path: path.join('.'), from, to })
+		out.push({ segments: path, from, to })
 	}
 	return out
+}
+
+// diffLeafSegments keyed by dotted path
+export function diffLeaves(from: any, to: any): LeafChange[] {
+	return diffLeafSegments(from, to).map((c) => ({ path: c.segments.join('.'), from: c.from, to: c.to }))
+}
+
+// undefined where the path leaves the value's plain objects and arrays
+export function valueAtSegments(value: unknown, segments: readonly (string | number)[]): unknown {
+	let current = value
+	for (const key of segments) {
+		if (current === null || typeof current !== 'object' || !Object.hasOwn(current, key)) return undefined
+		current = (current as Record<string | number, unknown>)[key]
+	}
+	return current
+}
+
+// deepEqual as the values would compare after a JSON round trip, where a key holding undefined is simply absent
+export function jsonEqual(a: unknown, b: unknown): boolean {
+	if (a === b) return true
+	if (a === undefined || b === undefined) return false
+	return deepEqual(JSON.parse(JSON.stringify(a)), JSON.parse(JSON.stringify(b)))
 }

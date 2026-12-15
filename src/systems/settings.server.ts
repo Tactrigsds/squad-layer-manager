@@ -964,63 +964,81 @@ const globalRouter = {
 
 	updateSettings: orpcBase
 		.meta({ type: 'mutation' })
-		.input(z.record(z.string(), z.unknown()))
+		.input(z.object({ changes: z.array(SETTINGS.GlobalSettingsChangeSchema) }))
 		.handler(async ({ context: ctx, input }) => {
-			// a placeholder sent back stands for the stored secret, so an untouched token is no change at all
-			const restored = SETTINGS.restoreMaskedSecrets(input, SETTINGS.GlobalSettingsSchema.encode(GLOBAL_SETTINGS))
-			const merged = { ...GLOBAL_SETTINGS, ...restored }
-			const parseRes = SETTINGS.parseGlobalSettings(merged)
-			if (!parseRes.success) {
-				return { code: 'err:invalid-settings' as const, message: parseRes.error.message }
-			}
-
-			const changes = Obj.diffLeaves(GLOBAL_SETTINGS, parseRes.data)
-
-			const keptRepeatRulesetIds = new Set(parseRes.data.repeatRulesets.map((r) => r.id))
-			const removedInUse = [...repeatRulesetIdsInUse(ctx)].filter((id) => !keptRepeatRulesetIds.has(id))
-			if (removedInUse.length > 0) {
-				return {
-					code: 'err:repeat-ruleset-in-use' as const,
-					message: `A server or rotation still uses the repeat ruleset(s) ${removedInUse.map((id) => `"${id}"`).join(', ')}`,
-				}
-			}
-
-			const changePaths = changes.map((c) => [c.path])
-			const denyRes = await Rbac.tryDenyPermissionsForUser(ctx, SETTINGS.Grants.writeGlobalSettingsPaths(changePaths))
-			if (denyRes) return denyRes
-			const escalationRes = await Rbac.tryDenyRoleSettingsEscalation(ctx, GLOBAL_SETTINGS, parseRes.data)
-			if (escalationRes) return escalationRes
-			GLOBAL_SETTINGS = parseRes.data
-
-			// make sure the admin list is invalidated if any of the admin list-affecting fields are changed
-			outer: for (const field of ADMIN_LIST_AFFECTING_FIELDS) {
-				for (const change of changes) {
-					if (change.path.includes(field)) {
-						AdminList.invalidateAll(ctx)
-						break outer
+			for (;;) {
+				const prior = GLOBAL_SETTINGS
+				const stored = SETTINGS.GlobalSettingsSchema.encode(prior)
+				// what watchSettings streamed to the editor, which its `from` values were taken from
+				const shown = SETTINGS.maskSecretSettingValue('', stored)
+				const stale = input.changes.filter((c) => !Obj.jsonEqual(Obj.valueAtSegments(shown, c.path), c.from))
+				if (stale.length > 0) {
+					return {
+						code: 'err:stale' as const,
+						paths: [...new Set(stale.map((c) => SETTINGS.settingPathForChange(c.path.join('.'))))],
 					}
 				}
+				const next = Obj.deepClone(stored)
+				SETTINGS.applySettingMutations(
+					next,
+					input.changes.map((c) => ({ path: c.path, value: c.to })),
+				)
+				// a placeholder sent back stands for the stored secret, so an untouched token is no change at all
+				const parseRes = SETTINGS.parseGlobalSettings(SETTINGS.restoreMaskedSecrets(next, stored))
+				if (!parseRes.success) {
+					return { code: 'err:invalid-settings' as const, message: parseRes.error.message }
+				}
+
+				const changes = Obj.diffLeaves(prior, parseRes.data)
+
+				const keptRepeatRulesetIds = new Set(parseRes.data.repeatRulesets.map((r) => r.id))
+				const removedInUse = [...repeatRulesetIdsInUse(ctx)].filter((id) => !keptRepeatRulesetIds.has(id))
+				if (removedInUse.length > 0) {
+					return {
+						code: 'err:repeat-ruleset-in-use' as const,
+						message: `A server or rotation still uses the repeat ruleset(s) ${removedInUse.map((id) => `"${id}"`).join(', ')}`,
+					}
+				}
+
+				const changePaths = changes.map((c) => [c.path])
+				const denyRes = await Rbac.tryDenyPermissionsForUser(ctx, SETTINGS.Grants.writeGlobalSettingsPaths(changePaths))
+				if (denyRes) return denyRes
+				const escalationRes = await Rbac.tryDenyRoleSettingsEscalation(ctx, prior, parseRes.data)
+				if (escalationRes) return escalationRes
+				// a save that landed while the permission checks were awaited changes what this one writes
+				if (GLOBAL_SETTINGS !== prior) continue
+				GLOBAL_SETTINGS = parseRes.data
+
+				// make sure the admin list is invalidated if any of the admin list-affecting fields are changed
+				outer: for (const field of ADMIN_LIST_AFFECTING_FIELDS) {
+					for (const change of changes) {
+						if (change.path.includes(field)) {
+							AdminList.invalidateAll(ctx)
+							break outer
+						}
+					}
+				}
+
+				persistGlobalSettings(ctx)
+
+				Rbac.applyRbacSettings(GLOBAL_SETTINGS.rbac)
+				// admin-list field edits flush rbac via AdminList.changed$ once the list refetches; the rbac subtree
+				// (roles/assignments/grants) has no other signal, so flush here when it actually changed
+				if (changes.some((c) => c.path === 'rbac' || c.path.startsWith('rbac.'))) Rbac.invalidateAll()
+				settings$.next({ scope: 'global', settings: GLOBAL_SETTINGS })
+				AppEventsSys.persistAppEvent(
+					ctx,
+					AppEvents.create<AppEvents.SettingsUpdated>({
+						type: 'SETTINGS_UPDATED',
+						actor: { type: 'slm-user', userId: ctx.user.discordId },
+						serverId: null,
+						matchId: null,
+						causeId: null,
+						changes: auditableSettingChanges(changes),
+					}),
+				)
+				return { code: 'ok' as const, changes }
 			}
-
-			persistGlobalSettings(ctx)
-
-			Rbac.applyRbacSettings(GLOBAL_SETTINGS.rbac)
-			// admin-list field edits flush rbac via AdminList.changed$ once the list refetches; the rbac subtree
-			// (roles/assignments/grants) has no other signal, so flush here when it actually changed
-			if (changes.some((c) => c.path === 'rbac' || c.path.startsWith('rbac.'))) Rbac.invalidateAll()
-			settings$.next({ scope: 'global', settings: GLOBAL_SETTINGS })
-			AppEventsSys.persistAppEvent(
-				ctx,
-				AppEvents.create<AppEvents.SettingsUpdated>({
-					type: 'SETTINGS_UPDATED',
-					actor: { type: 'slm-user', userId: ctx.user.discordId },
-					serverId: null,
-					matchId: null,
-					causeId: null,
-					changes: auditableSettingChanges(changes),
-				}),
-			)
-			return { code: 'ok' as const, changes }
 		}),
 
 	// creates or replaces one ruleset, for the ruleset editors beside a server's pool configuration. A separate

@@ -7,7 +7,7 @@ import * as FB from '@/models/filter-builders.models'
 import { type AppFixture, createAppFixture, TEST_ADMIN_LIST, type TestUser } from '../harness/app-fixture'
 import { cmd, filter, LAYERS, queue, role } from '../harness/arrange'
 import { savedGlobalSettings, warnsTo as warnsFrom } from '../harness/inspect'
-import { createOrpcClient } from '../harness/orpc-client'
+import { createOrpcClient, saveGlobalSettings } from '../harness/orpc-client'
 
 // Everything an in-game admin does through chat, and everything that stops them. One roster of admins
 // and targets carries both halves: the action commands (warn/kick and their templated triggers, squad
@@ -392,7 +392,7 @@ describe('an admin list that cannot be read', () => {
 		const lists = savedGlobalSettings(app).adminLists
 		const def = lists[TEST_ADMIN_LIST]
 		const client = await createOrpcClient(app)
-		const res = await client.settings.global.updateSettings({
+		const res = await saveGlobalSettings(client, {
 			adminLists: { ...lists, [TEST_ADMIN_LIST]: { ...def, source: { ...def.source, source: missingPath } } },
 		})
 		expect(res.code).toBe('ok')
