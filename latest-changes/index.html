@@ -3,6 +3,10 @@
 <h2 id="for-users" class="docs-heading">For users<a href="#for-users" class="docs-heading-link" aria-label="Link to this section" data-pagefind-ignore=""><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-link size-3.5" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg></a><a href="https://github.com/Tactrigsds/squad-layer-manager/blob/main/changes#for-users" class="docs-heading-src" aria-label="View the source of this section" data-pagefind-ignore=""><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-code size-3.5" aria-hidden="true"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>source</a></h2>
 <ul>
 <li>
+<p><strong>Added:</strong> Each player&#x27;s kit icon shows beside their name in Server activity, and beside their role in the teams panel and the player details window. A role is a spoiler, so the server dashboard shows the icons only while <em>Show Spoilers</em> is on. The history page always shows them.</p>
+<p>The star beside a player&#x27;s name now marks the commander instead of a squad leader.</p>
+</li>
+<li>
 <p><strong>Changed:</strong> Repeat rules treat RAAS and FRAAS as one gamemode, <code>(F)RAAS</code>. A FRAAS layer now repeats a RAAS one, and <em>Target Values</em> offers <code>(F)RAAS</code> as a single entry.</p>
 </li>
 <li>
@@ -30,6 +34,9 @@ your changes to load the latest settings, then make the edits again.</p>
 </details>
 <h2 id="for-operators" class="docs-heading">For operators<a href="#for-operators" class="docs-heading-link" aria-label="Link to this section" data-pagefind-ignore=""><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-link size-3.5" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg></a><a href="https://github.com/Tactrigsds/squad-layer-manager/blob/main/changes#for-operators" class="docs-heading-src" aria-label="View the source of this section" data-pagefind-ignore=""><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-code size-3.5" aria-hidden="true"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>source</a></h2>
 <ul>
+<li>
+<p><strong>Breaking:</strong> A plugin of your own needs <code>apiVersion: &#x27;^4.0&#x27;</code> in its manifest, or SLM refuses to start it. In plugin API 4.0, a player&#x27;s <code>role</code> is the full name Squad reports, such as <code>USA_Rifleman_01</code>, rather than the short name <code>Rifleman</code>. Events SLM recorded before this version keep the short name, so a plugin that reads <code>role</code> from past events must handle both forms.</p>
+</li>
 <li>
 <p><strong>Changed:</strong> The upgrade rewrites the recorded player names and cannot be undone. Back up the database before upgrading.</p>
 <p>The migration splits each player&#x27;s clan tag from their name, and deletes the name history entries that only put a
