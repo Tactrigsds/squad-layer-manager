@@ -13,6 +13,8 @@ export type EnrichedPlayer = SM.Player & {
 	group?: string
 	stats: CHAT.PlayerStats | undefined
 	inAdminCam: boolean
+	// the role without its faction and variant, e.g. "Rifleman" for "USA_Rifleman_01"
+	roleName: string
 }
 
 type Enrichment = {
@@ -44,6 +46,7 @@ function enrich(
 		group,
 		stats,
 		inAdminCam,
+		roleName: SM.toDedupedRoleName(player.role),
 	}
 	enrichments.set(player, { profile, group, stats, inAdminCam, enriched })
 	return enriched

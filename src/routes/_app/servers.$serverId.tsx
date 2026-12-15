@@ -99,6 +99,24 @@ function ServerRoute({ serverId }: { serverId: string }) {
 	return <ServerDashboardHost key={serverId} serverId={serverId} />
 }
 
+// Marks <html> while this dashboard hides spoilers, for the css that hides them in dom-built rows, which do not
+// rebuild when the setting changes. Spoilers are a dashboard setting, so every other page shows them.
+function useHiddenSpoilersMark(frameKey: SquadServerFrame.Key) {
+	React.useEffect(() => {
+		const root = document.documentElement
+		const sub = Zus.toObservable(frameKey, true)
+			.pipe(
+				Rx.map(([state]) => state.showSpoilers),
+				Rx.distinctUntilChanged(),
+			)
+			.subscribe((show) => root.toggleAttribute('data-hide-spoilers', !show))
+		return () => {
+			sub.unsubscribe()
+			root.removeAttribute('data-hide-spoilers')
+		}
+	}, [frameKey])
+}
+
 // owns the frame for as long as the server is actually available: mounting sets it up, unmounting (i.e. the server
 // becoming unavailable, or navigating away) tears it down along with all of its per-server subscriptions.
 function ServerDashboardHost(props: { serverId: string }) {
@@ -106,6 +124,7 @@ function ServerDashboardHost(props: { serverId: string }) {
 		input: SquadServerFrame.createInput(props.serverId),
 	})
 	useFrameTeardownOnUnmount(frameKey)
+	useHiddenSpoilersMark(frameKey)
 
 	const serverId = props.serverId
 	useUnsavedEditsGuard(FRM.toProp(frameKey), serverId)

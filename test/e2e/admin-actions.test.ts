@@ -224,7 +224,7 @@ test.describe('admin actions from the teams panel', () => {
 	})
 
 	// a party can span both teams, so a party filter or selection is not limited to one table
-	test('the party grouping mode filters, sorts and selects by party, and the vehicle shows behind spoilers', async ({ page }) => {
+	test('the party grouping mode filters, sorts and selects by party, and the vehicle and kit show behind spoilers', async ({ page }) => {
 		leader.partyId = '#3'
 		loner.partyId = '#3'
 		member.partyId = '#1'
@@ -259,8 +259,12 @@ test.describe('admin actions from the teams panel', () => {
 		await expect(memberRow.getByRole('checkbox').first()).not.toBeChecked()
 
 		await expect(memberRow.getByText('minsk400 (Driver)')).toBeHidden()
+		await expect(memberRow.getByRole('img', { name: 'Rifleman' })).toBeHidden()
 		await Dash.clickTeamsHeaderToggle(page, 'Show Spoilers')
 		await expect(memberRow.getByText('minsk400 (Driver)')).toBeVisible()
+		// the roster keeps the full role name, and the panel shows it without its faction and variant
+		await expect(memberRow.getByRole('img', { name: 'Rifleman' })).toBeVisible()
+		await expect(memberRow.getByText('Rifleman', { exact: true })).toBeVisible()
 	})
 
 	// Runs on the roster the earlier tests leave: sq_leader, sq_member and e2e_swapee on team 1, loner on team 2, and

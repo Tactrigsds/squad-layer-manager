@@ -73,8 +73,8 @@ export function shiftClickCellProps(
 			},
 		}
 	}
-	if (columnId === 'role' && player.role != null) {
-		const role = player.role
+	if (columnId === 'role' && player.roleName !== '') {
+		const role = player.roleName
 		return {
 			title: tr.text(SM_Msgs.roleCellHint()),
 			onClickCapture: (e) => {
@@ -251,12 +251,10 @@ const ROLE_SORT_PRIORITY: Record<string, number> = {
 // yet, so isLeader is the source of truth for who leads the squad
 export function compareRolesForSort(a: TeamsPanelModels.EnrichedPlayer, b: TeamsPanelModels.EnrichedPlayer): number {
 	if (a.isLeader !== b.isLeader) return a.isLeader ? -1 : 1
-	const dedupedA = SM.toDedupedRoleName(a.role)
-	const dedupedB = SM.toDedupedRoleName(b.role)
-	const priorityA = ROLE_SORT_PRIORITY[dedupedA] ?? Number.MAX_SAFE_INTEGER
-	const priorityB = ROLE_SORT_PRIORITY[dedupedB] ?? Number.MAX_SAFE_INTEGER
+	const priorityA = ROLE_SORT_PRIORITY[a.roleName] ?? Number.MAX_SAFE_INTEGER
+	const priorityB = ROLE_SORT_PRIORITY[b.roleName] ?? Number.MAX_SAFE_INTEGER
 	if (priorityA !== priorityB) return priorityA - priorityB
-	return dedupedA.localeCompare(dedupedB)
+	return a.roleName.localeCompare(b.roleName)
 }
 
 // the grouping modes on offer and the one in effect

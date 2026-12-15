@@ -390,11 +390,14 @@ export namespace Actions {
 		selectPlayers(stores, SRQClient.switchRequesterIds(Zus.getState(stores.squadServer!), teamId))
 	}
 
-	export function selectAllWithRole(stores: KeyProp, role: string, teamId?: SM.TeamId) {
+	// `roleName` as SM.toDedupedRoleName gives it, so one selection spans the role's variants and factions
+	export function selectAllWithRole(stores: KeyProp, roleName: string, teamId?: SM.TeamId) {
 		const players = ChatPrt.Sel.players(Zus.getState(stores.squadServer!))
 		selectPlayers(
 			stores,
-			players.filter((p) => p.role === role && (teamId == null || p.teamId === teamId)).map((p) => SM.PlayerIds.getPlayerId(p.ids)),
+			players
+				.filter((p) => SM.toDedupedRoleName(p.role) === roleName && (teamId == null || p.teamId === teamId))
+				.map((p) => SM.PlayerIds.getPlayerId(p.ids)),
 		)
 	}
 

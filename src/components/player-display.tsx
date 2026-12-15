@@ -18,6 +18,7 @@ export interface PlayerDisplayProps {
 	// when true, the name doesn't offer a context menu so an enclosing one (e.g. the teams-panel row's bulk-aware
 	// menu) handles the right-click instead
 	disableContextMenu?: boolean
+	showKit?: boolean
 }
 
 /**
@@ -36,7 +37,7 @@ export function PlayerDisplay(props: PlayerDisplayProps) {
 }
 
 export function PlayerDisplayInCtx(props: Omit<PlayerDisplayProps, 'stores'> & { ctx: RC.RenderCtx }) {
-	const { ctx, player, showTeam, showSquad, showRole, className, matchId, disableContextMenu } = props
+	const { ctx, player, showTeam, showSquad, showRole, className, matchId, disableContextMenu, showKit } = props
 	const groupColor = BattlemetricsClient.usePlayerGroupColor(SM.PlayerIds.getPlayerId(player.ids), player)
 	return (
 		<span className="contents" {...{ [RC.SCOPE_ATTR]: ctx.scopeId }}>
@@ -49,6 +50,7 @@ export function PlayerDisplayInCtx(props: Omit<PlayerDisplayProps, 'stores'> & {
 				className={className}
 				matchId={matchId}
 				disableContextMenu={disableContextMenu}
+				showKit={showKit}
 				groupColor={groupColor}
 			/>
 		</span>

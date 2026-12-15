@@ -32,7 +32,7 @@ var gameDir = TakeOpt("--game")
 var outPath = TakeOpt("--out");
 var vanilla = argv.Remove("--vanilla");
 var plan = argv.Remove("--plan");
-var command = argv.FirstOrDefault(a => a.StartsWith("list:") || a.StartsWith("dump:") || a.StartsWith("textures:"));
+var command = argv.FirstOrDefault(a => a.StartsWith("list:") || a.StartsWith("dump:") || a.StartsWith("textures:") || a == "kit-icons");
 var modDir = argv.FirstOrDefault(a => a != command);
 if (modDir == null && (plan || !vanilla))
 {
@@ -208,85 +208,131 @@ if (command != null && command.StartsWith("dump:"))
 	return;
 }
 
-// textures:<substring> writes every matching Texture2D's top mip to <out>/<name>.dds, as the raw block-compressed
-// payload under a DDS header. The UI icons this is for are single-format and small, and any image tool reads DDS,
-// which keeps the decoders out of here.
+// Writes a Texture2D package's top mip to <dir>/<package name>.dds, as the raw block-compressed payload under a DDS
+// header. The UI icons this is for are single-format and small, and any image tool reads DDS, which keeps the
+// decoders out of here.
+bool WriteTextureDds(string file, string dir)
+{
+	CUE4Parse.UE4.Assets.Exports.Texture.UTexture2D? texture;
+	try
+	{
+		texture = provider.LoadPackage(file).GetExports()
+			.OfType<CUE4Parse.UE4.Assets.Exports.Texture.UTexture2D>().FirstOrDefault();
+	}
+	catch (Exception e)
+	{
+		Console.Error.WriteLine($"warn: failed to load {file}: {e.Message}");
+		return false;
+	}
+	var mip = texture?.GetFirstMip();
+	if (texture == null || mip?.BulkData.Data == null)
+	{
+		Console.Error.WriteLine($"warn: no texture mip in {file}");
+		return false;
+	}
+	var format = texture.Format.ToString();
+	var fourCc = format switch
+	{
+		"PF_DXT1" => "DXT1",
+		"PF_DXT3" => "DXT3",
+		"PF_DXT5" => "DXT5",
+		_ => null,
+	};
+	if (fourCc == null && format != "PF_B8G8R8A8")
+	{
+		Console.Error.WriteLine($"warn: {BaseName(file)} is {format}, only DXT1/3/5 and B8G8R8A8 are written");
+		return false;
+	}
+	var target = Path.Combine(dir, Path.GetFileNameWithoutExtension(file) + ".dds");
+	using var stream = File.Create(target);
+	using var writer = new BinaryWriter(stream);
+	writer.Write(0x20534444); // "DDS "
+	writer.Write(124); // header size
+	writer.Write(0x1 | 0x2 | 0x4 | 0x1000 | 0x80000); // caps|height|width|pixelformat|linearsize
+	writer.Write(mip.SizeY);
+	writer.Write(mip.SizeX);
+	writer.Write(mip.BulkData.Data.Length);
+	writer.Write(0); // depth
+	writer.Write(0); // mipmap count
+	for (var i = 0; i < 11; i++) writer.Write(0); // reserved
+	writer.Write(32); // pixel format size
+	if (fourCc != null)
+	{
+		writer.Write(0x4); // DDPF_FOURCC
+		writer.Write(System.Text.Encoding.ASCII.GetBytes(fourCc));
+		for (var i = 0; i < 5; i++) writer.Write(0); // bit counts and masks, unused for fourcc
+	}
+	else
+	{
+		writer.Write(0x1 | 0x40); // DDPF_ALPHAPIXELS | DDPF_RGB
+		writer.Write(0); // no fourcc
+		writer.Write(32); // bits per pixel
+		writer.Write(0x00ff0000); // red mask, BGRA byte order
+		writer.Write(0x0000ff00);
+		writer.Write(0x000000ff);
+		writer.Write(unchecked((int)0xff000000));
+	}
+	writer.Write(0x1000); // DDSCAPS_TEXTURE
+	for (var i = 0; i < 4; i++) writer.Write(0); // remaining caps and reserved
+	writer.Write(mip.BulkData.Data);
+	return true;
+}
+
+// textures:<substring> writes every matching Texture2D to <out> as DDS
 if (command != null && command.StartsWith("textures:"))
 {
 	var needle = command["textures:".Length..];
 	var dir = outPath ?? ".";
 	Directory.CreateDirectory(dir);
-	var written = 0;
-	foreach (
-		var file in searchKeys.Where(k => k.EndsWith(".uasset") && k.Contains(needle, StringComparison.OrdinalIgnoreCase))
-			.OrderBy(k => k, StringComparer.Ordinal)
-	)
-	{
-		CUE4Parse.UE4.Assets.Exports.Texture.UTexture2D? texture;
-		try
-		{
-			texture = provider.LoadPackage(file).GetExports()
-				.OfType<CUE4Parse.UE4.Assets.Exports.Texture.UTexture2D>().FirstOrDefault();
-		}
-		catch (Exception e)
-		{
-			Console.Error.WriteLine($"warn: failed to load {file}: {e.Message}");
-			continue;
-		}
-		var mip = texture?.GetFirstMip();
-		if (texture == null || mip?.BulkData.Data == null)
-		{
-			Console.Error.WriteLine($"warn: no texture mip in {file}");
-			continue;
-		}
-		var format = texture.Format.ToString();
-		var fourCc = format switch
-		{
-			"PF_DXT1" => "DXT1",
-			"PF_DXT3" => "DXT3",
-			"PF_DXT5" => "DXT5",
-			_ => null,
-		};
-		if (fourCc == null && format != "PF_B8G8R8A8")
-		{
-			Console.Error.WriteLine($"warn: {BaseName(file)} is {format}, only DXT1/3/5 and B8G8R8A8 are written");
-			continue;
-		}
-		var target = Path.Combine(dir, Path.GetFileNameWithoutExtension(file) + ".dds");
-		using var stream = File.Create(target);
-		using var writer = new BinaryWriter(stream);
-		writer.Write(0x20534444); // "DDS "
-		writer.Write(124); // header size
-		writer.Write(0x1 | 0x2 | 0x4 | 0x1000 | 0x80000); // caps|height|width|pixelformat|linearsize
-		writer.Write(mip.SizeY);
-		writer.Write(mip.SizeX);
-		writer.Write(mip.BulkData.Data.Length);
-		writer.Write(0); // depth
-		writer.Write(0); // mipmap count
-		for (var i = 0; i < 11; i++) writer.Write(0); // reserved
-		writer.Write(32); // pixel format size
-		if (fourCc != null)
-		{
-			writer.Write(0x4); // DDPF_FOURCC
-			writer.Write(System.Text.Encoding.ASCII.GetBytes(fourCc));
-			for (var i = 0; i < 5; i++) writer.Write(0); // bit counts and masks, unused for fourcc
-		}
-		else
-		{
-			writer.Write(0x1 | 0x40); // DDPF_ALPHAPIXELS | DDPF_RGB
-			writer.Write(0); // no fourcc
-			writer.Write(32); // bits per pixel
-			writer.Write(0x00ff0000); // red mask, BGRA byte order
-			writer.Write(0x0000ff00);
-			writer.Write(0x000000ff);
-			writer.Write(unchecked((int)0xff000000));
-		}
-		writer.Write(0x1000); // DDSCAPS_TEXTURE
-		for (var i = 0; i < 4; i++) writer.Write(0); // remaining caps and reserved
-		writer.Write(mip.BulkData.Data);
-		written++;
-	}
+	var written = searchKeys
+		.Where(k => k.EndsWith(".uasset") && k.Contains(needle, StringComparison.OrdinalIgnoreCase))
+		.Count(file => WriteTextureDds(file, dir));
 	Console.Error.WriteLine($"wrote {written} texture(s) to {dir}");
+	return;
+}
+
+// kit-icons writes <out>/kit-icons.json, mapping each role's name (the name RCON reports a player's role by) to
+// the name of its kit icon, and each of those icons to <out>/<icon>.dds. A role's icon is the UI_Icon column of the
+// DataTable row its Data property names. Any role whose icon cannot be resolved or written fails the run, so a
+// game update that moves them cannot ship a partial set.
+if (command == "kit-icons")
+{
+	var dir = outPath ?? ".";
+	Directory.CreateDirectory(dir);
+	var iconByRole = new SortedDictionary<string, string>(StringComparer.Ordinal);
+	var iconFiles = new SortedDictionary<string, string>(StringComparer.Ordinal);
+	var failures = new List<string>();
+	foreach (var file in searchKeys.Where(k => k.EndsWith(".uasset") && k.Contains("/Settings/Roles/", StringComparison.OrdinalIgnoreCase)))
+	{
+		var role = LoadExports(file)?.FirstOrDefault(e => e["Type"]?.ToString() == "BP_SQRoleSettings_C" && e["Name"]?.ToString().StartsWith("Default__") == false);
+		if (role == null) continue;
+		var name = role["Name"]!.ToString();
+		var data = role["Properties"]?["Data"];
+		var table = RefPackage(data?["DataTable"]);
+		var row = table == null ? null : LoadExports(table)?.FirstOrDefault(e => e["Type"]?.ToString() == "DataTable")?["Rows"]?[data!["RowName"]?.ToString() ?? ""] as JObject;
+		var iconPackage = RefPackage(row?.Properties().FirstOrDefault(p => p.Name.StartsWith("UI_Icon_") && !p.Name.StartsWith("UI_Icon_Simplified_"))?.Value);
+		var iconFile = iconPackage == null ? null : CandidateFilePaths(iconPackage).FirstOrDefault(provider.Files.ContainsKey);
+		if (iconFile == null)
+		{
+			failures.Add($"{name} ({file}): no UI_Icon texture in its DataTable row");
+			continue;
+		}
+		var icon = BaseName(iconPackage!);
+		// a mod can override a base game role of the same name, and searchKeys lists the mod's first
+		iconByRole.TryAdd(name, icon);
+		iconFiles.TryAdd(icon, iconFile);
+	}
+	foreach (var (icon, file) in iconFiles)
+	{
+		if (!WriteTextureDds(file, dir)) failures.Add($"{icon} ({file}): texture not written");
+	}
+	if (failures.Count > 0)
+	{
+		foreach (var failure in failures) Console.Error.WriteLine($"error: {failure}");
+		Environment.Exit(1);
+	}
+	File.WriteAllText(Path.Combine(dir, "kit-icons.json"), JsonConvert.SerializeObject(iconByRole, Formatting.Indented));
+	Console.Error.WriteLine($"wrote {iconByRole.Count} role(s) and {iconFiles.Count} icon(s) to {dir}");
 	return;
 }
 

@@ -69,6 +69,7 @@ import * as TimeoutsClient from '@/systems/timeouts.client'
 import * as UsersClient from '@/systems/users.client'
 
 import { CopyIdButton } from './copy-id-button'
+import * as Atoms from './feed/atoms'
 import * as RC from './feed/render-context'
 import * as Selection from './feed/selection'
 import { ServerEvent } from './feed/server-event'
@@ -540,7 +541,10 @@ function FramedPlayerDetails({ playerId, stores }: { playerId: string; stores: N
 										{showSpoilers && (
 											<div>
 												<dt>{tr.text(SM_Msgs.roleColumn())}</dt>
-												<dd>{matchPlayer.role ?? '-'}</dd>
+												<dd className="inline-flex items-center gap-1">
+													<Atoms.KitIcon role={matchPlayer.role} />
+													{matchPlayer.roleName || '-'}
+												</dd>
 											</div>
 										)}
 										{showSpoilers && (

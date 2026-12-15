@@ -3,6 +3,7 @@ import type { ColumnHelper } from '@tanstack/react-table'
 import * as Icons from 'lucide-react'
 import React from 'react'
 
+import * as Atoms from '@/components/feed/atoms'
 import { useRenderCtx } from '@/components/feed/use-render-ctx'
 import { PlayerDisplayInCtx } from '@/components/player-display'
 import { ColumnFilterSelect, SelectOrSpinner, SquadCell, SwitchRequestIcon } from '@/components/teams-panel/cells'
@@ -89,6 +90,7 @@ function nameCell({ player, playerId, meta }: RowCellProps<TeamsPanelModels.Enri
 				player={player}
 				matchId={meta.matchId}
 				disableContextMenu
+				showKit={false}
 				className="min-w-0 items-center [&>button]:truncate"
 			/>
 			<SwitchRequestIcon playerId={playerId} teamId={player.teamId} stores={meta.stores} />
@@ -160,11 +162,16 @@ function groupColumn<T extends TeamsPanelModels.EnrichedPlayer>(helper: ColumnHe
 }
 
 function roleCell({ player }: RowCellProps<TeamsPanelModels.EnrichedPlayer, BaseRowMeta>) {
-	return player.role ?? ''
+	return (
+		<span className="inline-flex min-w-0 items-center gap-1">
+			<Atoms.KitIcon role={player.role} />
+			<span className="min-w-0 truncate">{player.roleName}</span>
+		</span>
+	)
 }
 
 function roleColumn<T extends TeamsPanelModels.EnrichedPlayer>(helper: ColumnHelper<T>): PlayerColumn<T, BaseRowMeta> {
-	const def = helper.accessor((row) => row.role ?? '', {
+	const def = helper.accessor((row) => row.roleName, {
 		id: 'role',
 		header: ({ table }) => {
 			const meta = table.options.meta as BasePlayerTableMeta

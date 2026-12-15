@@ -235,7 +235,8 @@ function renderPages(pages: DS.Page[], dir: string, site: Site.SiteInfo, highlig
 	for (const page of pages) {
 		const source = pageSource(page, problems)
 		checkFences(page, source, problems)
-		if (source !== PLG.withCurrentApiRange(source))
+		// a released changelog entry quotes the range its upgrade needed, which a later bump must not rewrite
+		if (page.file !== 'CHANGELOG.md' && source !== PLG.withCurrentApiRange(source))
 			problems.push({ file: page.file, message: `an example apiVersion is not ${PLG.currentApiRange()}: run \`pnpm api:report\`` })
 		const headings: Site.Heading[] = []
 		const html = renderToStaticMarkup(

@@ -155,6 +155,20 @@ prints the raw exports of the first matching package. Each takes `<modDir>` or `
 The vehicle map icons under `src/assets/vehicle-icons` are extracted from the base game with
 `textures:VehicleMapIcons`, then rebuilt with `pnpm build:vehicle-icons <dir>`. Mod vehicles have no icons.
 
+### Kit icons
+
+The kit icons under `src/assets/kit-icons`, and the role each one belongs to in `src/models/kit-icons.gen.ts`, are
+extracted from the base game with `kit-icons`, then rebuilt with `pnpm build:kit-icons <dir>`:
+
+```sh
+dotnet run -- --vanilla kit-icons --out /tmp/kit-icons
+pnpm build:kit-icons /tmp/kit-icons
+```
+
+`kit-icons` follows each role to its faction's role DataTable and reads the row's icon. It fails when a role's icon
+cannot be found or written, so rerun it after a game update. A role the extraction has not seen, such as one from a
+new faction or a mod, takes the icon of the base game roles with the same name (`Rifleman` for `MOD_Rifleman_01`).
+
 ## Custom scoring
 
 ### The csv

@@ -24,6 +24,7 @@ import * as L_Msgs from '@/messages/layer.messages'
 import * as SM_Msgs from '@/messages/squad.messages'
 import * as DH from '@/models/display-helpers.models'
 import { WINDOW_ID } from '@/models/draggable-windows.models'
+import * as KIT from '@/models/kit-icons.models'
 import * as LQY from '@/models/layer-queries.models'
 import * as L from '@/models/layer.models'
 import * as MH from '@/models/match-history.models'
@@ -409,6 +410,8 @@ export type PlayerDisplayProps = {
 	className?: string
 	matchId?: number | null
 	disableContextMenu?: boolean
+	// false where the role is drawn beside the name already
+	showKit?: boolean
 }
 
 // `groupColor` is for a caller that subscribes to the player's colour itself; a row reads it off the ctx instead
@@ -431,11 +434,12 @@ export function PlayerDisplay(props: PlayerDisplayProps & { ctx: RC.RenderCtx; g
 					<Icon name="ShieldCheck" className="h-[1em] w-[1em] text-background fill-admin" />
 				</span>
 			)}
-			{player.isLeader && (
-				<span title={I18n.ambient.text(SM_Msgs.squadLeaderBadge())}>
+			{player.isCommander && (
+				<span title={I18n.ambient.text(SM_Msgs.commanderBadge())}>
 					<Icon name="Star" className="h-3 w-3 text-warn fill-warn shrink-0" />
 				</span>
 			)}
+			{(props.showKit ?? true) && <KitIcon role={player.role} className="me-0.5 self-center" />}
 			<button
 				type="button"
 				className="font-bold hover:underline cursor-pointer"
@@ -461,9 +465,20 @@ export function PlayerDisplay(props: PlayerDisplayProps & { ctx: RC.RenderCtx; g
 					{!showSquad && ')'}
 				</span>
 			)}
-			{props.showRole && player.role && <span className="text-muted-foreground text-xs">[{player.role}]</span>}
+			{props.showRole && player.role && <span className="text-muted-foreground text-xs">[{SM.toDedupedRoleName(player.role)}]</span>}
 		</span>
 	)
+}
+
+/**
+ * The icon of the kit `role` draws, or nothing for a role without one. index.css hides it while the server dashboard
+ * hides spoilers, so rows rendered once stay correct as spoilers toggle.
+ */
+export function KitIcon(props: { role: string | undefined; className?: string }) {
+	const kit = KIT.kitOf(props.role)
+	if (!kit) return null
+	const name = SM.toDedupedRoleName(props.role!)
+	return <span role="img" aria-label={name} title={name} data-kit={kit} className={props.className} />
 }
 
 export type SquadDisplayProps = {

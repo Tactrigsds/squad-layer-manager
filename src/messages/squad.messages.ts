@@ -358,7 +358,7 @@ export const adminBadgeHint = def(
 	() => ({}),
 )
 
-export const squadLeaderBadge = def('Squad Leader')
+export const commanderBadge = def('Commander')
 
 export const failedToParseLayer = def('Failed to parse layer')
 
