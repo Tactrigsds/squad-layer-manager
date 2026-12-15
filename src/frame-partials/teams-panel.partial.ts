@@ -217,7 +217,7 @@ function applyFilters<T extends TeamsPanelModels.EnrichedPlayer>(
 		const matched = matchPlayersBySearch(players, query)
 		result = players.filter((_, i) => matched.has(i))
 	}
-	if (role !== null) result = result.filter((p) => p.role === role)
+	if (role !== null) result = result.filter((p) => p.roleName === role)
 	if (group !== null) result = result.filter((p) => (group === FILTER_NONE ? p.group == null : p.group === group))
 	if (squad !== null) result = result.filter((p) => matchesSquadFilter(p, squad))
 	if (adminsOnly) result = result.filter((p) => p.isAdmin)
@@ -325,7 +325,7 @@ export namespace Sel {
 	// the roster changes on every kill and the group colors and table meta built from these must not.
 	export const availableRoles = RSel.createDeepSelector(
 		[(...args: Inputs) => TeamsPanelModels.Sel.allEnrichedPlayers(...args)],
-		(players) => [...new Set(players.map((p) => p.role).filter((r): r is string => r != null))].sort(),
+		(players) => [...new Set(players.map((p) => p.roleName).filter((r) => r !== ''))].sort(),
 	)
 	export const availableGroups = RSel.createDeepSelector(
 		[(...args: Inputs) => TeamsPanelModels.Sel.allEnrichedPlayers(...args)],
@@ -484,7 +484,7 @@ export namespace Sel {
 			name = Math.max(name, (p.ids.usernameNoTag ?? p.ids.username ?? '').length + (p.inAdminCam ? 2 : 0))
 			group = Math.max(group, p.group?.length ?? 0)
 			squad = Math.max(squad, (p.squadId === null ? 0 : digits(p.squadId)) + (p.isLeader ? 4 : 0))
-			role = Math.max(role, p.role?.length ?? 0)
+			role = Math.max(role, p.roleName.length)
 			vehicle = Math.max(vehicle, p.vehicle?.length ?? 0)
 			tks = Math.max(tks, digits(p.stats?.teamkills ?? 0))
 			stats = Math.max(stats, digits(p.stats?.kills ?? 0) + digits(p.stats?.wounds ?? 0) + digits(p.stats?.deaths ?? 0))

@@ -1,3 +1,5 @@
+// imported here, not from index.css: tailwind inlines an @import without rebasing its url()s, which drops the icons
+import './assets/kit-icons/kit-icons.css'
 import './index.css'
 import './polyfills.client'
 

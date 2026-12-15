@@ -174,7 +174,7 @@ async function fetchPlayers(ctx: SR.Ctx.Rcon & CS.ServerId & CS.AbortSignal) {
 	}
 
 	for (const row of parsed.rows) {
-		const data: any = { ...row, role: SM.toDedupedRoleName(row.role) }
+		const data: any = { ...row }
 		const idsInput = { username: row.name, idsStr: row.idsStr }
 		let ids: SM.PlayerIds.Type
 		try {
