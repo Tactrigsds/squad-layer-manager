@@ -54,6 +54,9 @@ export type SettingsEditor = {
 	// encoded/input-shape values; draft is what the GUI form edits, saved is the reset/diff baseline
 	saved?: any
 	draft?: any
+	// global kind: per leaf, the stored value the draft was edited from. It follows `saved` except where the draft holds
+	// an edit to a leaf someone else has saved since, which the server then refuses as stale.
+	base?: any
 	// the latest valid, decoded value from the YAML editor while in YAML mode; null while the buffer is invalid
 	yamlValid: any
 
@@ -338,6 +341,7 @@ const setup: Frame['setup'] = (args) => {
 		reset$: new Rx.Subject<void>(),
 		saved: newDraft,
 		draft: newDraft && Obj.deepClone(newDraft),
+		base: undefined,
 		yamlValid: newDraft ? Obj.deepClone(newDraft) : null,
 		loading: input.kind === 'server' || input.kind === 'plugin',
 		loadFailed: null,
@@ -381,8 +385,14 @@ const setup: Frame['setup'] = (args) => {
 					return
 				}
 				const settings = raw as SETTINGS.GlobalSettingsInput
-				set({ denied: false, saved: settings })
-				if (get().draft === undefined) set({ draft: settings })
+				const state = get()
+				if (state.draft === undefined || state.saved === undefined) {
+					set({ denied: false, saved: settings, base: settings, draft: state.draft ?? settings })
+					return
+				}
+				const rebased = rebaseGlobalDraft(state, settings)
+				set({ denied: false, saved: settings, ...rebased })
+				if (rebased.draft !== state.draft) state.reset$.next()
 			}),
 		)
 	}
@@ -416,6 +426,36 @@ async function loadServerSettings(
 	const settings = toEditShape(schema, res.settings)
 	set({ loading: false, loadFailed: null, sensitiveOmitted: res.sensitiveOmitted, saved: settings })
 	if (opts.seedDraft && get().draft === undefined) set({ draft: settings })
+}
+
+// Carries a save made elsewhere into the draft at every leaf the draft has not changed, so the form shows it and a
+// save leaves it in place. A leaf the draft has changed keeps its edit and its base, so saving it is refused as stale.
+// In YAML mode the buffer, not the draft, is what gets saved, so nothing moves and every leaf it differs on is refused.
+function rebaseGlobalDraft(state: SettingsEditor, next: SETTINGS.GlobalSettingsInput): Pick<SettingsEditor, 'draft' | 'base'> {
+	if (state.mode === 'yaml') return { draft: state.draft, base: state.base }
+	let draft = state.draft
+	let base = state.base
+	for (const c of Obj.diffLeafSegments(withCommentsMap(state.saved), withCommentsMap(next))) {
+		const current = Obj.valueAtSegments(draft, c.segments)
+		const untouched = Obj.jsonEqual(current, c.from)
+		if (!untouched && !Obj.jsonEqual(current, c.to)) continue
+		if (base === state.base) base = Obj.deepClone(base)
+		SETTINGS.applySettingMutation(base, c.segments, c.to)
+		if (!untouched) continue
+		if (draft === state.draft) draft = Obj.deepClone(draft)
+		SETTINGS.applySettingMutation(draft, c.segments, c.to)
+	}
+	return { draft, base }
+}
+
+// the leaves a global settings save writes, each with the value it was edited from
+function globalSaveChanges(state: SettingsEditor, value: any): SETTINGS.GlobalSettingsChange[] {
+	const next = nextEncoded(state, value)
+	return Obj.diffLeafSegments(withCommentsMap(state.saved), withCommentsMap(next)).map((c) => ({
+		path: c.segments,
+		from: Obj.valueAtSegments(state.base, c.segments),
+		to: c.to,
+	}))
 }
 
 // After a save, the saved value becomes the baseline at once, so the save ends without waiting for the reload. The
@@ -687,7 +727,7 @@ export namespace Actions {
 			return
 		}
 		if (state.saved === undefined) return
-		s.setState({ draft: state.saved })
+		s.setState({ draft: state.saved, base: state.saved })
 		state.reset$.next()
 	}
 
@@ -700,7 +740,8 @@ export namespace Actions {
 			s.setState({ saving: true })
 			switch (state.kind) {
 				case 'global': {
-					const res = await RPC.orpc.settings.global.updateSettings.call(value)
+					const changes = globalSaveChanges(state, value)
+					const res = await RPC.orpc.settings.global.updateSettings.call({ changes })
 					if (!res) return false
 					if (res.code === 'err:permission-denied') {
 						RbacClient.handlePermissionDenied(res)
@@ -710,6 +751,14 @@ export namespace Actions {
 						toast.error(...tr.toast(SETTINGS_Msgs.invalid(res.message)))
 						return false
 					}
+					if (res.code === 'err:stale') {
+						toast.error(...tr.toast(SETTINGS_Msgs.staleSave(res.paths)))
+						return false
+					}
+					// the leaves just written are no longer edits made against an older version, whichever mode wrote them
+					const base = Obj.deepClone(s.getState().base)
+					for (const c of changes) SETTINGS.applySettingMutation(base, c.path, c.to)
+					s.setState({ base })
 					// the watchSettings subscription delivers the new baseline; the draft is left as-is and rediffs to clean
 					toast(...tr.toast(SETTINGS_Msgs.saved()))
 					return true

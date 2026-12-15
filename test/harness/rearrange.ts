@@ -9,7 +9,7 @@ import * as SLL from '@/models/shared-layer-list.models'
 
 import { type AppFixture, TEST_REPEAT_RULESET_ID } from './app-fixture'
 import { savedBackburner, savedGlobalSettings, savedQueue, savedServerSettings } from './inspect'
-import { createOrpcClient, type TestOrpcClient } from './orpc-client'
+import { createOrpcClient, saveGlobalSettings, type TestOrpcClient } from './orpc-client'
 
 // Re-arranges a running app the way createAppFixture arranges one before boot, so tests whose only difference is
 // their starting queue, rules or settings can share one boot. Every change goes through the procedures the
@@ -81,7 +81,7 @@ async function updateGlobalSettings(app: AppFixture, client: TestOrpcClient, mut
 	mutate(next)
 	const changed = changedKeys(SETTINGS.GlobalSettingsSchema.encode(parsed.data), SETTINGS.GlobalSettingsSchema.encode(next))
 	if (changed.length === 0) return
-	const res = await client.settings.global.updateSettings(Object.fromEntries(changed))
+	const res = await saveGlobalSettings(client, Object.fromEntries(changed))
 	if (res.code !== 'ok') throw new Error(`global settings update refused: ${JSON.stringify(res)}`)
 }
 

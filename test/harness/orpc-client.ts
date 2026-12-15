@@ -100,3 +100,16 @@ export async function firstYield<T>(
 		ac.abort()
 	}
 }
+
+// saves whole top-level keys of the global settings, edited from the settings this client's watch streams now, the way
+// the settings page saves
+export async function saveGlobalSettings(client: TestOrpcClient, patch: Record<string, unknown>) {
+	const current = await firstYield((signal) => client.settings.global.watchSettings(undefined, { signal }), {
+		label: 'the global settings',
+	})
+	if ('code' in current) throw new Error(`could not read the global settings: ${current.code}`)
+	const shown = current as Record<string, unknown>
+	return client.settings.global.updateSettings({
+		changes: Object.entries(patch).map(([key, to]) => ({ path: [key], from: shown[key], to })),
+	})
+}
