@@ -778,6 +778,7 @@ function ServerSettingsSection({
 							onChange={form.onChange}
 							saved={saved}
 							idPrefix={`setting:server:${server.id}:`}
+							serverId={server.id}
 							priorityKeys={SERVER_SETTINGS_PRIORITY_KEYS}
 							advancedPaths={ADVANCED_SERVER_SETTINGS_PATHS}
 							issues$={form.issues$}

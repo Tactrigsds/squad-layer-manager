@@ -25,6 +25,7 @@ import * as History from '@/systems/history.server'
 import * as Landing from '@/systems/landing.server'
 import * as LayerData from '@/systems/layer-data.server'
 import * as LayerEngine from '@/systems/layer-engine.server'
+import * as LayerGeneration from '@/systems/layer-generation.server'
 import * as LayerQueries from '@/systems/layer-queries.server'
 import * as LayerQueue from '@/systems/layer-queue.server'
 import * as MatchEventsCache from '@/systems/match-events-cache.server'
@@ -114,6 +115,7 @@ await Instr.spanOp('main', { module }, async () => {
 	CoreRcon.setup()
 	Commands.setup()
 	LayerQueries.setup()
+	LayerGeneration.setup()
 	LayerQueue.setup()
 	UserPresence.setup()
 	MatchEventsCache.setup()

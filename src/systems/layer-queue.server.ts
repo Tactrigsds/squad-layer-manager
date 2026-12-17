@@ -48,6 +48,7 @@ import * as AppEventsSys from '@/systems/app-events.server'
 import * as CleanupSys from '@/systems/cleanup.server'
 import * as FilterEntity from '@/systems/filter-entity.server'
 import * as LayerEngine from '@/systems/layer-engine.server'
+import * as LayerGeneration from '@/systems/layer-generation.server'
 import * as LayerQueries from '@/systems/layer-queries.server'
 import * as LayerQueriesShared from '@/systems/layer-queries.shared.ts'
 import * as MatchHistory from '@/systems/match-history.server'
@@ -792,43 +793,44 @@ const generateAndDispatchQueueItem = Instr.spanOp(
 	{ module, levels: { event: 'info' } },
 	async (ctx: SideEffectCtx) => {
 		const serverState = SquadServer.getServerState(ctx)
+		const mainPool = serverState.settings.queue.mainPool
 		const constraints = SETTINGS.getSettingsConstraints(serverState.settings, Settings.repeatRulesFor(serverState.settings), {
 			generatingLayers: true,
 		})
-		const layerCtx = await LayerQueries.resolveLayerQueryCtx(ctx)
-		const list = await LayerQueries.resolveLayerItemsState(ctx)
-		const templates = ctx.layerQueue.session.state.savedBackburner.map((item) => ({ itemId: item.itemId, filter: item.filter }))
-		const generateVotes = serverState.settings.queue.mainPool.generateVotes
+		const savedBackburner = ctx.layerQueue.session.state.savedBackburner
+		const generated = await LayerGeneration.generate(ctx, mainPool.generator, {
+			constraints,
+			layerRequests: savedBackburner.map((item) => ({ itemId: item.itemId, filter: item.filter })),
+			list: await LayerQueries.resolveLayerItemsState(ctx),
+			seed: LQY.getSeed(),
+			vote: mainPool.generateVotes.enabled,
+		})
+		const result = generated.result
+		const generatedSource: LL.Source = generated.pluginId ? { type: 'generated', pluginId: generated.pluginId } : { type: 'generated' }
 
-		// a layer request outranks a vote: the requested layer is queued on its own
-		let generated = templates.length > 0 || !generateVotes.enabled ? await generateLayer(layerCtx, constraints, templates, list) : null
-		let nextQueueItem: LL.Item | null = null
-		let problems: LQY.ConstraintProblem[] = []
-		if (generateVotes.enabled && !generated?.consumedItemIds.length) {
-			const vote = await generateVoteChoices(layerCtx, constraints, list)
-			if (vote.layerIds.length >= 2) {
-				// the map is the one thing the choices are certain to differ by, so it is always shown
-				const displayProps = Array.from(new Set<DH.LayerDisplayProp>(['map', ...generateVotes.displayProps]))
-				nextQueueItem = LL.createVoteItem(vote.layerIds, { type: 'generated' }, { displayProps })
-				problems = vote.problems
-			} else {
-				log.warn('only %d map(s) available for a generated vote, generating a single layer instead', vote.layerIds.length)
-			}
-		}
-
+		let nextQueueItem: LL.Item
 		let consumedBackburnerItemIds: string[] | undefined
-		if (!nextQueueItem) {
-			generated ??= await generateLayer(layerCtx, constraints, templates, list)
-			const requesters: USR.GuiOrChatUserId[] = []
-			for (const item of ctx.layerQueue.session.state.savedBackburner) {
-				if (!generated.consumedItemIds.includes(item.itemId)) continue
-				if (requesters.some((r) => BB.sameOwner(r, item.source))) continue
-				requesters.push(item.source)
+		switch (result.type) {
+			case 'vote': {
+				// the map is the one thing the choices are certain to differ by, so it is always shown
+				const displayProps = Array.from(new Set<DH.LayerDisplayProp>(['map', ...mainPool.generateVotes.displayProps]))
+				nextQueueItem = LL.createVoteItem(result.layerIds, generatedSource, { displayProps })
+				break
 			}
-			const source: LL.Source = requesters.length > 0 ? { type: 'layer-request', requesters } : { type: 'generated' }
-			nextQueueItem = LL.createItem({ type: 'single-list-item', layerId: generated.layerId }, source)
-			if (generated.consumedItemIds.length > 0) consumedBackburnerItemIds = generated.consumedItemIds
-			problems = generated.problems
+			case 'layer': {
+				const requesters: USR.GuiOrChatUserId[] = []
+				for (const item of savedBackburner) {
+					if (!result.consumedRequestIds.includes(item.itemId)) continue
+					if (requesters.some((r) => BB.sameOwner(r, item.source))) continue
+					requesters.push(item.source)
+				}
+				const source: LL.Source = requesters.length > 0 ? { type: 'layer-request', requesters } : generatedSource
+				nextQueueItem = LL.createItem({ type: 'single-list-item', layerId: result.layerId }, source)
+				if (result.consumedRequestIds.length > 0) consumedBackburnerItemIds = result.consumedRequestIds
+				break
+			}
+			default:
+				assertNever(result)
 		}
 		await dispatchOp(ctx, {
 			op: 'queue-item-generated',
@@ -836,11 +838,38 @@ const generateAndDispatchQueueItem = Instr.spanOp(
 			consumedBackburnerItemIds,
 			opId: SLL.createOpId(),
 		})
+		if (generated.failure) await reportGeneratorFailed(ctx, nextQueueItem, generated.failure)
 		// a constraint that only marks layers, or a miss exemption that exempts nothing, left the draw as it was
-		const skipped = FPM.appliedProblems(problems, constraints)
+		const skipped = FPM.appliedProblems(result.problems, constraints)
 		if (skipped.length > 0) await reportGeneratedWithoutFilters(ctx, nextQueueItem, skipped)
 	},
 )
+
+// Records that the plugin the settings chose to generate layers was passed over for SLM's own generator: an entry in
+// the server's activity feed, and one warn to the admins in game.
+async function reportGeneratorFailed(ctx: SideEffectCtx, item: LL.Item, failure: LayerGeneration.Failure) {
+	await SquadServerActions.emitAppEvent(
+		ctx,
+		AppEvents.create<AppEvents.LayerGeneratorFailed>({
+			type: 'LAYER_GENERATOR_FAILED',
+			actor: { type: 'system' },
+			serverId: ctx.serverId,
+			matchId: (await MatchHistory.getCurrentMatch(ctx))?.historyEntryId ?? null,
+			causeId: null,
+			pluginId: failure.pluginId,
+			reason: failure.reason,
+			detail: failure.detail,
+			queueItemId: item.itemId,
+		}),
+	)
+	// detached, for the same reason as reportGeneratedWithoutFilters' warn
+	SquadRcon.warnAllAdmins(
+		{ ...ctx, signal: SquadServer.require(ctx.serverId).signal },
+		LL_Msgs.generatorFailed(failure.pluginId, failure.reason),
+	).catch((err: unknown) => {
+		if (!Prom.isAbortError(err)) log.error(err)
+	})
+}
 
 // Records a generation that left out configured filters because they cannot be applied: a log line, an entry in the
 // server's activity feed, and one warn to the admins in game.
@@ -906,73 +935,6 @@ function describeProblems(problems: LQY.ConstraintProblem[]): string {
 	return problems
 		.flatMap((problem) => problem.errors.map((error) => `${problem.constraintId}: ${F.describeNodeValidationError(error)}`))
 		.join('\n')
-}
-
-// Draws a single layer, folding in whatever backburner templates fit. A configured filter that cannot be applied is
-// left out of the draw and reported in `problems`. Falls back to dropping the repeat rules, and then to
-// L.defaultLayerId(), rather than leave the queue empty.
-async function generateLayer(
-	layerCtx: LQY.Ctx,
-	constraints: LQY.Constraint[],
-	templates: LayerQueriesShared.BackburnerTemplate[],
-	list: LQY.LayerItemsState,
-): Promise<{ layerId: L.LayerId; consumedItemIds: string[]; problems: LQY.ConstraintProblem[] }> {
-	const fallback = { layerId: L.defaultLayerId(), consumedItemIds: [] as string[], problems: [] }
-	try {
-		const res = await LayerQueriesShared.generateWithBackburner({
-			ctx: layerCtx,
-			input: { constraints, templates, list, cursor: { type: 'start' }, action: 'add', seed: LQY.getSeed() },
-		})
-		for (const [itemId, errors] of Object.entries(res.templateErrors)) {
-			log.warn(
-				'layer request %s cannot be applied and was skipped:\n%s',
-				itemId,
-				errors.map((error) => F.describeNodeValidationError(error)).join('\n'),
-			)
-		}
-		if (res.layer) return { layerId: res.layer.id, consumedItemIds: res.consumedItemIds, problems: res.problems }
-		const noDnrConstraints = constraints.filter((c) => c.type !== 'do-not-repeat')
-		if (noDnrConstraints.length < constraints.length) {
-			log.info('no layers found with do-not-repeat constraints applied, retrying without')
-			return await generateLayer(layerCtx, noDnrConstraints, templates, list)
-		}
-		log.warn(`No layers found for constraints: %o`, { constraints })
-		return fallback
-	} catch (e) {
-		log.error(e, 'Error generating layer')
-		return fallback
-	}
-}
-
-// Draws up to V.DEFAULT_NUM_CHOICES layers, each on a different map. Unlike generateLayer it never drops the repeat
-// rules, so it can return fewer choices than asked for.
-async function generateVoteChoices(
-	layerCtx: LQY.Ctx,
-	constraints: LQY.Constraint[],
-	list: LQY.LayerItemsState,
-): Promise<{ layerIds: L.LayerId[]; problems: LQY.ConstraintProblem[] }> {
-	try {
-		const res = await LayerQueriesShared.genVote({
-			ctx: layerCtx,
-			input: {
-				constraints,
-				list,
-				cursor: { type: 'start' },
-				action: 'add',
-				choices: Array.from({ length: V.DEFAULT_NUM_CHOICES }, () => V.GenVote.initChoice()),
-				uniqueConstraints: ['Map'],
-				seed: LQY.getSeed(),
-			},
-		})
-		if (res.code !== 'ok') {
-			log.error(`Invalid choices when generating vote: %o`, { cause: res.choices })
-			return { layerIds: [], problems: [] }
-		}
-		return { layerIds: res.chosenLayers.flatMap((layer) => (layer ? [layer.id] : [])), problems: res.problems }
-	} catch (e) {
-		log.error(e, 'Error generating vote')
-		return { layerIds: [], problems: [] }
-	}
 }
 
 // What the queue head breaks, as the layer table's own warning indicators would show it: the repeat rules it

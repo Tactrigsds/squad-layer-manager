@@ -37,6 +37,7 @@ export default function SettingsForm({
 	advancedPaths = NO_ADVANCED_PATHS,
 	issues$,
 	writeAccess = WRITE_ACCESS_ALL,
+	serverId,
 }: {
 	schema: z.ZodType
 	value$: Rx.Observable<any> & { getValue: () => any }
@@ -58,6 +59,8 @@ export default function SettingsForm({
 	issues$?: ValueState<readonly z.core.$ZodIssue[]>
 	// the user's write grant; fields with no overlap render read-only. Defaults to unrestricted.
 	writeAccess?: RBAC.SettingsWriteAccess
+	// the server whose settings the form edits, for editors that show that server's live state
+	serverId?: string
 }) {
 	const rawJsonSchema = FormSchema.formSchema(schema)
 	// float any priorityKeys to the front of the root object's properties (insertion order drives render + reset order)
@@ -70,7 +73,7 @@ export default function SettingsForm({
 		return { ...rawJsonSchema, properties: ordered }
 	}, [rawJsonSchema, priorityKeys])
 	const rootPath = React.useMemo<FormSchema.Path>(() => [], [])
-	const root = React.useMemo<FormRoot>(() => ({ value$, onChange }), [value$, onChange])
+	const root = React.useMemo<FormRoot>(() => ({ value$, onChange, serverId }), [value$, onChange, serverId])
 	const formOptions = React.useMemo(() => ({ idPrefix }), [idPrefix])
 	const savedCtx = React.useMemo(() => ({ saved }), [saved])
 	const messageVars = useMessageVars(value$)

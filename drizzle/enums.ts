@@ -102,6 +102,7 @@ export const APP_EVENT_TYPE = z.enum([
 	'RCON_COMMAND_RUN',
 	'FILTER_BROKEN',
 	'LAYER_GENERATED_WITHOUT_FILTERS',
+	'LAYER_GENERATOR_FAILED',
 ])
 export type AppEventType = z.infer<typeof APP_EVENT_TYPE>
 

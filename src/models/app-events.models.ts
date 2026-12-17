@@ -10,6 +10,7 @@ import * as AMS from '@/models/admin-message-shorthands.models'
 import type * as CS from '@/models/context-shared.models'
 import * as EM from '@/models/event-meta.models'
 import type * as F from '@/models/filter.models'
+import * as LGEN from '@/models/layer-generation.models'
 import * as LL from '@/models/layer-list.models'
 import * as L from '@/models/layer.models'
 import type * as MH from '@/models/match-history.models'
@@ -564,6 +565,17 @@ export const LayerGeneratedWithoutFiltersSchema = event('LAYER_GENERATED_WITHOUT
 })
 export type LayerGeneratedWithoutFilters = z.infer<typeof LayerGeneratedWithoutFiltersSchema>
 
+// the plugin the server settings chose to generate layers failed or was not running, so SLM's own generator drew
+// the queue item instead
+export const LayerGeneratorFailedSchema = event('LAYER_GENERATOR_FAILED', {
+	pluginId: z.string(),
+	reason: LGEN.GeneratorFailureSchema,
+	// the error or the invalid result, in english, for 'error' and 'invalid-result'
+	detail: z.string().optional(),
+	queueItemId: LL.ItemIdSchema,
+})
+export type LayerGeneratorFailed = z.infer<typeof LayerGeneratorFailedSchema>
+
 // SLM set the next layer on the server. reason 'queue-updated' folds into its cause (the QUEUE_UPDATED linked via
 // causeId) and is audit-only; reason 'override' is when SLM set the layer back over an external set, and gets a feed
 // entry naming who it overrode.
@@ -661,6 +673,7 @@ export const AppEventSchema = z.discriminatedUnion('type', [
 	LayerRequestRemovedSchema,
 	LayerRequestConsumedSchema,
 	LayerGeneratedWithoutFiltersSchema,
+	LayerGeneratorFailedSchema,
 	SettingsUpdatedSchema,
 	ServerRegistryChangedSchema,
 	FilterChangedSchema,
@@ -758,6 +771,9 @@ export const APP_EVENT_META = {
 			{ kind: 'queued', get: (e) => (e.vote ? undefined : e.layerIds) },
 			{ kind: 'offered', get: (e) => (e.vote ? e.layerIds : undefined) },
 		],
+		items: [{ get: (e) => e.queueItemId }],
+	}),
+	LAYER_GENERATOR_FAILED: EM.meta<LayerGeneratorFailed>({
 		items: [{ get: (e) => e.queueItemId }],
 	}),
 	// the net change, not the whole list: re-indexing every queued layer on every save would make "when was

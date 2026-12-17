@@ -186,6 +186,40 @@ async function replaceQueue(app: AppFixture, client: TestOrpcClient, list: LL.Li
 	)
 }
 
+// Empties the saved queue, so the app generates the next queue item, and returns that item once it is saved.
+export async function generateQueueItem(app: AppFixture): Promise<ReturnType<typeof savedQueue>[number]> {
+	const client = await adminClient(app)
+	await app.waitForQueueSettled()
+	const before = new Set(savedQueue(app).map((item) => item.itemId))
+	const session = await openQueueSession(app, client)
+	try {
+		const userId = app.adminUser.discordId
+		const source: LL.Source = { type: 'manual', userId }
+		const editWindowSeqId = session.state.editWindowSeqId
+		await session.dispatch({
+			op: 'add',
+			opId: SLL.createOpId(),
+			userId,
+			source,
+			editWindowSeqId,
+			items: [],
+			index: { outerIndex: 0, innerIndex: null },
+			clearItemIds: session.state.list.map((item) => item.itemId),
+		})
+		await session.dispatch({ op: 'save', opId: SLL.createOpId(), userId, source, editWindowSeqId })
+	} finally {
+		session.close()
+	}
+	await app.waitForQueueSettled()
+	return await app.waitFor(
+		() => {
+			const saved = savedQueue(app)
+			return saved.length === 1 && !before.has(saved[0].itemId) ? saved[0] : null
+		},
+		{ label: 'a generated queue item saved' },
+	)
+}
+
 async function replaceBackburner(app: AppFixture, client: TestOrpcClient, items: BB.BackburnerItem[]) {
 	const session = await openQueueSession(app, client)
 	try {

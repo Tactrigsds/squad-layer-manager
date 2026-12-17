@@ -12,11 +12,13 @@ import { LayerRequester } from './layer-requester'
 import { Avatar } from './ui/avatar'
 import { UserAvatar } from './user-avatar'
 
+const selectNoName = () => undefined
+
 export default function LayerSourceDisplay(props: { source: LL.Source }) {
 	// a plugin's display name where the install still has it, so the tooltip does not read as an id. An
 	// uninstalled plugin leaves items behind, so falling back to the id matters.
-	const pluginId = props.source.type === 'plugin' ? props.source.pluginId : undefined
-	const pluginName = Zus.useStore(PluginsClient.Store, (s) => (pluginId ? s.manifests[pluginId]?.name : undefined))
+	const pluginId = props.source.type === 'plugin' || props.source.type === 'generated' ? props.source.pluginId : undefined
+	const pluginName = Zus.useStore(PluginsClient.Store, pluginId ? PluginsClient.Sel.pluginName(pluginId) : selectNoName)
 	const renderIcon = (displayName: React.ReactNode, backgroundColor: string, icon: React.ReactNode) => (
 		<Tooltip>
 			<TooltipTrigger>
@@ -34,7 +36,11 @@ export default function LayerSourceDisplay(props: { source: LL.Source }) {
 		case 'unknown':
 			return renderIcon(LL_Msgs.sourceNames.unknown, '#64748b', <Icons.MessageCircleQuestion />)
 		case 'generated':
-			return renderIcon(LL_Msgs.sourceNames.generated, '#059669', <Icons.Dices />)
+			return renderIcon(
+				pluginId ? tr.text(LL_Msgs.generatedByPlugin(pluginName ?? pluginId)) : LL_Msgs.sourceNames.generated,
+				'#059669',
+				<Icons.Dices />,
+			)
 		case 'ingame-vote':
 			return renderIcon(LL_Msgs.sourceNames['ingame-vote'], '#d97706', <Icons.Vote />)
 		case 'plugin':

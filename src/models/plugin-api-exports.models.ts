@@ -252,6 +252,7 @@ export const PLUGIN_API_EXPORTS: Record<string, readonly string[]> = {
 		'removeContributor',
 		'update',
 	],
+	'slm/systems/layer-generation': ['GENERATOR_TIMEOUT_MS', 'MIN_VOTE_CHOICES', 'generateDefault', 'owner', 'register'],
 	'slm/systems/layer-queries': [
 		'componentValues',
 		'exists',
