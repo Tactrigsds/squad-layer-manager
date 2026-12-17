@@ -1070,9 +1070,10 @@ const serverRouter = {
 		.meta({ logLevel: 'trace' })
 		.input(z.object({ serverId: z.string() }))
 		.handler(async function* ({ context: _ctx, signal, input }) {
-			const obs = SquadServer.stream$(_ctx.wsClientId, input.serverId, (ctx) => ctx.serverSettings.update$).pipe(
-				Rx.Ext.withAbortSignal(signal!),
-			)
+			const obs = SquadServer.stream$(_ctx.wsClientId, input.serverId, (ctx) =>
+				// the first value is update$'s replay of whatever edit came last, which is no news to a new subscriber
+				ctx.serverSettings.update$.pipe(Rx.map(([settings, source], i): SETTINGS.Ctx.Update => [settings, i === 0 ? null : source])),
+			).pipe(Rx.Ext.withAbortSignal(signal!))
 
 			yield* Rx.Ext.toAsyncGenerator(obs)
 		}),
