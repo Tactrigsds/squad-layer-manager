@@ -132,7 +132,8 @@ export const FormOptionsContext = React.createContext<{ idPrefix: string }>({ id
 // The whole document being edited and its onChange, passed down every field. A bespoke field reads and writes siblings
 // it isn't scoped to through it: the command-prefix editor propagates a prefix rename across every command string,
 // and comments are stored on the root document.
-export type FormRoot = { value$: ValueState; onChange: (next: any) => void }
+// serverId is set when the form edits a server's settings
+export type FormRoot = { value$: ValueState; onChange: (next: any) => void; serverId?: string }
 
 // the zod schema of the whole document, so a field can resolve the sub-schema at its own path for its scoped YAML
 // editor (the json-schema projection the form walks can't be handed back to zod for parsing)

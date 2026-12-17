@@ -21,7 +21,7 @@ export function savedQueue(
 	type: string
 	itemId: string
 	layerId?: string
-	source: { type: string; requesters?: { steamId?: string }[] }
+	source: { type: string; pluginId?: string; requesters?: { steamId?: string }[] }
 	choices?: { layerId: string }[]
 	tags?: string[]
 	voteConfig?: { displayProps?: string[]; choiceTexts?: { layerId: string; text: string }[] }

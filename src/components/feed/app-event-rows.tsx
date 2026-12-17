@@ -846,6 +846,13 @@ export function AppEventRow(props: { ctx: RC.RenderCtx; event: AppEventEntry }):
 			</details>
 		)
 	}
+	if (appEvent.type === 'LAYER_GENERATOR_FAILED') {
+		return (
+			<Atoms.EventLine time={event.time} icon={<EventIcon name="AlertTriangle" className="text-warn" />}>
+				{tr.richText(AppEvents_Msgs.genericLine(actorLabel, AppEvents_Msgs.describeAppEvent(appEvent)))}
+			</Atoms.EventLine>
+		)
+	}
 	if (appEvent.type === 'LAYER_REQUEST_ADDED' || appEvent.type === 'LAYER_REQUEST_REMOVED' || appEvent.type === 'LAYER_REQUEST_CONSUMED') {
 		const icon =
 			appEvent.type === 'LAYER_REQUEST_CONSUMED' ? (

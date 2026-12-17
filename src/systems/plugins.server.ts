@@ -35,6 +35,7 @@ import * as Sql from '@/server/sql'
 import * as AppEventsSys from '@/systems/app-events.server'
 import * as CleanupSys from '@/systems/cleanup.server'
 import * as FilterEntity from '@/systems/filter-entity.server'
+import * as LayerGeneration from '@/systems/layer-generation.server'
 import * as ApiRegistry from '@/systems/plugin-api-registry.server'
 import * as Pkgs from '@/systems/plugin-packages.server'
 import * as Rbac from '@/systems/rbac.server'
@@ -486,6 +487,8 @@ async function teardownLocked(rt: Runtime) {
 	// instance disposals are once-wrapped members of rt.cleanup, so this covers them too
 	await Cleanup.runCleanup({ ...CS.init(), log: rt.log }, rt.cleanup)
 	rt.cleanup = []
+	// a generator registered through a ctx with no instance behind it, such as an rpc call's, is in no cleanup list
+	LayerGeneration.unregisterPlugin(rt.ref.id)
 	rt.serverSetups = []
 	rt.instances.clear()
 	rt.router = null
@@ -977,6 +980,7 @@ export function listRuntimeInfo(): PLG.RuntimeInfo[] {
 		manifestEntry: rt.entry.manifestEntry,
 		clientEntry: rt.entry.clientEntry,
 		clientStyles: rt.entry.clientStyles,
+		layerGeneratorServerIds: LayerGeneration.serverIdsFor(rt.ref.id),
 	}))
 	const broken = [...brokenPackages].map(([id, pkg]): PLG.RuntimeInfo => ({
 		id,
@@ -996,6 +1000,7 @@ export function listRuntimeInfo(): PLG.RuntimeInfo[] {
 		manifestEntry: null,
 		clientEntry: null,
 		clientStyles: null,
+		layerGeneratorServerIds: [],
 	}))
 	return [...loaded, ...broken].toSorted((a, b) => (a.name < b.name ? -1 : 1))
 }
@@ -1036,7 +1041,7 @@ function listLeftoverData(): PLG.LeftoverData[] {
 
 // Read once per change for every client watching: listLeftoverData scans sqlite_master and counts every leftover table.
 // Every change to what it reads (a reload, a purge) is announced on update$.
-const pluginsInfo$ = update$.pipe(
+const pluginsInfo$ = Rx.merge(update$, LayerGeneration.registrationsChanged$).pipe(
 	Rx.startWith(null),
 	Rx.map(() => ({ plugins: listRuntimeInfo(), leftoverData: listLeftoverData() })),
 	Rx.Ext.distinctDeepEquals(),

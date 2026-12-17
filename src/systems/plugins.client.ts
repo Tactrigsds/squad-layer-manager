@@ -5,6 +5,7 @@ import * as React from 'react'
 
 import * as CssRules from '@/lib/css-rules'
 import * as ReactRx from '@/lib/react-rxjs'
+import * as RSel from '@/lib/reselect'
 import * as Rx from '@/lib/rxjs'
 import { toast } from '@/lib/toast'
 import * as Zus from '@/lib/zustand'
@@ -109,6 +110,26 @@ export const Store = Zus.createStore<{
 	version: 0,
 	manifests: {},
 }))
+export namespace Sel {
+	/** The running plugins with a layer generator registered for the server, sorted by id. */
+	export const layerGenerators = RSel.memoizeFactoryLru(
+		(serverId: string) =>
+			RSel.createSelector([(s: ReturnType<typeof Store.getState>) => s.plugins], (plugins) =>
+				plugins
+					.filter((p) => p.status === 'active' && p.layerGeneratorServerIds.includes(serverId))
+					.map((p) => ({ id: p.id, name: p.name }))
+					.toSorted((a, b) => (a.id < b.id ? -1 : 1)),
+			),
+		16,
+	)
+
+	/** The plugin's display name, while the install has its manifest. */
+	export const pluginName = RSel.memoizeFactoryLru(
+		(pluginId: string) => (s: ReturnType<typeof Store.getState>) => s.manifests[pluginId]?.name as string | undefined,
+		64,
+	)
+}
+
 const slotRegs = new Map<string, SlotReg[]>()
 const decoRegs = new Map<string, DecorationReg[]>()
 const undoByPlugin = new Map<string, (() => void)[]>()

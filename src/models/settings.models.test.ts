@@ -33,6 +33,7 @@ describe('pool configuration schema', () => {
 			layerRequestFilters: [{ filterId: 'b-filter', applyAs: 'inverted' }],
 			generateLayers: false,
 			generateVotes: { enabled: true, displayProps: ['map', 'factions'] },
+			generator: { type: 'plugin', pluginId: 'a-plugin' },
 			skipWarningsForTags: ['planned:aaaaaa'],
 			repeatRulesetId: 'emu-server',
 		}

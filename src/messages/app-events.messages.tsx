@@ -622,6 +622,15 @@ export function describeAppEvent(e: AppEvents.AppEvent, playerName?: (id: SM.Pla
 			if (e.vote) return `generated a vote (${e.layerIds.map((id) => DH.toShortLayerNameFromId(id)).join(', ')}) without ${filters}`
 			return `generated next layer ${DH.toShortLayerNameFromId(e.layerIds[0])} without ${filters}`
 		}
+		case 'LAYER_GENERATOR_FAILED': {
+			const why = {
+				error: 'failed',
+				timeout: 'took too long',
+				'invalid-result': 'returned an invalid result',
+				unavailable: 'is not running',
+			}[e.reason]
+			return `generated the next queue item itself, because the ${e.pluginId} plugin's generator ${why}${e.detail ? `: ${e.detail}` : ''}`
+		}
 		case 'MAP_SET': {
 			const layer = DH.toShortLayerNameFromId(e.layerId)
 			if (e.reason === 'override') {

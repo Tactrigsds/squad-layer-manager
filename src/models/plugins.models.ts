@@ -58,7 +58,7 @@ import type { MigrationDriver } from '@/server/migrate'
  * An open union declares in its docstring that new members may be added. A plugin switching over an open union
  * needs a default branch instead of assertNever(). Every other union is closed.
  */
-export const API_VERSION = { major: 4, minor: 0, patch: 0 }
+export const API_VERSION = { major: 4, minor: 1, patch: 0 }
 
 /** `API_VERSION` as a semver string, for the report header and anything shown to an admin. */
 export function formatApiVersion(): string {
@@ -211,6 +211,8 @@ export const RuntimeInfoSchema = z.object({
 	clientEntry: z.string().nullable(),
 	// the client's stylesheet, hash-stamped like the bundles. A change here swaps in place: css unloads
 	clientStyles: z.string().nullable(),
+	// the servers the plugin has a layer generator registered for
+	layerGeneratorServerIds: z.array(z.string()).prefault([]),
 })
 export type RuntimeInfo = z.infer<typeof RuntimeInfoSchema>
 

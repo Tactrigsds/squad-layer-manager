@@ -12,6 +12,8 @@ import * as RbacClient from '@/systems/rbac.client'
 export type PoolConfigApi = {
 	// the substrate the panels read from, plus how to project a pool-relative path out of its state
 	source: Zus.AnyInput<any>
+	// the server whose pool is edited, or null when the server is not known, as for a new server
+	serverId: string | null
 	read: (state: any, path: SETTINGS.SettingsPath) => unknown
 	getValue: (path: SETTINGS.SettingsPath) => unknown
 	set: (path: SETTINGS.SettingsPath, value: unknown) => void
@@ -33,6 +35,7 @@ export function useStorePoolConfigApi(key: ServerSettingsPrt.Key, base: SETTINGS
 		: RBAC.permissionDenied('all', [`server-settings:write on ${RBAC.dottedSettingsPath(base)}`])
 	return {
 		source: key,
+		serverId,
 		read: (s, path) => SETTINGS.derefSettingsValue(s.settings.edited, [...base, ...path]),
 		getValue: (path) => SETTINGS.derefSettingsValue(Zus.getState(key).settings.edited, [...base, ...path]),
 		set: (path, value) => ServerSettingsPrt.Actions.set({ settings: key }, { path: [...base, ...path], value }),
@@ -52,6 +55,7 @@ export function useRepeatRulesetRulesApi(key: RepeatRulesetEditorFrame.Key): Poo
 	const stores = { repeatRulesetEditor: key }
 	return {
 		source: key,
+		serverId: null,
 		read: (s, path) => getAt(s.draft, path),
 		getValue: (path) => getAt(Zus.getState(key).draft, path),
 		set: (path, value) => RepeatRulesetEditorFrame.Actions.set(stores, path, value),

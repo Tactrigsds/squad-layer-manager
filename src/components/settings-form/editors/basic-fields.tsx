@@ -193,12 +193,13 @@ export function LayerGenerationField({ value$, reset$, onChange }: OverrideProps
 
 // PoolConfigApi over the form's draft observable, so the settings page renders the same pool-configuration UI as the
 // dashboard popover. Paths are relative to the pool object this override is mounted on (queue.mainPool).
-function usePoolConfigApi({ value$, reset$, onChange }: OverrideProps): PoolConfigApi {
+function usePoolConfigApi({ value$, reset$, onChange, root }: OverrideProps): PoolConfigApi {
 	const [resetKey, setResetKey] = React.useState(0)
 	useReset(reset$, () => setResetKey((k) => k + 1))
 	return {
 		source: value$,
-		read: (root, path) => getAtPath(root, path),
+		serverId: root.serverId ?? null,
+		read: (state, path) => getAtPath(state, path),
 		getValue: (path) => getAtPath(value$.getValue(), path),
 		set: (path, value) => onChange(setAtPath(value$.getValue(), path, value)),
 		// the settings page gates edit access via the server-settings:* perms; out-of-grant writes are rejected server-side

@@ -127,6 +127,7 @@ const PAYLOADS: Record<string, Record<string, unknown>> = {
 		queueItemId: 'q',
 		skipped: [{ constraintId: 'pool', constraintType: 'filter-entity', filterId: 'f1', filterName: 'f', errors: [FILTER_NODE_PROBLEM] }],
 	},
+	LAYER_GENERATOR_FAILED: { pluginId: 'p', reason: 'timeout', queueItemId: 'q' },
 }
 
 function entry(type: string): CHAT.EventEnriched {

@@ -19,6 +19,7 @@ import * as Db from 'slm/server/db'
 import * as AppEventsSys from 'slm/systems/app-events'
 import * as Discord from 'slm/systems/discord'
 import * as Filters from 'slm/systems/filter-entity'
+import * as LayerGeneration from 'slm/systems/layer-generation'
 import * as LayerQueries from 'slm/systems/layer-queries'
 import * as LayerQueue from 'slm/systems/layer-queue'
 import * as MatchHistory from 'slm/systems/match-history'
@@ -89,12 +90,53 @@ const serverSettingsChanges = new Map<string, string[][]>()
 // what armEvent is waiting for, by event type, until takeEvent collects it
 const armed = new Map<string, Promise<{ type: string } | null>>()
 
+// what the generator setGenerator registers does, below
+const GeneratorMode = z.discriminatedUnion('mode', [
+	z.object({ mode: z.literal('off') }),
+	z.object({ mode: z.literal('pass-through') }),
+	z.object({ mode: z.literal('fixed'), layerId: L.LayerIdSchema }),
+	z.object({ mode: z.literal('throw') }),
+	z.object({ mode: z.literal('hang') }),
+	z.object({ mode: z.literal('invalid') }),
+])
+const unregisterGenerators = new Map<string, () => void>()
+
+function generator(input: z.infer<typeof GeneratorMode>): LayerGeneration.Generator {
+	return async (ctx, genInput) => {
+		switch (input.mode) {
+			case 'off':
+			case 'pass-through':
+				return await LayerGeneration.generateDefault(ctx, genInput)
+			case 'fixed':
+				return { type: 'layer', layerId: input.layerId }
+			case 'throw':
+				throw new Error('the hello generator broke')
+			case 'hang':
+				await new Promise((resolve) => ctx.signal.addEventListener('abort', resolve, { once: true }))
+				throw ctx.signal.reason
+			case 'invalid':
+				return { type: 'vote', layerIds: [] }
+		}
+	}
+}
+
 // what blocks a run of gatedJob, below
 const GatedMode = z.enum(['gate', 'delay', 'forever', 'eager'])
 // what a run of stoppableJob, below, does when it is cancelled
 const StoppableMode = z.enum(['throws', 'finishes', 'ignores'])
 
 export const router = {
+	// registers a layer generator for the caller's server, replacing the last one, or with `off` registers none
+	setGenerator: os
+		.meta({ access: RBAC.Access.PUBLIC })
+		.input(GeneratorMode)
+		.handler(async ({ context, input }) => {
+			unregisterGenerators.get(context.serverId)?.()
+			unregisterGenerators.delete(context.serverId)
+			if (input.mode !== 'off') unregisterGenerators.set(context.serverId, LayerGeneration.register(context, generator(input)))
+			return LayerGeneration.owner(context)
+		}),
+
 	stats: os
 		.meta({ access: RBAC.Access.PUBLIC })
 		.input(z.object({}))

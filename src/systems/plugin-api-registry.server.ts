@@ -39,6 +39,7 @@ import * as serverSvgRaster from '@/plugin-api/server/svg-raster'
 import * as systemsAppEvents from '@/plugin-api/systems/app-events'
 import * as systemsDiscord from '@/plugin-api/systems/discord'
 import * as systemsFilterEntity from '@/plugin-api/systems/filter-entity'
+import * as systemsLayerGeneration from '@/plugin-api/systems/layer-generation'
 import * as systemsLayerQueries from '@/plugin-api/systems/layer-queries'
 import * as systemsLayerQueue from '@/plugin-api/systems/layer-queue'
 import * as systemsMatchHistory from '@/plugin-api/systems/match-history'
@@ -97,6 +98,7 @@ export function setup() {
 		'slm/systems/app-events': systemsAppEvents,
 		'slm/systems/discord': systemsDiscord,
 		'slm/systems/filter-entity': systemsFilterEntity,
+		'slm/systems/layer-generation': systemsLayerGeneration,
 		'slm/systems/layer-queries': systemsLayerQueries,
 		'slm/systems/layer-queue': systemsLayerQueue,
 		'slm/systems/match-history': systemsMatchHistory,

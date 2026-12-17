@@ -16,6 +16,7 @@ import * as UI_Msgs from '@/messages/ui.messages'
 import type * as DH from '@/models/display-helpers.models'
 import type * as F from '@/models/filter.models.ts'
 import type * as LC from '@/models/layer-columns.models.ts'
+import * as LGEN from '@/models/layer-generation.models'
 import * as LQY from '@/models/layer-queries.models.ts'
 import type * as LTag from '@/models/layer-tags.models.ts'
 import * as L from '@/models/layer.models'
@@ -25,6 +26,7 @@ import * as SETTINGS from '@/models/settings.models.ts'
 import * as DndKit from '@/systems/dndkit.client'
 import * as FilterEntityClient from '@/systems/filter-entity.client'
 import { tr } from '@/systems/messages.client'
+import * as PluginsClient from '@/systems/plugins.client'
 import * as RbacClient from '@/systems/rbac.client'
 import * as SettingsClient from '@/systems/settings.client'
 
@@ -42,6 +44,7 @@ import { Checkbox } from './ui/checkbox.tsx'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from './ui/dialog'
 import { Input } from './ui/input.tsx'
 import { Label } from './ui/label.tsx'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select.tsx'
 import { Spinner } from './ui/spinner.tsx'
 import { Toggle } from './ui/toggle.tsx'
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip.tsx'
@@ -463,6 +466,7 @@ export function GenerationPanel({ api, autoStartApi }: { api: PoolConfigApi; aut
 					label={tr.text(SETTINGS_Msgs.generateLayersLabel())}
 					description={tr.text(SETTINGS_Msgs.generateLayersHelp())}
 				/>
+				<GeneratorSelect api={api} disabled={!generateLayers} />
 			</div>
 			<div className="space-y-3">
 				<h4 className={cn(Typo.H4, 'text-sm font-medium text-muted-foreground')}>{tr.text(SETTINGS_Msgs.generatedVotes())}</h4>
@@ -491,6 +495,98 @@ export function GenerationPanel({ api, autoStartApi }: { api: PoolConfigApi; aut
 				</div>
 			</div>
 			{autoStartApi && <AutoStartVoteSection api={autoStartApi} />}
+		</div>
+	)
+}
+
+const AUTO_GENERATOR: LGEN.GeneratorSetting = { type: 'auto' }
+const NO_GENERATORS: { id: string; name: string }[] = []
+const selectNoGenerators = () => NO_GENERATORS
+const selectNoName = () => undefined
+
+// the Select's value for a generator setting. A plugin's is prefixed, so a plugin with the id "auto" stays distinct.
+function generatorValue(setting: LGEN.GeneratorSetting): string {
+	switch (setting.type) {
+		case 'auto':
+		case 'builtin':
+			return setting.type
+		case 'plugin':
+			return `plugin:${setting.pluginId}`
+		default:
+			assertNever(setting)
+	}
+}
+
+function generatorSetting(value: string): LGEN.GeneratorSetting {
+	if (value.startsWith('plugin:')) return { type: 'plugin', pluginId: value.slice('plugin:'.length) }
+	return value === 'builtin' ? { type: 'builtin' } : AUTO_GENERATOR
+}
+
+function GeneratorSelect({ api, disabled }: { api: PoolConfigApi; disabled: boolean }) {
+	const id = React.useId()
+	const setting = (usePoolValue(api, ['generator']) as LGEN.GeneratorSetting | undefined) ?? AUTO_GENERATOR
+	const generators = Zus.useStore(PluginsClient.Store, api.serverId ? PluginsClient.Sel.layerGenerators(api.serverId) : selectNoGenerators)
+	const chosenPluginId = setting.type === 'plugin' ? setting.pluginId : undefined
+	const chosenPluginName = Zus.useStore(PluginsClient.Store, chosenPluginId ? PluginsClient.Sel.pluginName(chosenPluginId) : selectNoName)
+	const owner = LGEN.resolveOwner(
+		setting,
+		generators.map((g) => g.id),
+	)
+	const ownerName = owner.type === 'plugin' ? (generators.find((g) => g.id === owner.pluginId)?.name ?? owner.pluginId) : ''
+	return (
+		<div className="space-y-2 ps-6">
+			<div className="space-y-1">
+				<label htmlFor={id} className="text-sm font-medium">
+					{tr.text(SETTINGS_Msgs.generatedByLabel())}
+				</label>
+				<p className="text-sm text-muted-foreground">{tr.text(SETTINGS_Msgs.generatedByHelp())}</p>
+			</div>
+			<PermissionDeniedTooltip denied={api.writeDenied}>
+				<div>
+					<Select
+						value={generatorValue(setting)}
+						onValueChange={(value) => api.set(['generator'], generatorSetting(value))}
+						disabled={disabled || !!api.writeDenied}
+					>
+						<SelectTrigger id={id} className="w-auto max-w-full">
+							<SelectValue />
+						</SelectTrigger>
+						<SelectContent>
+							<SelectItem value="auto">{tr.text(SETTINGS_Msgs.generatorAuto())}</SelectItem>
+							<SelectItem value="builtin">{tr.text(SETTINGS_Msgs.generatorBuiltin())}</SelectItem>
+							{generators.map((generator) => (
+								<SelectItem key={generator.id} value={`plugin:${generator.id}`}>
+									{generator.name}
+								</SelectItem>
+							))}
+							{chosenPluginId && !generators.some((g) => g.id === chosenPluginId) && (
+								<SelectItem value={`plugin:${chosenPluginId}`}>
+									{tr.text(SETTINGS_Msgs.generatorNotRunning(chosenPluginName ?? chosenPluginId))}
+								</SelectItem>
+							)}
+						</SelectContent>
+					</Select>
+				</div>
+			</PermissionDeniedTooltip>
+			{api.serverId && (
+				<p
+					data-generator-owner={owner.type === 'plugin' ? owner.pluginId : 'builtin'}
+					className={cn(
+						'text-sm',
+						owner.type === 'builtin' && (owner.reason === 'contested' || owner.reason === 'unavailable')
+							? 'text-warn'
+							: 'text-muted-foreground',
+					)}
+				>
+					{tr.text(
+						SETTINGS_Msgs.generatorStatus(
+							owner.type === 'plugin'
+								? { type: 'plugin', name: ownerName }
+								: { type: 'builtin', reason: owner.reason, count: generators.length },
+						),
+					)}
+				</p>
+			)}
 		</div>
 	)
 }

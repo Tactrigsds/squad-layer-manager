@@ -19,7 +19,8 @@ import * as L from './layer.models'
 // ============================================================================
 
 export const SourceSchema = z.discriminatedUnion('type', [
-	z.object({ type: z.literal('generated') }),
+	// pluginId names the plugin whose generator drew the layer, and is absent for SLM's own generator
+	z.object({ type: z.literal('generated'), pluginId: PLG.PluginIdSchema.optional() }),
 	z.object({ type: z.literal('gameserver') }),
 	z.object({ type: z.literal('unknown') }),
 	z.object({ type: z.literal('manual'), userId: USR.UserIdSchema }),
