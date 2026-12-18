@@ -39,6 +39,7 @@ import {
 	inJsonSet,
 	matchBoundsCond,
 	matchTime,
+	peiInner,
 	Q,
 	type Bounds,
 	type QueryError,
@@ -291,28 +292,88 @@ export async function queryPlayerRows(
 		offset: number
 	},
 ): Promise<{ rows: HQ.PlayerRow[]; total: number }> {
-	const cond = E.and(
-		opts.groupPlayerIds ? inJsonSet(pei.playerId, opts.groupPlayerIds) : undefined,
-		opts.rowGroup ? inGroupsCond(pei.playerId, opts.rowGroup.grouping, opts.rowGroup.groups) : undefined,
-		opts.rowFlags ? holdsFlagCond(pei.playerId, opts.rowFlags) : undefined,
-		eventBoundsCond(opts.bounds, pei),
-		compileEventCond(opts.node, opts.art, pei),
-	)
-	const incidentsOf = (kinds?: readonly AINC.IncidentKind[]) => incidentsOfPlayer(pei.playerId, opts.bounds, opts.incidents, kinds)
-	const having = E.and(
-		opts.minMatches ? sql`count(DISTINCT ${pei.matchId}) >= ${opts.minMatches}` : undefined,
-		opts.minIncidents ? sql`${incidentsOf()} >= ${opts.minIncidents}` : undefined,
-	)
-	const aggregates = {
+	const rowCond = (playerId: E.SQL | E.AnyColumn) =>
+		E.and(
+			opts.groupPlayerIds ? inJsonSet(playerId, opts.groupPlayerIds) : undefined,
+			opts.rowGroup ? inGroupsCond(playerId, opts.rowGroup.grouping, opts.rowGroup.groups) : undefined,
+			opts.rowFlags ? holdsFlagCond(playerId, opts.rowFlags) : undefined,
+		)
+	const serverCond = (t: typeof pei | typeof peiInner) => E.and(eventBoundsCond(opts.bounds, t), compileEventCond(opts.node, opts.art, t))
+
+	const serverRows = SQL.select({
 		playerId: pei.playerId,
-		matches: sql<number>`count(DISTINCT ${pei.matchId})`,
-		kills: sql<number>`sum(${pei.type} = 'PLAYER_DIED' AND ${pei.assocType} = 'attacker' AND ${pei.variant} = 'normal')`,
-		deaths: sql<number>`sum(${pei.type} = 'PLAYER_DIED' AND ${pei.assocType} = 'victim')`,
-		teamkills: sql<number>`sum(${pei.type} = 'PLAYER_DIED' AND ${pei.assocType} = 'attacker' AND ${pei.variant} = 'teamkill')`,
-		chatMessages: sql<number>`sum(${pei.type} = 'CHAT_MESSAGE')`,
-		lastSeen: sql<number>`max(${pei.time})`,
+		matches: sql<number>`count(DISTINCT ${pei.matchId})`.as('matches'),
+		kills: sql<number>`sum(${pei.type} = 'PLAYER_DIED' AND ${pei.assocType} = 'attacker' AND ${pei.variant} = 'normal')`.as('kills'),
+		deaths: sql<number>`sum(${pei.type} = 'PLAYER_DIED' AND ${pei.assocType} = 'victim')`.as('deaths'),
+		teamkills: sql<number>`sum(${pei.type} = 'PLAYER_DIED' AND ${pei.assocType} = 'attacker' AND ${pei.variant} = 'teamkill')`.as(
+			'teamkills',
+		),
+		chatMessages: sql<number>`sum(${pei.type} = 'CHAT_MESSAGE')`.as('chatMessages'),
+		lastSeen: sql<number>`max(${pei.time})`.as('lastSeen'),
+	})
+		.from(pei)
+		.where(E.and(rowCond(pei.playerId), serverCond(pei)))
+		.groupBy(pei.playerId)
+
+	// The players an app event names, so a player whose only matching events are app events still gets a row. A match
+	// counts here only when the player has no matching server event in it, which serverRows counts already. That
+	// lookup walks the player's playerEventIndex range, bounded by the match's span: the pk leads with
+	// (playerId, time), and there is no index on matchId to find the match by. The hour of slack keeps events logged
+	// either side of the recorded start and end inside the span.
+	const spanSlackMs = 60 * 60 * 1000
+	const matchStart = sql`(SELECT coalesce(${mh.startTime}, ${mh.createdAt}) FROM ${mh} WHERE ${mh.id} = ${ae.matchId})`
+	const matchEnd = sql`(SELECT ${mh.endTime} FROM ${mh} WHERE ${mh.id} = ${ae.matchId})`
+	const countedByServer = E.exists(
+		SQL.select({ one: sql`1` })
+			.from(peiInner)
+			.where(
+				E.and(
+					sql`${peiInner.playerId} = ${aea.value}`,
+					sql`${peiInner.time} >= ${matchStart} - ${spanSlackMs}`,
+					// coalesced rather than OR'd with IS NULL, which would keep the bound out of the pk range
+					sql`${peiInner.time} <= coalesce(${matchEnd} + ${spanSlackMs}, ${Number.MAX_SAFE_INTEGER})`,
+					sql`${peiInner.matchId} = ${ae.matchId}`,
+					serverCond(peiInner),
+				),
+			),
+	)
+	const appRows = SQL.select({
+		playerId: sql<string>`${aea.value}`.as('playerId'),
+		matches: sql<number>`count(DISTINCT CASE WHEN NOT ${countedByServer} THEN ${ae.matchId} END)`.as('matches'),
+		kills: sql<number>`0`.as('kills'),
+		deaths: sql<number>`0`.as('deaths'),
+		teamkills: sql<number>`0`.as('teamkills'),
+		chatMessages: sql<number>`0`.as('chatMessages'),
+		lastSeen: sql<number>`max(${ae.time})`.as('lastSeen'),
+	})
+		.from(aea)
+		.innerJoin(ae, E.eq(ae.id, aea.appEventId))
+		.where(
+			E.and(
+				E.eq(aea.dimension, 'player'),
+				rowCond(aea.value),
+				appEventBoundsCond(opts.bounds),
+				compileAppEventCond(opts.node, opts.art),
+			),
+		)
+		.groupBy(aea.value)
+
+	const both = serverRows.unionAll(appRows).as('playerRows')
+	const aggregates = {
+		playerId: both.playerId,
+		matches: sql<number>`sum(${both.matches})`,
+		kills: sql<number>`sum(${both.kills})`,
+		deaths: sql<number>`sum(${both.deaths})`,
+		teamkills: sql<number>`sum(${both.teamkills})`,
+		chatMessages: sql<number>`sum(${both.chatMessages})`,
+		lastSeen: sql<number>`max(${both.lastSeen})`,
 		total: sql<number>`count(*) OVER ()`,
 	}
+	const incidentsOf = (kinds?: readonly AINC.IncidentKind[]) => incidentsOfPlayer(both.playerId, opts.bounds, opts.incidents, kinds)
+	const having = E.and(
+		opts.minMatches ? sql`${aggregates.matches} >= ${opts.minMatches}` : undefined,
+		opts.minIncidents ? sql`${incidentsOf()} >= ${opts.minIncidents}` : undefined,
+	)
 	const sortExprs: Record<HQ.PlayerSortColumn, E.SQL> = {
 		matches: aggregates.matches,
 		kills: aggregates.kills,
@@ -329,11 +390,10 @@ export async function queryPlayerRows(
 	const rows = DB.all(
 		ctx,
 		SQL.select(aggregates)
-			.from(pei)
-			.where(cond)
-			.groupBy(pei.playerId)
+			.from(both)
+			.groupBy(both.playerId)
 			.having(having)
-			.orderBy(opts.sort.dir === 'asc' ? E.asc(sortCol) : E.desc(sortCol), E.asc(pei.playerId))
+			.orderBy(opts.sort.dir === 'asc' ? E.asc(sortCol) : E.desc(sortCol), E.asc(both.playerId))
 			.limit(opts.limit)
 			.offset(opts.offset),
 	)
