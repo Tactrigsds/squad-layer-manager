@@ -1,4 +1,5 @@
 import * as Arr from '@/lib/array-utils'
+import * as RSel from '@/lib/reselect'
 import { assertNever } from '@/lib/type-guards'
 import type { Parts } from '@/lib/types'
 import * as Zus from '@/lib/zustand'
@@ -8,7 +9,7 @@ import type * as USR from '@/models/users.models'
 
 export type ClientParts = USR.UserPart & MH.MatchHistoryPart & LQY.LayerItemStatusesPart
 type PartsStore = ClientParts & { upsert: <K extends keyof ClientParts>(key: K, entity: ClientParts[K]) => void }
-export const PartsStore = Zus.createStore<PartsStore>()(
+export const PartsStore: Zus.StoreApi<PartsStore> = Zus.createStore<PartsStore>()(
 	Zus.immer<PartsStore>((set) => {
 		return {
 			users: [],
@@ -60,6 +61,14 @@ export function upsertParts(parts: Partial<ClientParts>) {
 
 export function findUser(id: bigint) {
 	return PartsStore.getState().users.find((u) => u.discordId === id)
+}
+
+export namespace Sel {
+	export const user = RSel.memoizeFactoryLru((id: bigint) => (s: PartsStore) => s.users.find((u) => u.discordId === id), 500)
+}
+
+export function useUser(id: bigint | null | undefined): USR.User | undefined {
+	return Zus.useStore(PartsStore, Sel.user(id ?? -1n))
 }
 
 export function findMatchHistoryEntry(id: number) {

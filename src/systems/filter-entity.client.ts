@@ -148,15 +148,15 @@ export function skippedFilterNames(problems: LQY.ConstraintProblem[]): string[] 
 	return names
 }
 
-// A user owner's name comes from `user`, which the caller resolves: only it knows whether the user is already in hand.
-// `user` defaults to the owning user as the parts store knows them
+// `user` overrides the owning user as the parts store knows them, for a caller that already resolved them
 export function useOwnerName(owner: F.FilterOwner, user?: USR.User): string | undefined {
+	const partsUser = PartsSys.useUser(F.ownerUserId(owner))
 	const pluginName = Zus.useStore(PluginsClient.Store, (s) =>
 		owner.type === 'plugin' ? s.plugins.find((p) => p.id === owner.pluginId)?.name : undefined,
 	)
 	switch (owner.type) {
 		case 'slm-user':
-			return (user ?? PartsSys.findUser(owner.userId))?.displayName
+			return (user ?? partsUser)?.displayName
 		case 'plugin':
 			return pluginName ?? owner.pluginId
 		case 'system':
