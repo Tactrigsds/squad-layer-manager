@@ -244,6 +244,12 @@ function DraggableWindowInstance({ window: windowState, definition }: DraggableW
 		return () => document.removeEventListener('keydown', handleKeyDown)
 	}, [close])
 
+	React.useEffect(() => {
+		const content = contentRef.current
+		if (!content) return
+		return Browser.containWheel(content)
+	}, [])
+
 	// Keep window in bounds when viewport or content resizes
 	React.useEffect(() => {
 		const content = contentRef.current
