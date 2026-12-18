@@ -6,6 +6,7 @@ import { z } from '@/lib/zod'
 import * as AMS from '@/models/admin-message-shorthands.models'
 import * as CHAT from '@/models/chat.models.ts'
 import type * as CS from '@/models/context-shared.models'
+import * as ER from '@/models/event-redaction.models'
 import * as L from '@/models/layer.models'
 import * as MH from '@/models/match-history.models'
 import type * as SE from '@/models/server-events.models'
@@ -162,8 +163,14 @@ export const orpcRouter = {
 		.meta({ logLevel: 'trace' })
 		.input(z.object({ lastEventId: z.number().optional(), serverId: z.string() }))
 		.handler(async function* ({ context, signal, input }) {
+			const canAccess$ = Rbac.userInvalidation$(context.user.discordId).pipe(
+				Rx.startWith(null),
+				Rx.switchMap(() => Rbac.getUserAccessCheck({ ...context, signal: signal! })),
+				Rx.shareReplay({ bufferSize: 1, refCount: true }),
+			)
 			const obs = SquadServer.stream$(context.wsClientId, input.serverId, (ctx) => {
-				async function getInitialEvents() {
+				async function getInitialEvents(canAccess: ER.AccessCheck) {
+					const emittedAppEvents = ctx.server.emittedAppEvents.filter((e) => !ER.isRedacted(canAccess, e))
 					const sync: CHAT.SyncedEvent = {
 						type: 'SYNCED' as const,
 						time: Date.now(),
@@ -178,7 +185,7 @@ export const orpcRouter = {
 							time: Date.now(),
 							serverId: ctx.serverId,
 						})
-						events.push(...CHAT.mergeAppEvents(allEvents, ctx.server.emittedAppEvents))
+						events.push(...CHAT.mergeAppEvents(allEvents, emittedAppEvents))
 						events.push(sync)
 					} else {
 						let lastEventIndex = allEvents.findIndex((e) => e.id === input!.lastEventId!)
@@ -192,7 +199,7 @@ export const orpcRouter = {
 						events.push(
 							...CHAT.mergeAppEvents(
 								allEvents.slice(lastEventIndex + 1),
-								ctx.server.emittedAppEvents.filter((a) => lastEventIndex === -1 || a.time >= allEvents[lastEventIndex].time),
+								emittedAppEvents.filter((a) => lastEventIndex === -1 || a.time >= allEvents[lastEventIndex].time),
 							),
 						)
 						events.push(sync)
@@ -200,13 +207,21 @@ export const orpcRouter = {
 
 					return Arr.paged(events, 512)
 				}
-				const initial$ = Rx.from(getInitialEvents()).pipe(Rx.concatAll())
+				const initial$ = canAccess$.pipe(
+					Rx.take(1),
+					Rx.concatMap((canAccess) => getInitialEvents(canAccess)),
+					Rx.concatAll(),
+				)
 
 				// one frame per burst rather than per event: a burst of hundreds of events otherwise costs every client a
 				// timer and a frame each
 				const upcoming$ = Rx.merge(
 					ctx.server.event$.pipe(Rx.map(([_, e]): SE.Event | CHAT.AppFeedEvent => e)),
-					ctx.server.appEvent$.pipe(Rx.map(([_, appEvent]): SE.Event | CHAT.AppFeedEvent => ({ type: 'APP_EVENT', appEvent }))),
+					ctx.server.appEvent$.pipe(
+						Rx.withLatestFrom(canAccess$),
+						Rx.filter(([[_, appEvent], canAccess]) => !ER.isRedacted(canAccess, appEvent)),
+						Rx.map(([[_, appEvent]]): SE.Event | CHAT.AppFeedEvent => ({ type: 'APP_EVENT', appEvent })),
+					),
 				).pipe(Rx.Ext.bufferBurst(LIVE_FEED_BATCH_MS))
 
 				return Rx.concat(initial$, upcoming$).pipe(

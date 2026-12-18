@@ -18,6 +18,7 @@ import * as I18n from '@/messages/i18n'
 import * as AppEvents from '@/models/app-events.models'
 import * as CHAT from '@/models/chat.models'
 import type * as CS from '@/models/context-shared.models'
+import * as ER from '@/models/event-redaction.models'
 import * as HQ from '@/models/history.models'
 import * as MH from '@/models/match-history.models'
 import * as PG from '@/models/player-groupings.models'
@@ -38,6 +39,7 @@ import type * as HistoryWorker from '@/systems/history-query.worker'
 import * as HistoryResolve from '@/systems/history-resolve.server'
 import * as PlayerUsernames from '@/systems/player-usernames.server'
 import * as PluginsSys from '@/systems/plugins.server'
+import * as Rbac from '@/systems/rbac.server'
 import * as Settings from '@/systems/settings.server'
 
 // The history page's server half. A query request is: authorize and resolve on the main thread
@@ -414,11 +416,22 @@ async function resolveForQuery(ctx: QueryCtx, query: HQ.Query) {
 			message: problems.map((p) => ('column' in p ? `unknown column ${p.column}` : p.code)).join('; '),
 		}
 	}
+	const canAccess = await Rbac.getUserAccessCheck(ctx)
 	const visible = await HistoryResolve.visibleServerIds(ctx)
-	const bounds = HistoryQuery.boundsOf(query, visible)
+	const scoped = HistoryQuery.boundsOf(query, visible)
+	const redactions = ER.redactionsFor(canAccess, scoped.serverIds ?? visible)
+	const bounds = { ...scoped, redactions }
+	const reachable = HistoryQuery.reachableGuardedTypes(node)
+	const mayBeRedacted = redactions.some((r) => reachable.has(r.type))
 	const rewritten = await HistoryResolve.rewriteLayerNodes(ctx, node, bounds)
 	if (rewritten.code !== 'ok') return rewritten
-	return { code: 'ok' as const, node: rewritten.node, bounds, unrecognisedLayerMatches: rewritten.unrecognisedLayerMatches }
+	return {
+		code: 'ok' as const,
+		node: rewritten.node,
+		bounds,
+		mayBeRedacted,
+		unrecognisedLayerMatches: rewritten.unrecognisedLayerMatches,
+	}
 }
 
 export const router = {
@@ -442,7 +455,7 @@ export const router = {
 		.handler(async ({ input, context: ctx }) => {
 			const resolved = await resolveForQuery(ctx, input.query)
 			if (resolved.code !== 'ok') return resolved
-			const { node, bounds, unrecognisedLayerMatches } = resolved
+			const { node, bounds, unrecognisedLayerMatches, mayBeRedacted } = resolved
 
 			switch (input.query.type) {
 				case 'events': {
@@ -469,6 +482,7 @@ export const router = {
 						total: res.total,
 						totalCapped: res.totalCapped,
 						unrecognisedLayerMatches,
+						mayBeRedacted,
 					}
 				}
 				case 'players': {
@@ -481,7 +495,7 @@ export const router = {
 							renderToStaticMarkup(createElement(HistoryTemplates.PlayerRow, { row, timeZone, group: rowGroup(row) })),
 						),
 					)
-					return { code: 'ok' as const, type: 'players' as const, rowsHtml, total: res.total, unrecognisedLayerMatches }
+					return { code: 'ok' as const, type: 'players' as const, rowsHtml, total: res.total, unrecognisedLayerMatches, mayBeRedacted }
 				}
 				case 'matches': {
 					const res = await matchesPage(ctx, resolved, input.query, input.page)
@@ -501,6 +515,7 @@ export const router = {
 						matches: res.matches,
 						total: res.total,
 						unrecognisedLayerMatches,
+						mayBeRedacted,
 					}
 				}
 				default:

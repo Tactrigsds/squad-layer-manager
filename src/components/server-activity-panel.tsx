@@ -6,6 +6,7 @@ import EventFilterSelect from '@/components/event-filter-select'
 import { FeedList } from '@/components/feed/feed-list'
 import HistoricalMatchBanner from '@/components/historical-match-banner'
 import HistoricalTeamsView from '@/components/historical-teams-view'
+import { RedactionNotice } from '@/components/redaction-notice'
 import ServerChatBox from '@/components/server-chat-box'
 import { SubtreeFindBar } from '@/components/subtree-find-bar'
 import { Button } from '@/components/ui/button'
@@ -23,10 +24,12 @@ import { cn } from '@/lib/utils.ts'
 import * as Zus from '@/lib/zustand'
 import * as CHAT_Msgs from '@/messages/chat.messages'
 import * as CHAT from '@/models/chat.models'
+import * as ER from '@/models/event-redaction.models'
 import type * as MH from '@/models/match-history.models'
 import { useZIndex, ZI_OFFSETS } from '@/models/zindex.models.ts'
 import * as MatchHistoryClient from '@/systems/match-history.client'
 import { tr } from '@/systems/messages.client'
+import * as RbacClient from '@/systems/rbac.client'
 import * as SettingsClient from '@/systems/settings.client'
 import * as SquadServerClient from '@/systems/squad-server.client'
 
@@ -92,6 +95,7 @@ function ServerChatEvents(props: {
 				<div
 					ref={eventsContainerRef}
 					data-tour="activity-feed"
+					data-synced={synced ? '' : undefined}
 					data-nowrap={wrapLines ? undefined : 'scroll'}
 					className={cn('flex flex-col gap-px pe-3 min-h-0', wrapLines ? 'w-full [contain:inline-size]' : 'w-max min-w-full')}
 				>
@@ -310,9 +314,11 @@ export default function ServerActivityPanel(props: { stores: SquadServerFrame.Ke
 		}
 	}, [currentMatch, recentMatches, stores.squadServer])
 
+	const mayBeRedacted = RbacClient.usePermsCheck(ER.viewAllReq(serverId)) !== null && CHAT.showsAppEvents(eventFilterState)
 	const eventFilter = (
 		// the header wraps on the filter's icon-only width, so the filter stays on the line and gives up its label first
-		<span data-tour="activity-filter" className="inline-flex min-w-14 max-w-max flex-[999_1_3.5rem]">
+		<span data-tour="activity-filter" className="inline-flex min-w-14 max-w-max flex-[999_1_3.5rem] items-center gap-1.5">
+			{mayBeRedacted && <RedactionNotice />}
 			<EventFilterSelect
 				className="min-w-0"
 				value={eventFilterState}

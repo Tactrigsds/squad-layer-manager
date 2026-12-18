@@ -1459,6 +1459,22 @@ function matchesFilterState(event: EventEnriched, filterState: SecondaryFilterSt
 	}
 }
 
+export function showsAppEvents(filterState: SecondaryFilterState): boolean {
+	switch (filterState) {
+		case 'ALL':
+		case 'NOTABLE':
+		case 'SLM_EVENTS':
+		case 'ADMIN':
+			return true
+		case 'CHAT':
+		case 'KILLFEED':
+		case 'VEHICLES':
+			return false
+		default:
+			assertNever(filterState)
+	}
+}
+
 export function showEventInFeed(event: EventEnriched, filterState: SecondaryFilterState, ctx?: SecondaryFilterContext): boolean {
 	// ahead of the pinned check: a RESET is pinned by kind but draws nothing
 	if (!isRenderableInFeed(event)) return false

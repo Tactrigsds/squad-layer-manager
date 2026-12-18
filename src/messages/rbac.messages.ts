@@ -285,3 +285,5 @@ export const permissionDescriptions = {
 	'ping-admins': def('Request the attention of admins in the chat'),
 	'plugin:action': def("An action a plugin defines for itself. Granted per plugin and per action under a role's plugin grants"),
 } satisfies Record<RBAC.PermissionType, () => Variants.Textable>
+
+export const eventsMayBeRedacted = def('Some events may have been hidden because you lack the permissions to view them.')

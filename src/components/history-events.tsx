@@ -5,6 +5,7 @@ import React from 'react'
 import * as RC from '@/components/feed/render-context'
 import * as Selection from '@/components/feed/selection'
 import { useHistoryRenderCtx } from '@/components/history/use-history-render-ctx'
+import { RedactionNotice } from '@/components/redaction-notice'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import * as Zus from '@/lib/zustand'
@@ -146,6 +147,7 @@ export default function HistoryEvents(props: {
 						{tr.text(totalCapped ? HistoryMsgs.resultsAtLeast(total) : HistoryMsgs.results(total))}
 					</div>
 				)}
+				{first.data?.code === 'ok' && first.data.mayBeRedacted && <RedactionNotice />}
 				{props.onReorder && <OrderToggle order={props.query.order ?? 'newest'} onReorder={props.onReorder} />}
 			</div>
 			{first.data?.code === 'ok' && rows.length === 0 && (

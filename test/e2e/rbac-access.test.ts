@@ -1,5 +1,6 @@
 import { type AppFixture, createAppFixture, type TestUser } from '../harness/app-fixture'
 import { role } from '../harness/arrange'
+import { createOrpcClient, type TestOrpcClient } from '../harness/orpc-client'
 import { gotoReady } from '../harness/ready'
 import { expect, test } from './fixtures'
 
@@ -11,12 +12,13 @@ import { expect, test } from './fixtures'
 
 const VIEWER: TestUser = { discordId: 900000000000000051n, username: 'test-nav-viewer' }
 const READER: TestUser = { discordId: 900000000000000052n, username: 'test-console-reader' }
+const HISTORIAN: TestUser = { discordId: 900000000000000053n, username: 'test-historian' }
 
 let app: AppFixture
 
 test.beforeAll(async () => {
 	app = await createAppFixture({
-		users: [VIEWER, READER],
+		users: [VIEWER, READER, HISTORIAN],
 		globalSettings: (settings) => {
 			// site:authorized is what lets the session exist at all; squad-server:view gets them the dashboard.
 			// nothing here grants any settings access, the server registry, or the console.
@@ -24,6 +26,7 @@ test.beforeAll(async () => {
 			settings.rbac.roles['console-reader'] = role(['site:authorized', 'squad-server:view', 'squad-server:view-console'], {
 				users: [READER],
 			})
+			settings.rbac.roles['historian'] = role(['site:authorized', 'squad-server:view', 'history:query'], { users: [HISTORIAN] })
 		},
 	})
 })
@@ -102,6 +105,57 @@ test.describe('a console-reader user', { tag: ['@firefox', '@webkit'] }, () => {
 		await expect(page.getByRole('textbox', { name: 'RCON command' })).toHaveCount(0)
 		await page.getByRole('checkbox', { name: 'Show SLM requests' }).click()
 		await expect(output.getByText('rcon <-').first()).toBeVisible({ timeout: 30_000 })
+	})
+})
+
+// An RCON command shows only to a viewer who may read the console, since its text can carry what the console
+// discloses. Anyone else is told that a feed or query may be missing events, but not which.
+test.describe('a historian without the console', () => {
+	const REDACTED = 'Some events may have been hidden because you lack the permissions to view them.'
+	const query = { type: 'events' as const, types: ['SLM_RCON_COMMAND_RUN' as const] }
+	let admin: TestOrpcClient
+	let historian: TestOrpcClient
+
+	test.beforeAll(async () => {
+		admin = await createOrpcClient(app)
+		historian = await createOrpcClient(app, HISTORIAN)
+		expect(await admin.serverConsole.execute({ serverId: app.serverId, command: 'ListSquads' })).toMatchObject({ code: 'ok' })
+		await expect
+			.poll(async () => {
+				const res = await admin.history.query({ query })
+				return res.code === 'ok' && res.type === 'events' ? res.total : undefined
+			})
+			.toBeGreaterThan(0)
+	})
+
+	test('is shown no RCON commands in history, and warned that some were hidden', async ({ page }) => {
+		const own = await historian.history.query({ query })
+		expect(own).toMatchObject({ code: 'ok', total: 0, mayBeRedacted: true })
+		expect(await admin.history.query({ query })).toMatchObject({ code: 'ok', mayBeRedacted: false })
+		// a query that cannot reach a hidden type warns of nothing
+		expect(await historian.history.query({ query: { type: 'events', types: ['PLAYER_CONNECTED' as const] } })).toMatchObject({
+			code: 'ok',
+			mayBeRedacted: false,
+		})
+
+		await gotoReady(page, `${app.loginUrl(HISTORIAN, '/history')}&types=${encodeURIComponent(JSON.stringify(query.types))}`)
+		await expect(page.getByText('No results')).toBeVisible()
+		await expect(page.getByRole('img', { name: REDACTED })).toBeVisible()
+	})
+
+	test('an admin sees the command on the activity feed, with no warning', async ({ page }) => {
+		await gotoReady(page, app.loginUrl())
+		const feed = page.getByRole('region', { name: 'Server Activity' })
+		await expect(feed.getByText('ListSquads')).toBeVisible()
+		await expect(feed.getByRole('img', { name: REDACTED })).toHaveCount(0)
+	})
+
+	test('is warned on the activity feed that some events were hidden', async ({ page }) => {
+		await gotoReady(page, app.loginUrl(HISTORIAN))
+		const feed = page.getByRole('region', { name: 'Server Activity' })
+		await expect(feed.getByRole('img', { name: REDACTED })).toBeVisible()
+		await expect(feed.locator('[data-tour="activity-feed"][data-synced]')).toBeVisible()
+		await expect(feed.getByText('ListSquads')).toHaveCount(0)
 	})
 })
 

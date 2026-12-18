@@ -81,6 +81,16 @@ Settings access works the same way:
 - `server-settings:write-sensitive` is a separate permission. It is the only way to view or edit a server's RCON and
   SFTP connection details.
 
+Some events in the activity feed and on the history page show only to users who can see the same data elsewhere:
+
+| Events                                            | Shown to users with                                                         |
+| ------------------------------------------------- | --------------------------------------------------------------------------- |
+| A server's settings changes                       | `server-settings:read` for that server                                      |
+| RCON commands run from the server console         | `squad-server:view-console` or `squad-server:write-console` for that server |
+| Plugin settings changes, data purges and job runs | `plugins:manage`                                                            |
+
+A warning icon beside the feed's filter or the history results marks a view that may be missing some of these events.
+
 A user who may edit the permissions config or the admin lists can only grant permissions they hold themselves. SLM
 refuses a save that adds a permission to a role, assigns a role to someone, or changes an admin list that assigns a
 role, when the user saving it lacks a permission the change would grant.
