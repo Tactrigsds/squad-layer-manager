@@ -393,12 +393,6 @@ export const orpcRouter = {
 		}
 		return { ...user, wsClientId: context.wsClientId }
 	}),
-	getUser: orpcBase.input(z.bigint()).handler(async ({ context, input }) => {
-		const user = await getUser(context, input)
-		if (!user) return { code: 'err:not-found' as const }
-		return { code: 'ok' as const, user }
-	}),
-
 	getUsers: orpcBase.input(z.array(USR.UserIdSchema).optional()).handler(async ({ context, input }) => {
 		const dbUsers = input ? getDbUsers(context, input) : DB.all(context, Q.allUsers({}))
 		const users = await buildUsers(dbUsers)

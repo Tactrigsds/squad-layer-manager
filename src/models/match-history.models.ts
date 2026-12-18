@@ -296,10 +296,6 @@ export function getTeamDenormalizedOutcome(matchDetails: { ordinal: number }, no
 	}
 }
 
-export type MatchHistoryPart = {
-	matchHistory: Map<number, MatchDetails>
-}
-
 /**
  * Converts a match history entry to current match details and validates the data
  */

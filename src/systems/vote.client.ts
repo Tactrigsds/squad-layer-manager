@@ -7,8 +7,8 @@ import * as V from '@/models/vote.models'
 import * as RPC from '@/orpc.client'
 import * as RBAC from '@/rbac.models'
 import { tr } from '@/systems/messages.client'
-import * as PartsSys from '@/systems/parts.client'
 import * as RbacClient from '@/systems/rbac.client'
+import * as UsersClient from '@/systems/users.client'
 
 // casts arrive as deltas against the state before them, so the state is folded on the stream that receives them in
 // order, before the binding that shares it
@@ -17,9 +17,9 @@ const voteStateCold$ = (serverId: string) =>
 		RPC.dropUnavailable(),
 		Rx.tap((update) => {
 			if (update.code === 'initial-state' && update.state) {
-				PartsSys.stripParts(update.state)
+				UsersClient.stripParts(update.state)
 			} else if (update.code === 'update' && !V.isVoteCastUpdate(update.update)) {
-				PartsSys.stripParts(update.update)
+				UsersClient.stripParts(update.update)
 			}
 		}),
 		Rx.scan(

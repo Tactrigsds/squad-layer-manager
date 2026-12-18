@@ -466,11 +466,11 @@ export function useItemPresence(itemId: LL.ItemId) {
 		}),
 	)
 
-	const userRes = UsersClient.useUser(presence?.userId)
+	const user = UsersClient.useUser(presence?.userId)
 
-	if (!presence || userRes.data?.code !== 'ok') return [undefined, undefined, undefined] as const
+	if (!presence || !user) return [undefined, undefined, undefined] as const
 
-	return [presence, userRes.data.user, activityHovered] as const
+	return [presence, user, activityHovered] as const
 }
 export namespace Sel {
 	// locked for the local client: a lock we hold ourselves (e.g. via CONFIGURING_VOTE) shouldn't block our own editing

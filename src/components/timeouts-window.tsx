@@ -62,8 +62,7 @@ function TimeoutsWindow() {
 	const cancelMutation = TimeoutsClient.useCancelTimeoutMutation()
 
 	const userIds = [...new Set(timeouts.flatMap((t) => (t.actor?.type === 'slm-user' ? [t.actor.userId] : [])))]
-	const usersRes = UsersClient.useUsers(userIds, { enabled: userIds.length > 0 })
-	const userMap = new Map((usersRes.data?.code === 'ok' ? usersRes.data.users : []).map((u) => [u.discordId, u]))
+	const userMap = UsersClient.useUsers(userIds).users
 
 	// PlayerDisplay is server-scoped (the details window it opens queries per server), and this window lists timeouts
 	// from every server at once, so each row resolves against the server that issued its timeout rather than whichever

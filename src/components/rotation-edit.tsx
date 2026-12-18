@@ -53,10 +53,10 @@ import * as FilterEntityClient from '@/systems/filter-entity.client'
 import * as KBClient from '@/systems/keybinds.client'
 import * as LLDnd from '@/systems/layer-list-dnd.client'
 import { tr } from '@/systems/messages.client'
-import * as PartsSys from '@/systems/parts.client'
 import * as RbacClient from '@/systems/rbac.client'
 import * as RotationClient from '@/systems/rotation.client'
 import * as UPClient from '@/systems/user-presence.client'
+import * as UsersClient from '@/systems/users.client'
 
 import { StartActivityInteraction } from './activity'
 import { CloneRotationDialog, DeleteRotationDialog } from './rotation-dialogs'
@@ -233,7 +233,8 @@ function LiveBar(props: { listHost: RotationEditorFrame.Key; host: LL.ListHost }
 		Zus.useShallow((s) => [...UPClient.Sel.listEditorUserIds(props.host)(s)]),
 	)
 	const isModified = Zus.useStore(props.listHost, LayerQueuePrt.Sel.isModified)
-	const names = editorIds.map((id) => PartsSys.findUser(id)?.displayName ?? String(id))
+	const editors = UsersClient.useUsers(editorIds).users
+	const names = editorIds.map((id) => editors.get(id)?.displayName ?? String(id))
 	return (
 		<div
 			role="status"

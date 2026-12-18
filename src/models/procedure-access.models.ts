@@ -190,7 +190,6 @@ export const PROCEDURE_ACCESS = {
 	'rbac.listAdminListGroups': GLOBAL_SETTINGS_READ,
 
 	'users.getLoggedInUser': Access.SELF,
-	'users.getUser': Access.PUBLIC,
 	'users.getUsers': Access.PUBLIC,
 	'users.getMyLinkedSteamAccounts': Access.SELF,
 	'users.beginSteamLinkVerification': Access.SELF,

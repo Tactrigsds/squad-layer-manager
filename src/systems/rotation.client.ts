@@ -17,10 +17,10 @@ import type * as USR from '@/models/users.models'
 import * as RPC from '@/orpc.client'
 import * as AppEventsClient from '@/systems/app-events.client'
 import { tr } from '@/systems/messages.client'
-import * as PartsSys from '@/systems/parts.client'
 import * as RbacClient from '@/systems/rbac.client'
 import type { RotationChange } from '@/systems/rotation.server'
 import * as SettingsClient from '@/systems/settings.client'
+import * as UsersClient from '@/systems/users.client'
 
 const MAX_NAME_LOOKUPS = 200
 
@@ -104,7 +104,7 @@ export function searchQuery(search: ROT.IndexSearch) {
 	const input = ROT.compactIndexSearch(search)
 	return infiniteQueryOptions({
 		queryKey: [...RPC.orpc.rotations.search.key(), input],
-		queryFn: async ({ pageParam }) => PartsSys.stripParts(await RPC.orpc.rotations.search.call({ ...input, cursor: pageParam })),
+		queryFn: async ({ pageParam }) => UsersClient.stripParts(await RPC.orpc.rotations.search.call({ ...input, cursor: pageParam })),
 		initialPageParam: undefined as ROT.SearchCursor | undefined,
 		getNextPageParam: (page) => page.nextCursor ?? undefined,
 	})
@@ -113,14 +113,14 @@ export function searchQuery(search: ROT.IndexSearch) {
 export function facetsQuery() {
 	return queryOptions({
 		queryKey: RPC.orpc.rotations.getFacets.key(),
-		queryFn: async () => PartsSys.stripParts(await RPC.orpc.rotations.getFacets.call()),
+		queryFn: async () => UsersClient.stripParts(await RPC.orpc.rotations.getFacets.call()),
 	})
 }
 
 export function getQuery(rotationId: ROT.RotationId) {
 	return queryOptions({
 		queryKey: [...RPC.orpc.rotations.get.key(), rotationId],
-		queryFn: async () => PartsSys.stripParts(await RPC.orpc.rotations.get.call(rotationId)).rotation,
+		queryFn: async () => UsersClient.stripParts(await RPC.orpc.rotations.get.call(rotationId)).rotation,
 	})
 }
 
@@ -138,7 +138,7 @@ export function getContributorsQuery(rotationId: ROT.RotationId) {
 export const [useRotation, rotation$] = ReactRx.bindWithDefault(
 	(rotationId: ROT.RotationId) =>
 		RPC.observe(`rotations.watchRotation:${rotationId}`, () => RPC.orpc.rotations.watchRotation.call({ rotationId })).pipe(
-			Rx.map((output) => PartsSys.stripParts(output).rotation),
+			Rx.map((output) => UsersClient.stripParts(output).rotation),
 		),
 	undefined as ROT.Rotation | null | undefined,
 )
@@ -259,7 +259,7 @@ function applyChange(change: RotationChange) {
 
 export function setup() {
 	const change$ = RPC.observe('rotations.watchChanges', () => RPC.orpc.rotations.watchChanges.call()).pipe(
-		Rx.map((output) => PartsSys.stripParts(output) as RotationChange),
+		Rx.map((output) => UsersClient.stripParts(output) as RotationChange),
 		Rx.share(),
 	)
 	change$.subscribe(applyChange)

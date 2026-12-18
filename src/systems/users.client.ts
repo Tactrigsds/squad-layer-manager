@@ -1,55 +1,95 @@
-import { skipToken, useMutation, useQuery } from '@tanstack/react-query'
+import { queryOptions, useMutation, useQueries, useQuery } from '@tanstack/react-query'
 
+import { createBatchLoader } from '@/lib/batch-loader'
 import * as Obj from '@/lib/object-utils'
 import * as ReactRx from '@/lib/react-rxjs'
 import * as RSel from '@/lib/reselect'
 import * as Rx from '@/lib/rxjs'
+import type { Parts } from '@/lib/types'
 import * as Zus from '@/lib/zustand'
 import type * as USR from '@/models/users.models'
 import * as RPC from '@/orpc.client'
 import * as RBAC from '@/rbac.models'
-import * as PartsSys from '@/systems/parts.client'
 import * as RbacClient from '@/systems/rbac.client'
 
 export let loggedInUserId: bigint | undefined
 export let loggedInUser: USR.User | undefined
 
-export function userQueryOptions(id?: USR.UserId, opts?: { enabled?: boolean }) {
-	return RPC.orpc.users.getUser.queryOptions({
-		input: id ?? skipToken,
-		enabled: id !== undefined && opts?.enabled !== false,
+/*
+ * Users are cached one query per user, so every part of the app shows the same name. A response or stream that carries
+ * users writes them in through stripParts, and lookups made while a render settles reach the server as one getUsers
+ * call. A user invalidation refetches the users on screen, again as one call, and marks the rest for a refetch when
+ * they are next read.
+ */
+const USER_CACHE_KEY = ['user-cache'] as const
+RPC.queryClient.setQueryDefaults(USER_CACHE_KEY, { staleTime: Infinity, gcTime: Infinity })
+
+const loadUser = createBatchLoader(async (ids: USR.UserId[]) => {
+	const res = await RPC.orpc.users.getUsers.call(ids)
+	return new Map(res.users.map((user) => [user.discordId, user]))
+})
+
+// null for an id SLM has no user for
+export function userQueryOptions(id: USR.UserId | undefined) {
+	return queryOptions({
+		queryKey: [...USER_CACHE_KEY, id],
+		queryFn: async (): Promise<USR.User | null> => (await loadUser(id!)) ?? null,
+		enabled: id !== undefined,
+		staleTime: Infinity,
+		gcTime: Infinity,
 	})
 }
 
-export function useUser(id?: USR.UserId, opts?: { enabled?: boolean }) {
-	return useQuery(userQueryOptions(id, opts))
+function cacheUsers(users: USR.User[]) {
+	for (const user of users) RPC.queryClient.setQueryData(userQueryOptions(user.discordId).queryKey, user)
 }
 
-// a user id resolved from whatever already knows about them -- the parts cache, or the logged-in user -- falling back to
-// a fetch. undefined until they resolve, so callers can render whatever identity they do have in the meantime.
-export function useResolvedUser(id?: USR.UserId) {
-	const loggedInUser = useLoggedInUser()
-	const partial = id === undefined ? undefined : PartsSys.findUser(id)
-	const isMe = id !== undefined && id === loggedInUser?.discordId
-	const res = useUser(id, { enabled: !partial && !isMe })
-	return (res.data?.code === 'ok' ? res.data.user : undefined) ?? partial ?? (isMe ? loggedInUser : undefined)
+/** Removes `parts` from a server output in place, caching the users it carries. The output is fresh off the wire. */
+export function stripParts<T extends Partial<Parts<Partial<USR.UserPart>>>>(withParts: T): Omit<T, 'parts'> {
+	if (!withParts.parts) return withParts
+	if (withParts.parts.users) cacheUsers(withParts.parts.users)
+	delete withParts.parts
+	return withParts
 }
 
-export function usersQueryOptions(userIds?: USR.UserId[] | Set<USR.UserId>, opts?: { enabled?: boolean }) {
-	return RPC.orpc.users.getUsers.queryOptions({
-		input: userIds instanceof Set ? [...userIds.values()] : userIds,
-		enabled: opts?.enabled,
-	})
+export function useUser(id: USR.UserId | null | undefined): USR.User | undefined {
+	return useQuery(userQueryOptions(id ?? undefined)).data ?? undefined
 }
 
-export function useUsers(userIds?: USR.UserId[] | Set<USR.UserId>, opts?: { enabled?: boolean }) {
-	return useQuery(usersQueryOptions(userIds, opts))
+export type UsersResult = { users: Map<USR.UserId, USR.User>; pending: boolean }
+
+function combineUsers(results: { data: USR.User | null | undefined; isPending: boolean }[]): UsersResult {
+	const users = new Map<USR.UserId, USR.User>()
+	for (const result of results) if (result.data) users.set(result.data.discordId, result.data)
+	return { users, pending: results.some((result) => result.isPending) }
+}
+
+export function useUsers(ids: Iterable<USR.UserId>): UsersResult {
+	return useQueries({ queries: Array.from(ids, (id) => userQueryOptions(id)), combine: combineUsers })
+}
+
+// every user SLM has, for picking one
+export function useAllUsers(): USR.User[] | undefined {
+	return useQuery({
+		queryKey: [...USER_CACHE_KEY, 'all'],
+		queryFn: async () => {
+			const res = await RPC.orpc.users.getUsers.call(undefined)
+			cacheUsers(res.users)
+			return res.users
+		},
+		// a user who signed in since the last fetch should be pickable
+		staleTime: 0,
+	}).data
+}
+
+export async function fetchUser(id: USR.UserId): Promise<USR.User | null> {
+	return RPC.queryClient.fetchQuery(userQueryOptions(id))
 }
 
 export const loggedInUserQueryOptions = RPC.orpc.users.getLoggedInUser.queryOptions({
 	queryFn: async () => {
 		const user = await RPC.orpc.users.getLoggedInUser.call()
-		PartsSys.upsertParts({ users: [user] })
+		cacheUsers([user])
 		loggedInUserId = user.discordId
 		loggedInUser = user
 		return user
@@ -93,13 +133,9 @@ export function simulatePerms(basePerms: RBAC.TracedPermission[], simulation: Si
 	)
 }
 
-// resolves a user id to the name to show, outside of a hook (e.g. from a toast in an rx subscription). Shares the
-// cache with useUser, so an already-loaded user costs nothing.
+// resolves a user id to the name to show, outside of a hook (e.g. from a toast in an rx subscription)
 export async function fetchDisplayName(id: USR.UserId, fallback = 'another user') {
-	const cached = PartsSys.findUser(id)
-	if (cached) return cached.displayName
-	const res = await RPC.queryClient.fetchQuery(userQueryOptions(id))
-	return res?.code === 'ok' ? res.user.displayName : fallback
+	return (await fetchUser(id))?.displayName ?? fallback
 }
 
 export async function fetchLoggedInUser() {
@@ -108,15 +144,6 @@ export async function fetchLoggedInUser() {
 
 export function invalidateLoggedInUser() {
 	void RPC.queryClient.invalidateQueries({ queryKey: loggedInUserQueryOptions.queryKey })
-}
-
-// Parts users are refetched rather than dropped: the streams that sent them, such as the filter list, send each user once
-export async function invalidateUsers() {
-	void RPC.queryClient.invalidateQueries({ queryKey: RPC.orpc.users.key() })
-	const ids = PartsSys.PartsStore.getState().users.map((u) => u.discordId)
-	if (ids.length === 0) return
-	const res = await RPC.orpc.users.getUsers.call(ids)
-	PartsSys.upsertParts({ users: res.users })
 }
 
 // an event feed, not state: it stays silent until something actually invalidates, so it must not be given a
@@ -135,7 +162,12 @@ export function setupLoggedInUser() {
 				// perms travel on this channel too (see users.server), so refresh the rbac-derived role lists
 				// (getUserDefinedRoles / getSimulatableRoles) that getLoggedInUser's own refetch doesn't cover
 				void RPC.queryClient.invalidateQueries({ queryKey: RPC.orpc.rbac.key() })
-				return Rx.from(invalidateUsers()).pipe(
+				return Rx.from(
+					Promise.all([
+						RPC.queryClient.invalidateQueries({ queryKey: USER_CACHE_KEY }),
+						RPC.queryClient.invalidateQueries({ queryKey: RPC.orpc.users.key() }),
+					]),
+				).pipe(
 					Rx.catchError((err) => {
 						console.error('failed to refetch invalidated users', err)
 						return Rx.EMPTY

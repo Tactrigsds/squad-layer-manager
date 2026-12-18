@@ -651,7 +651,7 @@ function QueueHeaderBadges(props: { className?: string; stores: SquadServerFrame
 // written before the reason recorded who acted.
 function DisabledReason(props: { reason: SETTINGS.SlmUpdatesDisabled }) {
 	const by = props.reason.type === 'manual' ? props.reason.by : null
-	const user = UsersClient.useResolvedUser(by?.type === 'slm-user' ? by.userId : undefined)
+	const user = UsersClient.useUser(by?.type === 'slm-user' ? by.userId : undefined)
 	if (props.reason.type === 'ingame-vote') {
 		// never state the deduction as fact: SLM saw the next layer go missing, not the vote itself
 		return props.reason.inferred ? <>{tr.text(LL_Msgs.disabledByInferredVote())}</> : <>{tr.text(LL_Msgs.disabledByIngameVote())}</>

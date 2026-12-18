@@ -24,7 +24,6 @@ import * as Zus from '@/lib/zustand'
 import * as F_Msgs from '@/messages/filter.messages'
 import * as F from '@/models/filter.models'
 import * as UP from '@/models/user-presence.models'
-import type * as USR from '@/models/users.models'
 import * as RPC from '@/orpc.client'
 import * as RBAC from '@/rbac.models'
 import * as FilterEntityClient from '@/systems/filter-entity.client'
@@ -48,7 +47,7 @@ import { Badge } from './ui/badge'
 import { Separator } from './ui/separator'
 import UserPresencePanel, { sortEditingPresence } from './user-presence-panel'
 
-export function FilterEdit(props: { entity: F.FilterEntity; owner: USR.User | undefined; stores: EditFrame.KeyProp }) {
+export function FilterEdit(props: { entity: F.FilterEntity; stores: EditFrame.KeyProp }) {
 	const stores = props.stores
 
 	const navigate = useNavigate()
@@ -82,7 +81,7 @@ export function FilterEdit(props: { entity: F.FilterEntity; owner: USR.User | un
 	})()
 
 	const permitEdit = !canEditRes?.code
-	const ownerName = FilterEntityClient.useOwnerName(props.entity.owner, props.owner)
+	const ownerName = FilterEntityClient.useOwnerName(props.entity.owner)
 
 	const [filterValid, filterModified] = Zus.useStore(
 		stores.filterEditor,

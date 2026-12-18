@@ -4,7 +4,6 @@ import * as Zus from '@/lib/zustand'
 import * as AppEvents from '@/models/app-events.models'
 import type * as CHAT from '@/models/chat.models'
 import type * as USR from '@/models/users.models'
-import * as PartsSys from '@/systems/parts.client'
 import * as PluginsClient from '@/systems/plugins.client'
 import * as UsersClient from '@/systems/users.client'
 
@@ -30,30 +29,14 @@ export function useActorLabels(events: readonly CHAT.EventEnriched[] | null | un
 	}, [events])
 	const userIds = React.useMemo(() => (userIdsKey === '' ? [] : userIdsKey.split(',').map((id) => BigInt(id) as USR.UserId)), [userIdsKey])
 
-	const loggedInUser = UsersClient.useLoggedInUser()
 	const plugins = Zus.useStore(PluginsClient.Store, (s) => s.plugins)
-
-	// users already carried by a response (or the viewer themselves) need no fetch; the rest go in one batch
-	const unresolved = React.useMemo(
-		() => userIds.filter((id) => !PartsSys.findUser(id) && id !== loggedInUser?.discordId),
-		[userIds, loggedInUser],
-	)
-	const fetched = UsersClient.useUsers(unresolved, { enabled: unresolved.length > 0 })
-	const fetchedUsers = fetched.data?.code === 'ok' ? fetched.data.users : undefined
+	const users = UsersClient.useUsers(userIds).users
 
 	return React.useMemo(() => {
-		const labels = new Map<USR.UserId, string>()
-		for (const id of userIds) {
-			const name =
-				(id === loggedInUser?.discordId ? loggedInUser.displayName : undefined) ??
-				PartsSys.findUser(id)?.displayName ??
-				fetchedUsers?.find((u) => u.discordId === id)?.displayName
-			if (name !== undefined) labels.set(id, name)
-		}
 		const pluginNames = new Map(plugins.map((p) => [p.id, p.name]))
 		return {
-			userLabel: (userId: USR.UserId) => labels.get(userId),
+			userLabel: (userId: USR.UserId) => users.get(userId)?.displayName,
 			pluginName: (pluginId: string) => pluginNames.get(pluginId),
 		}
-	}, [userIds, loggedInUser, fetchedUsers, plugins])
+	}, [users, plugins])
 }
