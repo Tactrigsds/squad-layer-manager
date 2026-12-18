@@ -2,6 +2,7 @@ import * as Rx from 'rxjs'
 
 import * as RxExt from 'slm/lib/rxjs-ext'
 import * as Templating from 'slm/lib/templating'
+import * as ZU from 'slm/lib/zod-utils'
 import * as L from 'slm/models/layer'
 import type * as P from 'slm/plugin'
 import * as PluginConfig from 'slm/plugin/config'
@@ -26,6 +27,11 @@ const KICK_SETTLE_MS = 30_000
 const REASONS: Record<Afk.Afk['reason'], string> = {
 	squadless: 'you have not joined a squad',
 	idle: 'you have not done anything for a while',
+}
+
+const CONDITIONS: Record<Afk.Afk['reason'], string> = {
+	squadless: 'you are still not in a squad',
+	idle: 'you are still inactive',
 }
 
 export async function activate(ctx: P.Ctx<typeof manifest>) {
@@ -57,7 +63,7 @@ export async function activate(ctx: P.Ctx<typeof manifest>) {
 	})
 }
 
-type Reading = { afk: Afk.Afk[]; needed: number }
+type Reading = { afk: Afk.Afk[]; needed: number; now: number }
 
 async function read(ctx: Ctx, tracker: Afk.Tracker, cfg: Config): Promise<Reading | null> {
 	const [info, match] = await Promise.all([SquadRcon.getServerInfo(ctx), MatchHistory.getCurrentMatch(ctx)])
@@ -76,10 +82,10 @@ async function read(ctx: Ctx, tracker: Afk.Tracker, cfg: Config): Promise<Readin
 	const gamemode = gamemodeOf(match.layerId)
 	const rule: Afk.Rule =
 		gamemode && cfg.idleGamemodes.includes(gamemode)
-			? { kind: 'idle', window: cfg.idleWindow }
-			: { kind: 'squadless', window: cfg.squadlessWindow }
+			? { kind: 'idle', window: cfg.idleWindow, grace: cfg.graceWindow, connectGrace: cfg.connectGrace }
+			: { kind: 'squadless', window: cfg.squadlessWindow, grace: cfg.graceWindow, connectGrace: cfg.connectGrace }
 	const idle = rule.kind === 'idle' ? PlayerActivity.idlePlayers(ctx, rule.window, now) : []
-	return { afk: Afk.afkPlayers(tracker, teams.players, rule, now, idle), needed }
+	return { afk: Afk.afkPlayers(tracker, teams.players, rule, now, idle), needed, now }
 }
 
 async function evaluate(ctx: Ctx, tracker: Afk.Tracker) {
@@ -92,8 +98,22 @@ async function evaluate(ctx: Ctx, tracker: Afk.Tracker) {
 	const reading = await read(ctx, tracker, cfg)
 	if (!reading) return
 
-	const selected = reading.needed > 0 ? reading.afk.slice(0, reading.needed) : []
-	if (reading.needed >= 0) await warnPeriodically(ctx, tracker, cfg, reading.afk.slice(selected.length))
+	const kickable = reading.afk.filter((afk) => afk.kickableAt <= reading.now)
+	const inGrace = reading.afk.filter((afk) => afk.kickableAt > reading.now)
+	const selected = reading.needed > 0 ? kickable.slice(0, reading.needed) : []
+	if (reading.needed >= 0) {
+		await Promise.all([
+			warnPeriodically(ctx, tracker, cfg.warnInterval, kickable.slice(selected.length), (afk) =>
+				Templating.renderTemplate(cfg.warning, { reason: REASONS[afk.reason] }),
+			),
+			warnPeriodically(ctx, tracker, cfg.graceWarnInterval, inGrace, (afk) =>
+				Templating.renderTemplate(cfg.graceWarning, {
+					condition: CONDITIONS[afk.reason],
+					time: ZU.formatDurationApprox(afk.kickableAt - reading.now),
+				}),
+			),
+		])
+	}
 	if (selected.length === 0) return
 
 	const seconds = String(Math.round(FINAL_WARNING_MS / 1000))
@@ -107,7 +127,7 @@ async function evaluate(ctx: Ctx, tracker: Afk.Tracker) {
 	// anyone who came back in the meantime keeps their slot, and a queue that cleared needs nobody gone
 	const after = await read(ctx, tracker, cfg)
 	if (!after || after.needed <= 0) return
-	const stillAfk = new Set(after.afk.map((afk) => afk.id))
+	const stillAfk = new Set(after.afk.filter((afk) => afk.kickableAt <= after.now).map((afk) => afk.id))
 	const targets = selected
 		.map((afk) => afk.id)
 		.filter((id) => stillAfk.has(id))
@@ -124,13 +144,11 @@ async function evaluate(ctx: Ctx, tracker: Afk.Tracker) {
 	if (kicked.size < targets.length) ctx.log.info('%d AFK players could not be kicked, ignoring them', targets.length - kicked.size)
 }
 
-async function warnPeriodically(ctx: Ctx, tracker: Afk.Tracker, cfg: Config, afk: Afk.Afk[]) {
+async function warnPeriodically(ctx: Ctx, tracker: Afk.Tracker, interval: number, afk: Afk.Afk[], message: (afk: Afk.Afk) => string) {
 	const now = Date.now()
-	const due = afk.filter((a) => now - (tracker.lastWarned.get(a.id) ?? 0) >= cfg.warnInterval)
+	const due = afk.filter((a) => now - (tracker.lastWarned.get(a.id) ?? 0) >= interval)
 	for (const a of due) tracker.lastWarned.set(a.id, now)
-	await Promise.all(
-		due.map((a) => SquadRcon.warn(ctx, a.player.ids, Templating.renderTemplate(cfg.warning, { reason: REASONS[a.reason] }))),
-	)
+	await Promise.all(due.map((a) => SquadRcon.warn(ctx, a.player.ids, message(a))))
 }
 
 function gamemodeOf(layerId: L.LayerId) {
