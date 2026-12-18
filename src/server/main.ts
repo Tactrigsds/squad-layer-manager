@@ -163,7 +163,7 @@ await Instr.spanOp('main', { module }, async () => {
 	// migration 0109's other half: sql cannot evaluate the extractors the index is built from
 	AppEventsSys.backfillAppEventIndex(DB.withDb({ ...CS.init(), signal: CleanupSys.shutdownSignal }))
 	// migration 0149's other half, for the same reason
-	AdminIncidents.rebuildIfEmpty(DB.withDb({ ...CS.init(), signal: CleanupSys.shutdownSignal }))
+	AdminIncidents.setup(DB.withDb({ ...CS.init(), signal: CleanupSys.shutdownSignal }))
 
 	AdminList.setup()
 	// both before SquadServerLifecycle.setup: it boots a managed server per registered server, and the seeded sandbox has to be

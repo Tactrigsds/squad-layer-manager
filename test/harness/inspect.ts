@@ -250,6 +250,20 @@ export function appEventData<T>(app: AppFixture, type: string): T[] {
 	}
 }
 
+// a player's admin incidents, oldest first
+export function incidentsOf(app: AppFixture, eosId: string): { kind: string; counted: boolean }[] {
+	const db = app.readDb()
+	try {
+		const rows = db.prepare(`SELECT kind, counted FROM adminIncidents WHERE playerId = ? ORDER BY startTime`).all(eosId) as {
+			kind: string
+			counted: number
+		}[]
+		return rows.map((r) => ({ kind: r.kind, counted: r.counted === 1 }))
+	} finally {
+		db.close()
+	}
+}
+
 // the tickets a match's latest TICKETS_CHANGED recorded, team 1 first
 export function latestTickets(app: AppFixture, matchId: number): [number, number] | undefined {
 	const db = app.readDb()

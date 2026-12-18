@@ -287,6 +287,8 @@ export const adminIncidents = sqliteTable(
 		id: integer('id').primaryKey({ autoIncrement: true }),
 		playerId: text('playerId').notNull(),
 		kind: text('kind', { enum: ZodUtils.enumTupleOptions(ADMIN_INCIDENT_KIND) }).notNull(),
+		// whether the incident counts against the player, besides its kind (see AINC.isCounted)
+		counted: boolean('counted').notNull(),
 		serverId: text('serverId'),
 		matchId: integer('matchId'),
 		startTime: timestamp('startTime').notNull(),
@@ -296,6 +298,7 @@ export const adminIncidents = sqliteTable(
 		reasons: json('reasons').$type<Record<string, number>>().notNull(),
 		actorUserIds: json('actorUserIds').$type<string[]>().notNull(),
 		actorPlayerIds: json('actorPlayerIds').$type<string[]>().notNull(),
+		actorPluginIds: json('actorPluginIds').$type<string[]>().notNull(),
 		appEventIds: json('appEventIds').$type<string[]>().notNull(),
 	},
 	(table) => ({

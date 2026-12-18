@@ -30,7 +30,7 @@ import * as UPClient from '@/systems/user-presence.client'
 import { PlayerFlagsMenuItem } from './bm-flag-workflows'
 import { AddNoteMenuItem } from './bm-note-workflows'
 import { PermissionDeniedTooltip } from './permission-denied-tooltip'
-import { ReasonPicker } from './reason-picker'
+import { CountActionCheckbox, ReasonPicker } from './reason-picker'
 import {
 	ContextMenuItem,
 	ContextMenuLabel,
@@ -260,6 +260,7 @@ export function TimeoutDialogContent({
 	durationRef,
 	customReasonRef,
 	presetReasonRef,
+	countedRef,
 	maxTimeout,
 	required,
 	squadName,
@@ -267,6 +268,7 @@ export function TimeoutDialogContent({
 	durationRef: React.MutableRefObject<string>
 	customReasonRef: React.MutableRefObject<string>
 	presetReasonRef: React.MutableRefObject<string>
+	countedRef: React.MutableRefObject<boolean>
 	maxTimeout: number | null | undefined
 	required?: boolean
 	// for squad timeouts: the target squad's name, forwarded to the reason preview
@@ -300,6 +302,7 @@ export function TimeoutDialogContent({
 				squadName={squadName}
 				autoOpen={false}
 			/>
+			<CountActionCheckbox countedRef={countedRef} />
 		</div>
 	)
 }
@@ -358,6 +361,8 @@ function FramedPlayerMenuItems({
 	const customReasonRef = React.useRef('')
 	// same mechanism for the preset-reason pick in the action confirmation dialogs; reset on each dialog open
 	const presetReasonRef = React.useRef('')
+	// whether the kick or timeout being confirmed counts against the player
+	const countedRef = React.useRef(true)
 	const timeoutDurationRef = React.useRef('')
 
 	const serverId = stores.squadServer.serverId
@@ -509,6 +514,7 @@ function FramedPlayerMenuItems({
 	async function kick() {
 		customReasonRef.current = ''
 		presetReasonRef.current = ''
+		countedRef.current = true
 		await UPClient.Actions.withPlayerDialogue('SWITCHING_PLAYERS', async () => {
 			const msg = tr.confirm(SM_Msgs.kick(msgTarget))
 			const result = await openDialog({
@@ -518,6 +524,7 @@ function FramedPlayerMenuItems({
 				content: (
 					<div className="grid gap-3 py-2">
 						<ReasonPicker action="kick" presetRef={presetReasonRef} customRef={customReasonRef} required={kickReasonRequired} />
+						<CountActionCheckbox countedRef={countedRef} />
 					</div>
 				),
 				buttons: [{ id: 'confirm', label: msg.confirmLabel }],
@@ -530,7 +537,7 @@ function FramedPlayerMenuItems({
 				customRef: customReasonRef,
 			})
 			if (!input) return
-			const res = await kickMutation.mutateAsync({ serverId, playerIds: [playerId], ...input })
+			const res = await kickMutation.mutateAsync({ serverId, playerIds: [playerId], counted: countedRef.current, ...input })
 			if (res.code !== 'ok') {
 				toast.error(...tr.toast(SM_Msgs.kickFailed('msg' in res && res.msg ? res.msg : res.code)))
 				return
@@ -543,6 +550,7 @@ function FramedPlayerMenuItems({
 		timeoutDurationRef.current = ''
 		customReasonRef.current = ''
 		presetReasonRef.current = ''
+		countedRef.current = true
 		await UPClient.Actions.withPlayerDialogue('SWITCHING_PLAYERS', async () => {
 			const msg = tr.confirm(SM_Msgs.timeout(msgTarget))
 			const result = await openDialog({
@@ -554,6 +562,7 @@ function FramedPlayerMenuItems({
 						durationRef={timeoutDurationRef}
 						customReasonRef={customReasonRef}
 						presetReasonRef={presetReasonRef}
+						countedRef={countedRef}
 						maxTimeout={maxTimeout}
 						required={timeoutReasonRequired}
 					/>
@@ -577,7 +586,7 @@ function FramedPlayerMenuItems({
 				customRef: customReasonRef,
 			})
 			if (!input) return
-			const res = await timeoutMutation.mutateAsync({ serverId, playerId, durationMs, ...input })
+			const res = await timeoutMutation.mutateAsync({ serverId, playerId, durationMs, counted: countedRef.current, ...input })
 			if (res.code !== 'ok') {
 				toast.error(...tr.toast(SM_Msgs.timeoutFailed('msg' in res && res.msg ? res.msg : res.code)))
 				return

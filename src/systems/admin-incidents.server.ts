@@ -2,18 +2,23 @@ import * as E from 'drizzle-orm'
 
 import * as Schema from '$root/drizzle/schema'
 import type * as SchemaModels from '$root/drizzle/schema.models'
+import * as Rx from '@/lib/rxjs'
+import { assertNever } from '@/lib/type-guards'
 import { z } from '@/lib/zod'
 import * as AINC from '@/models/admin-incidents.models'
 import * as AMS from '@/models/admin-message-shorthands.models'
 import * as AppEvents from '@/models/app-events.models'
-import type * as CS from '@/models/context-shared.models'
+import * as CS from '@/models/context-shared.models'
 import type * as USR from '@/models/users.models'
 import type * as C from '@/server/context'
 import * as DB from '@/server/db'
 import { initModule } from '@/server/logger'
 import { getOrpcBase } from '@/server/orpc-base'
 import * as Sql from '@/server/sql'
+import * as CleanupSys from '@/systems/cleanup.server'
 import * as HistoryResolve from '@/systems/history-resolve.server'
+import * as PluginsSys from '@/systems/plugins.server'
+import * as Settings from '@/systems/settings.server'
 import * as Users from '@/systems/users.server'
 
 // Keeps adminIncidents in step with the app events it is derived from, and reads it for the action timeline, the
@@ -25,9 +30,18 @@ const SQL = Sql.forModule(module)
 
 const ai = Schema.adminIncidents
 
+let uncounted: { shorthands: AMS.AdminMessageShorthand[]; labels: Set<string> } | undefined
+
+// the settings are copy-on-write, so the labels are worked out again only when the shorthands change
+function uncountedReasons(): Set<string> {
+	const shorthands = Settings.GLOBAL_SETTINGS.adminMessageShorthands
+	if (uncounted?.shorthands !== shorthands) uncounted = { shorthands, labels: AINC.uncountedReasons(shorthands) }
+	return uncounted.labels
+}
+
 /** Folds an app event into the incidents of the players it targeted. Runs inside the transaction that persists the event. */
 export function record(ctx: C.Db & C.Tx, appEvent: AppEvents.AppEvent) {
-	for (const c of AINC.contributions(appEvent)) {
+	for (const c of AINC.contributions(appEvent, uncountedReasons())) {
 		const open = DB.get(ctx, Q.latestOfKind({ playerId: c.playerId, kind: c.kind, since: new Date(c.time - AINC.BURST_WINDOW_MS) }))
 		if (open && AINC.joins(fromRow(open), c)) {
 			const joined = AINC.join(fromRow(open), c)
@@ -42,10 +56,24 @@ const REBUILD_BATCH = 1000
 
 /**
  * Builds adminIncidents from the app events when it holds nothing, which is how a migration that changes how actions
- * group gets the table rebuilt: it empties it. Runs at boot, before any server can record a new action.
+ * group gets the table rebuilt: it empties it. Runs at boot, before any server can record a new action. Afterwards,
+ * rebuilds it whenever the set of shorthands that do not count changes.
  */
-export function rebuildIfEmpty(ctx: C.Db) {
-	if (DB.get(ctx, Q.anyIncident({}))) return
+export function setup(ctx: C.Db) {
+	if (!DB.get(ctx, Q.anyIncident({}))) rebuild(ctx)
+	let labels = uncountedReasons()
+	const sub = Settings.settings$.pipe(Rx.filter((e) => e.scope === 'global')).subscribe(() => {
+		const next = uncountedReasons()
+		if (next.size === labels.size && [...next].every((label) => labels.has(label))) return
+		labels = next
+		rebuild(DB.withDb({ ...CS.init(), signal: CleanupSys.shutdownSignal }))
+	})
+	CleanupSys.register(() => sub.unsubscribe())
+}
+
+// synchronous throughout, so no app event can be recorded between the delete and the rebuilt rows
+function rebuild(ctx: C.Db) {
+	const reasons = uncountedReasons()
 	const types = [...AINC.ADMIN_ACTION_EVENT_TYPES]
 	// each player's open incident of each kind, held until the next action of that kind is too late to join it
 	const open = new Map<string, AINC.NewIncident>()
@@ -56,7 +84,7 @@ export function rebuildIfEmpty(ctx: C.Db) {
 		for (const row of rows) {
 			const event = AppEvents.fromRow(row)
 			if (!event) continue
-			for (const c of AINC.contributions(event)) {
+			for (const c of AINC.contributions(event, reasons)) {
 				const key = `${c.playerId} ${c.kind}`
 				const current = open.get(key)
 				if (current && AINC.joins(current, c)) {
@@ -72,8 +100,8 @@ export function rebuildIfEmpty(ctx: C.Db) {
 		cursor = { time: last.time, id: last.id }
 	}
 	const incidents = [...closed, ...open.values()].sort((a, b) => a.startTime - b.startTime)
-	if (incidents.length === 0) return
 	DB.transaction(ctx, {}, (ctx) => {
+		DB.run(ctx, Q.deleteAll({}))
 		for (const incident of incidents) DB.run(ctx, Q.insertIncident(toRow(incident)))
 	})
 	module.getLogger().info('built %d admin incident(s) from the app events', incidents.length)
@@ -124,12 +152,11 @@ export async function summary(
 	)
 	const kinds: AINC.Summary['kinds'] = {}
 	const reasons: Record<string, number> = {}
-	for (const incident of rows) {
+	const counted = rows.filter(AINC.isCounted)
+	for (const incident of counted) {
 		kinds[incident.kind] = (kinds[incident.kind] ?? 0) + 1
-		if (!AINC.isCounted(incident.kind)) continue
 		for (const reason of Object.keys(incident.reasons)) reasons[reason] = (reasons[reason] ?? 0) + 1
 	}
-	const counted = rows.filter((incident) => AINC.isCounted(incident.kind))
 	const marks = counted.map((incident) => ({ id: incident.id, startTime: incident.startTime, kind: incident.kind }))
 	const recent = counted.slice(0, opts.recent ?? SUMMARY_RECENT)
 	return { since: opts.since, kinds, reasons, marks, recent: await describe(ctx, recent) }
@@ -161,29 +188,39 @@ async function describe(ctx: C.Db & CS.AbortSignal, incidents: AINC.Incident[]):
 		[...events.values()].map((e) => e.actor),
 	)
 	return incidents.map((incident): AINC.TimelineIncident => {
-		const { actorUserIds: _userIds, actorPlayerIds: _playerIds, appEventIds, ...rest } = incident
+		const { actorUserIds: _userIds, actorPlayerIds: _playerIds, actorPluginIds: _pluginIds, appEventIds, ...rest } = incident
 		const actions: AINC.IncidentAction[] = []
 		for (const id of appEventIds) {
 			const event = events.get(id)
 			if (!event) continue
 			const actor = describeActor(event.actor, names)
-			if (!actor) continue
 			actions.push({ appEventId: id, time: event.time, actor, reason: reasonOf(event), text: shownText(event) })
 		}
 		const actors: AINC.IncidentActor[] = []
 		for (const action of actions) {
-			const known = actors.some((a) => (a.type === 'slm-user' ? a.userId : a.playerId) === actorKey(action.actor))
-			if (!known) actors.push(action.actor)
+			const key = actorKey(action.actor)
+			if (!actors.some((a) => actorKey(a) === key)) actors.push(action.actor)
 		}
 		return { ...rest, actors, actions }
 	})
 }
 
 function actorKey(actor: AINC.IncidentActor): string {
-	return actor.type === 'slm-user' ? actor.userId : actor.playerId
+	switch (actor.type) {
+		case 'slm-user':
+			return `user:${actor.userId}`
+		case 'ingame-user':
+			return `player:${actor.playerId}`
+		case 'plugin':
+			return `plugin:${actor.pluginId}`
+		case 'system':
+			return 'system'
+		default:
+			assertNever(actor)
+	}
 }
 
-type ActorNames = { users: Map<string, string>; players: Map<string, string> }
+type ActorNames = { users: Map<string, string>; players: Map<string, string>; plugins: Map<string, string> }
 
 async function actorNames(ctx: C.Db, actors: AppEvents.Actor[]): Promise<ActorNames> {
 	const userIds = new Set<USR.UserId>()
@@ -200,10 +237,13 @@ async function actorNames(ctx: C.Db, actors: AppEvents.Actor[]): Promise<ActorNa
 			if (row.username) players.set(row.eosId, row.username)
 		}
 	}
-	return { users, players }
+	const plugins = actors.some((a) => a.type === 'plugin')
+		? new Map(PluginsSys.listRuntimeInfo().map((p) => [p.id, p.name]))
+		: new Map<string, string>()
+	return { users, players, plugins }
 }
 
-function describeActor(actor: AppEvents.Actor, names: ActorNames): AINC.IncidentActor | undefined {
+function describeActor(actor: AppEvents.Actor, names: ActorNames): AINC.IncidentActor {
 	switch (actor.type) {
 		case 'slm-user': {
 			const userId = actor.userId.toString()
@@ -211,8 +251,12 @@ function describeActor(actor: AppEvents.Actor, names: ActorNames): AINC.Incident
 		}
 		case 'ingame-user':
 			return { type: 'ingame-user', playerId: actor.playerId, name: names.players.get(actor.playerId) ?? actor.playerId }
+		case 'plugin':
+			return { type: 'plugin', pluginId: actor.pluginId, name: names.plugins.get(actor.pluginId) ?? actor.pluginId }
+		case 'system':
+			return { type: 'system', name: 'SLM' }
 		default:
-			return undefined
+			assertNever(actor)
 	}
 }
 
@@ -276,6 +320,7 @@ namespace Q {
 		reasons: ai.reasons,
 		actorUserIds: ai.actorUserIds,
 		actorPlayerIds: ai.actorPlayerIds,
+		actorPluginIds: ai.actorPluginIds,
 		appEventIds: ai.appEventIds,
 	})
 	const { id: _, ...newIncidentColumns } = E.getTableColumns(ai)
@@ -291,10 +336,12 @@ namespace Q {
 				reasons: incidentP.reasons,
 				actorUserIds: incidentP.actorUserIds,
 				actorPlayerIds: incidentP.actorPlayerIds,
+				actorPluginIds: incidentP.actorPluginIds,
 				appEventIds: incidentP.appEventIds,
 			})
 			.where(E.eq(ai.id, incidentP.id)),
 	)
+	export const deleteAll = SQL.def('deleteAllIncidents', SQL.params({}), SQL.delete(ai), { scans: ['adminIncidents'] })
 	export const anyIncident = SQL.def('anyIncident', SQL.params({}), SQL.select({ id: ai.id }).from(ai).limit(1), {
 		scans: ['adminIncidents'],
 	})

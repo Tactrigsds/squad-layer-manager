@@ -240,6 +240,14 @@ const INTERNAL_VOTE_OPTION = {
 	describe: t('Only the admins in game vote, in admin chat.'),
 } as const satisfies OptionDef
 
+// for the actions an admin may take routinely, such as kicking AFK players
+const UNCOUNTED_OPTION = {
+	kind: 'flag',
+	name: 'uncounted',
+	short: 'u',
+	describe: t("Leave this out of the player's admin action counts."),
+} as const satisfies OptionDef
+
 const SWAP_DESTINATION_HELP = t(
 	'Where to send them. The other team when omitted. Name it to avoid accidental duplicate swaps: anyone already on that team is left alone.',
 )
@@ -686,6 +694,7 @@ export const COMMAND_DECLARATIONS = {
 			{ kind: 'player', name: 'player' },
 			{ kind: 'reason', name: 'shorthand', action: 'kick', optional: true },
 		],
+		options: [UNCOUNTED_OPTION],
 		defaults: { allowedChats: ['admin'], triggers: ['kick'], enabled: true, quickReference: true },
 	}),
 	...declareCommand('kickSquad', {
@@ -696,6 +705,7 @@ export const COMMAND_DECLARATIONS = {
 			{ kind: 'squad', name: 'squad' },
 			{ kind: 'reason', name: 'shorthand', action: 'kick', optional: true },
 		],
+		options: [UNCOUNTED_OPTION],
 		defaults: { allowedChats: ['admin'], triggers: ['kicksquad'], enabled: true, quickReference: false },
 	}),
 	...declareCommand('timeout', {
@@ -707,6 +717,7 @@ export const COMMAND_DECLARATIONS = {
 			{ kind: 'duration', name: 'duration' },
 			{ kind: 'reason', name: 'shorthand', action: 'timeout', optional: true },
 		],
+		options: [UNCOUNTED_OPTION],
 		defaults: { allowedChats: ['admin'], triggers: ['timeout', 'to'], enabled: true, quickReference: true },
 	}),
 	...declareCommand('timeoutSquad', {
@@ -718,6 +729,7 @@ export const COMMAND_DECLARATIONS = {
 			{ kind: 'duration', name: 'duration' },
 			{ kind: 'reason', name: 'shorthand', action: 'timeout', optional: true },
 		],
+		options: [UNCOUNTED_OPTION],
 		defaults: { allowedChats: ['admin'], triggers: ['timeoutsquad', 'tos'], enabled: true, quickReference: false },
 	}),
 	// the target may be offline, so the arg is a plain token resolved against players with active timeouts

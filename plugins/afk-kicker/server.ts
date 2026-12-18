@@ -135,7 +135,7 @@ async function evaluate(ctx: Ctx, tracker: Afk.Tracker) {
 	if (targets.length === 0) return
 
 	ctx.log.info('kicking %d AFK players, %d needed', targets.length, after.needed)
-	const kicked = new Set(await SquadServer.tryKickPlayers(ctx, targets, cfg.kickReason))
+	const kicked = new Set(await SquadServer.tryKickPlayers(ctx, targets, { counted: false, reason: cfg.kickReason }))
 	const now = Date.now()
 	for (const id of targets) {
 		if (kicked.has(id)) tracker.recentKicks.push(now)

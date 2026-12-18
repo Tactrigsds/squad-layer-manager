@@ -6,7 +6,7 @@ import * as FB from '@/models/filter-builders.models'
 
 import { type AppFixture, createAppFixture, TEST_ADMIN_LIST, type TestUser } from '../harness/app-fixture'
 import { cmd, filter, LAYERS, queue, role } from '../harness/arrange'
-import { savedGlobalSettings, warnsTo as warnsFrom } from '../harness/inspect'
+import { incidentsOf, savedGlobalSettings, warnsTo as warnsFrom } from '../harness/inspect'
 import { createOrpcClient, saveGlobalSettings } from '../harness/orpc-client'
 
 // Everything an in-game admin does through chat, and everything that stops them. One roster of admins
@@ -235,6 +235,23 @@ describe('admin actions from in-game chat', () => {
 		expect(kick.body).toContain('Kicked for toxicity')
 		// and the player is gone from the server
 		expect(app.emu.world.players.has(nuisance.eos)).toBe(false)
+		const incidents = await app.waitFor(() => (incidentsOf(app, nuisance.eos).length > 0 ? incidentsOf(app, nuisance.eos) : undefined), {
+			label: "the kick's incident",
+		})
+		expect(incidents).toEqual([{ kind: 'kick', counted: true }])
+	})
+
+	it('kicks a player without counting it against them', async () => {
+		const idler = app.emu.world.connectPlayer(makePlayer({ name: ' idler', teamId: 2 }))
+		await app.waitForRosterSync()
+
+		app.emu.world.chat(admin, 'ChatAdmin', cmd('kick idler tox --uncounted'))
+
+		await app.emu.expectCommand(new RegExp(`^AdminKick "${idler.eos}"`), { timeoutMs: 20_000 })
+		const incidents = await app.waitFor(() => (incidentsOf(app, idler.eos).length > 0 ? incidentsOf(app, idler.eos) : undefined), {
+			label: "the kick's incident",
+		})
+		expect(incidents).toEqual([{ kind: 'kick', counted: false }])
 	})
 
 	it('records what was done, and who did it', async () => {
@@ -323,7 +340,7 @@ describe('timing out a player who has left', () => {
 		await app.waitForRosterSync()
 
 		const client = await createOrpcClient(app)
-		const res = await client.timeouts.timeoutPlayer({ serverId: app.serverId, playerId: departed.eos, durationMs: HOUR })
+		const res = await client.timeouts.timeoutPlayer({ serverId: app.serverId, playerId: departed.eos, durationMs: HOUR, counted: true })
 		expect(res.code).toBe('ok')
 
 		app.emu.rcon.commandLog.length = 0

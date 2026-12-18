@@ -21,18 +21,29 @@ export async function endMatch(ctx: PluginsSys.ServerCtx<any>) {
 	return await SquadServerActions.endMatchAction(ctx, { type: 'plugin', pluginId: ctx.plugin.id })
 }
 
-/** Kicks players, attributed to the calling plugin, under one PLAYER_KICKED app event. `reason` is shown to them. */
-export async function kickPlayers(ctx: PluginsSys.ServerCtx<any>, targets: SM.PlayerId[], reason?: string) {
-	await tryKickPlayers(ctx, targets, reason)
+/** How a plugin kicks players. */
+export type KickOptions = {
+	/**
+	 * Whether the kick counts against the players in their admin action totals, as a kick by an admin does. Pass false
+	 * for routine kicks, such as kicking AFK players to make room.
+	 */
+	counted: boolean
+	/** Shown to the kicked players. */
+	reason?: string
+}
+
+/** Kicks players, attributed to the calling plugin, under one PLAYER_KICKED app event. */
+export async function kickPlayers(ctx: PluginsSys.ServerCtx<any>, targets: SM.PlayerId[], opts: KickOptions) {
+	await tryKickPlayers(ctx, targets, opts)
 }
 
 /**
  * `kickPlayers`, returning the players that are gone from the server afterwards. The server refuses to kick some
  * players, such as Squad's developers, and the PLAYER_KICKED app event lists only the players it kicked.
  */
-export async function tryKickPlayers(ctx: PluginsSys.ServerCtx<any>, targets: SM.PlayerId[], reason?: string) {
-	const applied = reason === undefined ? undefined : AMS.applyCustomReason(reason, {})
-	return await SquadServerActions.kickPlayersAction(ctx, targets, { type: 'plugin', pluginId: ctx.plugin.id }, applied)
+export async function tryKickPlayers(ctx: PluginsSys.ServerCtx<any>, targets: SM.PlayerId[], opts: KickOptions) {
+	const applied = opts.reason === undefined ? undefined : AMS.applyCustomReason(opts.reason, {})
+	return await SquadServerActions.kickPlayersAction(ctx, targets, { type: 'plugin', pluginId: ctx.plugin.id }, opts.counted, applied)
 }
 
 /**

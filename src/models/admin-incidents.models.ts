@@ -1,6 +1,7 @@
 import { ADMIN_INCIDENT_KIND } from '$root/drizzle/enums'
 import { assertNever } from '@/lib/type-guards'
 import { z } from '@/lib/zod'
+import type * as AMS from '@/models/admin-message-shorthands.models'
 import type * as AppEvents from '@/models/app-events.models'
 import type * as SM from '@/models/squad.models'
 
@@ -8,9 +9,11 @@ import type * as SM from '@/models/squad.models'
 // shorthand in quick succession within one match are one incident, whatever their shorthands or admins, since
 // admins repeat a warn until it is seen. Every other action is an incident of its own.
 //
-// Only actions an admin took through SLM count, read from the app events: the game's own records cannot tell a warn
-// an admin typed from one SLM sent as a command reply. Incidents are stored (`adminIncidents`), kept up to date as
-// each app event is persisted, so the history page can count and sort them in sql.
+// Incidents are read from the app events: the game's own records cannot tell a warn an admin typed from one SLM sent
+// as a command reply. Every admin action makes one, whoever took it. An incident counts against the player only when
+// its kind is counted, its actions were flagged `counted` when taken, and its message shorthand counts. Incidents are
+// stored (`adminIncidents`), kept up to date as each app event is persisted, so the history page can count and sort
+// them in sql. Changing which shorthands count rebuilds them.
 
 // A 'squad-warn' is a warn the player received as a member of a squad warned as a whole. It is low signal: the squad
 // leader's is the 'warn'. A 'message' is a warn with no shorthand, such as an admin asking for something, and is
@@ -35,28 +38,46 @@ export const ADMIN_ACTION_EVENT_TYPES = [
 	'COMMANDER_DEMOTED',
 ] as const satisfies AppEvents.AppEventType[]
 
+export type AdminActionEvent = Extract<AppEvents.AppEvent, { type: (typeof ADMIN_ACTION_EVENT_TYPES)[number] }>
+
+export function isAdminActionEvent(e: AppEvents.AppEvent): e is AdminActionEvent {
+	return (ADMIN_ACTION_EVENT_TYPES as readonly string[]).includes(e.type)
+}
+
+/** The labels of the shorthands whose actions are not counted against the player. */
+export function uncountedReasons(shorthands: AMS.AdminMessageShorthand[]): Set<string> {
+	return new Set(shorthands.filter((s) => s.countsTowardAdminActions === false).map((s) => s.label))
+}
+
 /** One app event's part in one player's incident. */
 export type Contribution = {
 	playerId: SM.PlayerId
 	kind: IncidentKind
+	counted: boolean
 	// the message shorthand's label, null when none was used
 	reason: string | null
-	actor: HumanActor
+	actor: AppEvents.Actor
 	appEventId: string
 	time: number
 	serverId: string | null
 	matchId: number | null
 }
 
-type HumanActor = Extract<AppEvents.Actor, { type: 'slm-user' | 'ingame-user' }>
-
-/** What an app event contributes to the incidents of the players it targeted. Actions by plugins and SLM itself contribute nothing. */
-export function contributions(e: AppEvents.AppEvent): Contribution[] {
-	if (e.actor.type !== 'slm-user' && e.actor.type !== 'ingame-user') return []
-	const actor = e.actor
-	const base = { actor, appEventId: e.id, time: e.time, serverId: e.serverId, matchId: e.matchId }
+/**
+ * What an app event contributes to the incidents of the players it targeted. `uncountedReasons` holds the labels of
+ * the message shorthands that do not count as admin actions.
+ */
+export function contributions(e: AppEvents.AppEvent, uncountedReasons: ReadonlySet<string>): Contribution[] {
+	if (!isAdminActionEvent(e)) return []
+	const base = { actor: e.actor, appEventId: e.id, time: e.time, serverId: e.serverId, matchId: e.matchId }
 	const each = (targets: SM.PlayerId[], kind: IncidentKind, reason: string | null | undefined) =>
-		targets.map((playerId): Contribution => ({ ...base, playerId, kind, reason: reason ?? null }))
+		targets.map((playerId): Contribution => ({
+			...base,
+			playerId,
+			kind,
+			counted: e.counted && !(reason && uncountedReasons.has(reason)),
+			reason: reason ?? null,
+		}))
 	switch (e.type) {
 		case 'PLAYER_WARNED':
 			return warnContributions(e, each)
@@ -71,7 +92,7 @@ export function contributions(e: AppEvents.AppEvent): Contribution[] {
 		case 'COMMANDER_DEMOTED':
 			return each([e.target], 'demote', e.reason?.label)
 		default:
-			return []
+			assertNever(e)
 	}
 }
 
@@ -106,6 +127,7 @@ export type Incident = {
 	id: number
 	playerId: SM.PlayerId
 	kind: IncidentKind
+	counted: boolean
 	serverId: string | null
 	matchId: number | null
 	startTime: number
@@ -114,16 +136,18 @@ export type Incident = {
 	reasons: Record<string, number>
 	actorUserIds: string[]
 	actorPlayerIds: string[]
+	actorPluginIds: string[]
 	appEventIds: string[]
 }
 
 export type NewIncident = Omit<Incident, 'id'>
 
 /** Whether `c` joins the open incident, the player's latest of the same kind. */
-export function joins(open: Pick<Incident, 'kind' | 'matchId' | 'startTime' | 'endTime'>, c: Contribution): boolean {
+export function joins(open: Pick<Incident, 'kind' | 'counted' | 'matchId' | 'startTime' | 'endTime'>, c: Contribution): boolean {
 	return (
 		GROUPED_KINDS.has(c.kind) &&
 		open.kind === c.kind &&
+		open.counted === c.counted &&
 		open.matchId === c.matchId &&
 		c.time >= open.startTime &&
 		c.time - open.endTime <= BURST_WINDOW_MS
@@ -134,6 +158,7 @@ export function start(c: Contribution): NewIncident {
 	return {
 		playerId: c.playerId,
 		kind: c.kind,
+		counted: c.counted,
 		serverId: c.serverId,
 		matchId: c.matchId,
 		startTime: c.time,
@@ -142,6 +167,7 @@ export function start(c: Contribution): NewIncident {
 		reasons: c.reason ? { [c.reason]: 1 } : {},
 		actorUserIds: c.actor.type === 'slm-user' ? [c.actor.userId.toString()] : [],
 		actorPlayerIds: c.actor.type === 'ingame-user' ? [c.actor.playerId] : [],
+		actorPluginIds: c.actor.type === 'plugin' ? [c.actor.pluginId] : [],
 		appEventIds: [c.appEventId],
 	}
 }
@@ -149,6 +175,7 @@ export function start(c: Contribution): NewIncident {
 export function join<I extends NewIncident>(open: I, c: Contribution): I {
 	const userId = c.actor.type === 'slm-user' ? c.actor.userId.toString() : undefined
 	const playerId = c.actor.type === 'ingame-user' ? c.actor.playerId : undefined
+	const pluginId = c.actor.type === 'plugin' ? c.actor.pluginId : undefined
 	return {
 		...open,
 		endTime: Math.max(open.endTime, c.time),
@@ -156,14 +183,19 @@ export function join<I extends NewIncident>(open: I, c: Contribution): I {
 		reasons: c.reason ? { ...open.reasons, [c.reason]: (open.reasons[c.reason] ?? 0) + 1 } : open.reasons,
 		actorUserIds: userId && !open.actorUserIds.includes(userId) ? [...open.actorUserIds, userId] : open.actorUserIds,
 		actorPlayerIds: playerId && !open.actorPlayerIds.includes(playerId) ? [...open.actorPlayerIds, playerId] : open.actorPlayerIds,
+		actorPluginIds: pluginId && !open.actorPluginIds.includes(pluginId) ? [...open.actorPluginIds, pluginId] : open.actorPluginIds,
 		appEventIds: [...open.appEventIds, c.appEventId],
 	}
 }
 
 // -------- what the timeline shows --------
 
-/** An admin who took part in an incident, by the name they go by now. */
-export type IncidentActor = { type: 'slm-user'; userId: string; name: string } | { type: 'ingame-user'; playerId: string; name: string }
+/** Who took part in an incident, by the name they go by now. */
+export type IncidentActor =
+	| { type: 'slm-user'; userId: string; name: string }
+	| { type: 'ingame-user'; playerId: string; name: string }
+	| { type: 'plugin'; pluginId: string; name: string }
+	| { type: 'system'; name: string }
 
 /** One action within an incident, as the expanded entry lists it. */
 export type IncidentAction = {
@@ -175,7 +207,7 @@ export type IncidentAction = {
 	text: string | null
 }
 
-export type TimelineIncident = Omit<Incident, 'actorUserIds' | 'actorPlayerIds' | 'appEventIds'> & {
+export type TimelineIncident = Omit<Incident, 'actorUserIds' | 'actorPlayerIds' | 'actorPluginIds' | 'appEventIds'> & {
 	actors: IncidentActor[]
 	actions: IncidentAction[]
 }
@@ -215,6 +247,11 @@ export type Summary = {
 	recent: TimelineIncident[]
 }
 
-export function isCounted(kind: IncidentKind): boolean {
+export function isCountedKind(kind: IncidentKind): boolean {
 	return (COUNTED_KINDS as readonly IncidentKind[]).includes(kind)
+}
+
+/** Whether an incident counts against the player. */
+export function isCounted(incident: Pick<Incident, 'kind' | 'counted'>): boolean {
+	return incident.counted && isCountedKind(incident.kind)
 }

@@ -28,6 +28,7 @@ type TimeoutInput = {
 	serverId: string
 	playerId: SM.PlayerId
 	durationMs: number
+	counted: boolean
 	reason?: string
 	presetReasonLabel?: string
 	squadName?: string
@@ -43,6 +44,7 @@ export async function timeoutPlayers(
 		playerIds: SM.PlayerId[]
 		durationText: string
 		maxTimeout: number | null | undefined
+		counted: boolean
 		reason?: string
 		presetReasonLabel?: string
 		// set when the targets are a whole squad; exposed to reason templates as {{squadName}}
@@ -64,6 +66,7 @@ export async function timeoutPlayers(
 				serverId: opts.serverId,
 				playerId,
 				durationMs,
+				counted: opts.counted,
 				reason: opts.reason,
 				presetReasonLabel: opts.presetReasonLabel,
 				squadName: opts.squadName,

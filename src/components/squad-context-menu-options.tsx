@@ -22,7 +22,7 @@ import { AddPlayerFlagsMenuItem } from './bm-flag-workflows'
 import { AddNoteMenuItem } from './bm-note-workflows'
 import { PermissionDeniedTooltip } from './permission-denied-tooltip'
 import { type MenuSlots, TimeoutDialogContent } from './player-context-menu-options'
-import { ReasonPicker } from './reason-picker'
+import { CountActionCheckbox, ReasonPicker } from './reason-picker'
 import {
 	ContextMenuItem,
 	ContextMenuLabel,
@@ -61,6 +61,8 @@ export function SquadMenuItems({
 	// holds the preset-reason pick in the disband/kill/kick/timeout dialogs; the alert dialog only resolves a button
 	// id and unmounts its content on confirm, so the pick is read from here
 	const presetReasonRef = React.useRef('')
+	// whether the kick or timeout being confirmed counts against the players
+	const countedRef = React.useRef(true)
 	const customReasonRef = React.useRef('')
 	const timeoutDurationRef = React.useRef('')
 
@@ -213,6 +215,7 @@ export function SquadMenuItems({
 		if (squadPlayerIds.length === 0) return
 		customReasonRef.current = ''
 		presetReasonRef.current = ''
+		countedRef.current = true
 		await UPClient.Actions.withPlayerDialogue('SWITCHING_PLAYERS', async () => {
 			const msg = tr.confirm(SM_Msgs.kick(msgTarget))
 			const result = await openDialog({
@@ -228,6 +231,7 @@ export function SquadMenuItems({
 							required={kickReasonRequired}
 							squadName={squad.squadName}
 						/>
+						<CountActionCheckbox countedRef={countedRef} />
 					</div>
 				),
 				buttons: [{ id: 'confirm', label: msg.confirmLabel }],
@@ -240,7 +244,13 @@ export function SquadMenuItems({
 				customRef: customReasonRef,
 			})
 			if (!input) return
-			const res = await kickMutation.mutateAsync({ serverId, playerIds: squadPlayerIds, squadName: squad.squadName, ...input })
+			const res = await kickMutation.mutateAsync({
+				serverId,
+				playerIds: squadPlayerIds,
+				squadName: squad.squadName,
+				counted: countedRef.current,
+				...input,
+			})
 			if (res.code !== 'ok') {
 				toast.error(...tr.toast(SM_Msgs.kickFailed('msg' in res && res.msg ? res.msg : res.code)))
 				return
@@ -254,6 +264,7 @@ export function SquadMenuItems({
 		timeoutDurationRef.current = ''
 		customReasonRef.current = ''
 		presetReasonRef.current = ''
+		countedRef.current = true
 		await UPClient.Actions.withPlayerDialogue('SWITCHING_PLAYERS', async () => {
 			const msg = tr.confirm(SM_Msgs.timeout(msgTarget))
 			const result = await openDialog({
@@ -265,6 +276,7 @@ export function SquadMenuItems({
 						durationRef={timeoutDurationRef}
 						customReasonRef={customReasonRef}
 						presetReasonRef={presetReasonRef}
+						countedRef={countedRef}
 						maxTimeout={maxTimeout}
 						required={timeoutReasonRequired}
 						squadName={squad.squadName}
@@ -285,6 +297,7 @@ export function SquadMenuItems({
 				playerIds: squadPlayerIds,
 				durationText: timeoutDurationRef.current,
 				maxTimeout,
+				counted: countedRef.current,
 				squadName: squad.squadName,
 				...input,
 			})

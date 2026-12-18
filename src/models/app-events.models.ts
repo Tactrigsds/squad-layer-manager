@@ -74,6 +74,10 @@ const event = <T extends string, S extends z.ZodRawShape>(type: T, shape: S) => 
 const AppliedActionReasonSchema = AMS.AppliedReasonSchema
 export type AppliedActionReason = AMS.AppliedReason
 
+// on every admin action against players: whether whoever took the action meant it to count against them (see
+// admin-incidents.models.ts)
+const countedShape = { counted: z.boolean() }
+
 // Who a warn was aimed at. The targets alone cannot say, since a squad warn and a warn to players picked one by one
 // both name several players. `leaderId` is the squad leader when the warn was sent. Absent on warns recorded before
 // this was introduced.
@@ -91,6 +95,7 @@ export const WarnScopeSchema = z.discriminatedUnion('type', [
 export type WarnScope = z.infer<typeof WarnScopeSchema>
 
 export const PlayerWarnedSchema = event('PLAYER_WARNED', {
+	...countedShape,
 	message: z.string(),
 	// the players this warn action targeted (eos ids)
 	targets: z.array(SM.PlayerIdSchema),
@@ -112,6 +117,7 @@ export const SquadDisbandedSchema = event('SQUAD_DISBANDED', {
 export type SquadDisbanded = z.infer<typeof SquadDisbandedSchema>
 
 export const PlayerRemovedFromSquadSchema = event('PLAYER_REMOVED_FROM_SQUAD', {
+	...countedShape,
 	targets: z.array(SM.PlayerIdSchema),
 	reason: AppliedActionReasonSchema.optional(),
 })
@@ -122,6 +128,7 @@ export type TeamChangeForced = z.infer<typeof TeamChangeForcedSchema>
 
 // an admin killing players via a double forced team-switch. reason is the optional message shown to the players.
 export const PlayerKilledSchema = event('PLAYER_KILLED', {
+	...countedShape,
 	targets: z.array(SM.PlayerIdSchema),
 	reason: z.string().optional(),
 	// set when the reason came from a message shorthand
@@ -139,6 +146,7 @@ export type SquadRenamed = z.infer<typeof SquadRenamedSchema>
 
 // pure-audit actions with no attributable server event
 export const CommanderDemotedSchema = event('COMMANDER_DEMOTED', {
+	...countedShape,
 	target: SM.PlayerIdSchema,
 	reason: AppliedActionReasonSchema.optional(),
 })
@@ -165,6 +173,7 @@ export type RconCommandRun = z.infer<typeof RconCommandRunSchema>
 // a plain kick: the players are removed from the server and may rejoin immediately. A kick with an attached
 // timeout is PLAYER_TIMED_OUT instead.
 export const PlayerKickedSchema = event('PLAYER_KICKED', {
+	...countedShape,
 	targets: z.array(SM.PlayerIdSchema),
 	reason: AppliedActionReasonSchema.optional(),
 })
@@ -173,6 +182,7 @@ export type PlayerKicked = z.infer<typeof PlayerKickedSchema>
 // a kick with an attached timeout: the player is re-kicked on join from any SLM server until expiresAt.
 // enforcement kicks attribute their PLAYER_KICKED server events to this event (no per-enforcement app event).
 export const PlayerTimedOutSchema = event('PLAYER_TIMED_OUT', {
+	...countedShape,
 	target: SM.PlayerIdSchema,
 	timeoutId: z.string(),
 	durationMs: z.number(),

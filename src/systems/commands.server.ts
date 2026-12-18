@@ -1465,7 +1465,7 @@ const handlers: { [Id in CMD.CommandId]: (h: HandlerCtx, args: CMD.CommandArgs<I
 		const targetId = SM.PlayerIds.getPlayerId(target.ids)
 		const applied = CMD.applyResolvedReason('warn', args.shorthand, SquadServerActions.messageVars())
 		const message = AMS.renderAppliedReason(applied)
-		await SquadServerActions.warnPlayers(h.ctx, [targetId], message, ingameActor(h.sender), { reasonLabel: applied.label })
+		await SquadServerActions.warnPlayers(h.ctx, [targetId], message, ingameActor(h.sender), true, { reasonLabel: applied.label })
 		// echo the exact delivered text so the admin sees what the player got (preset labels are embedded in it)
 		await h.reply(CMD_Msgs.warned(target.ids.username, message))
 		return { code: 'ok' }
@@ -1544,7 +1544,7 @@ const handlers: { [Id in CMD.CommandId]: (h: HandlerCtx, args: CMD.CommandArgs<I
 		const applied = CMD.applyResolvedReason('warn', args.shorthand, SquadServerActions.messageVars({ squadName: squad.squadName }))
 		// squad warns carry the same @Squad tag the web squad warn box prepends
 		const message = AMS.renderAppliedReason(applied, { audienceTag: SM.squadWarnTag(squad) })
-		await SquadServerActions.warnPlayers(h.ctx, targetIds, message, ingameActor(h.sender), {
+		await SquadServerActions.warnPlayers(h.ctx, targetIds, message, ingameActor(h.sender), true, {
 			reasonLabel: applied.label,
 			audience: { type: 'squad', squad: { teamId: squad.teamId, squadId: squad.squadId, squadName: squad.squadName } },
 		})
@@ -1565,6 +1565,7 @@ const handlers: { [Id in CMD.CommandId]: (h: HandlerCtx, args: CMD.CommandArgs<I
 			h.ctx,
 			[SM.PlayerIds.getPlayerId(target.ids)],
 			ingameActor(h.sender),
+			true,
 			reason,
 			applied?.label,
 		)
@@ -1581,7 +1582,7 @@ const handlers: { [Id in CMD.CommandId]: (h: HandlerCtx, args: CMD.CommandArgs<I
 		const applied =
 			args.shorthand && CMD.applyResolvedReason('kill', args.shorthand, SquadServerActions.messageVars({ squadName: squad.squadName }))
 		const reason = applied && AMS.renderAppliedReason(applied)
-		await SquadServerActions.killPlayersAction(h.ctx, targetIds, ingameActor(h.sender), reason, applied?.label)
+		await SquadServerActions.killPlayersAction(h.ctx, targetIds, ingameActor(h.sender), true, reason, applied?.label)
 		await h.reply(CMD_Msgs.killedSquad(squadSubjectLabel(h, squad.squadName, players.length), applied?.label))
 		return { code: 'ok' }
 	},
@@ -1596,6 +1597,7 @@ const handlers: { [Id in CMD.CommandId]: (h: HandlerCtx, args: CMD.CommandArgs<I
 			h.ctx,
 			[SM.PlayerIds.getPlayerId(target.ids)],
 			ingameActor(h.sender),
+			true,
 			applied || undefined,
 		)
 		await h.reply(CMD_Msgs.removedFromSquad(target.ids.username, applied?.label))
@@ -1623,6 +1625,7 @@ const handlers: { [Id in CMD.CommandId]: (h: HandlerCtx, args: CMD.CommandArgs<I
 			h.ctx,
 			SM.PlayerIds.getPlayerId(target.ids),
 			ingameActor(h.sender),
+			true,
 			applied || undefined,
 		)
 		await h.reply(CMD_Msgs.demoted(target.ids.username, applied?.label))
@@ -1637,17 +1640,24 @@ const handlers: { [Id in CMD.CommandId]: (h: HandlerCtx, args: CMD.CommandArgs<I
 	},
 
 	kick: async (h, args) => {
-		return await executeKick(h, [args.player], args.shorthand, args.player.ids.username)
+		return await executeKick(h, [args.player], args.shorthand, !args.uncounted, args.player.ids.username)
 	},
 
 	kickSquad: async (h, args) => {
 		const { squad, players } = args.squad
 		if (players.length === 0) return await h.error('empty-squad', h.ctx.tr.text(CMD_Msgs.squadHasNoPlayers(squad.squadName)))
-		return await executeKick(h, players, args.shorthand, squadSubjectLabel(h, squad.squadName, players.length), squad.squadName)
+		return await executeKick(
+			h,
+			players,
+			args.shorthand,
+			!args.uncounted,
+			squadSubjectLabel(h, squad.squadName, players.length),
+			squad.squadName,
+		)
 	},
 
 	timeout: async (h, args) => {
-		return await executeTimeout(h, [args.player], args.duration, args.shorthand, args.player.ids.username)
+		return await executeTimeout(h, [args.player], args.duration, args.shorthand, !args.uncounted, args.player.ids.username)
 	},
 
 	timeoutSquad: async (h, args) => {
@@ -1658,6 +1668,7 @@ const handlers: { [Id in CMD.CommandId]: (h: HandlerCtx, args: CMD.CommandArgs<I
 			players,
 			args.duration,
 			args.shorthand,
+			!args.uncounted,
 			squadSubjectLabel(h, squad.squadName, players.length),
 			squad.squadName,
 		)
@@ -1818,6 +1829,7 @@ async function executeKick(
 	h: HandlerCtx,
 	targets: SM.Player[],
 	resolvedReason: CMD.ResolvedReasonArg | undefined,
+	counted: boolean,
 	subjectLabel: string,
 	squadName?: string,
 ): Promise<HandlerResult> {
@@ -1830,6 +1842,7 @@ async function executeKick(
 		h.ctx,
 		targets.map((t) => SM.PlayerIds.getPlayerId(t.ids)),
 		ingameActor(h.sender),
+		counted,
 		reason || undefined,
 	)
 	await h.reply(CMD_Msgs.kicked(subjectLabel, reason?.label))
@@ -1842,6 +1855,7 @@ async function executeTimeout(
 	targets: SM.RecentPlayer[],
 	durationMs: number,
 	resolvedReason: CMD.ResolvedReasonArg | undefined,
+	counted: boolean,
 	subjectLabel: string,
 	squadName?: string,
 ): Promise<HandlerResult> {
@@ -1857,7 +1871,7 @@ async function executeTimeout(
 	const skipped: string[] = []
 	let lastErrMsg = ''
 	for (const target of targets) {
-		const res = await Timeouts.kickWithTimeout(h.ctx, { target, durationMs, actor: ingameActor(h.sender), reason })
+		const res = await Timeouts.kickWithTimeout(h.ctx, { target, durationMs, actor: ingameActor(h.sender), counted, reason })
 		if (res.code === 'err:already-timed-out') {
 			skipped.push(target.ids.username ?? SM.PlayerIds.getPlayerId(target.ids))
 			lastErrMsg = res.msg

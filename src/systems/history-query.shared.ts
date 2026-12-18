@@ -84,7 +84,7 @@ export const COMBAT_EXPRS = {
 
 // the admin actions taken against players in a match, counted as the action timeline counts them
 export const incidentsOfMatch = (matchId: E.SQL | E.AnyColumn) =>
-	sql`(SELECT count(*) FROM ${ai} WHERE ${ai.matchId} = ${matchId} AND ${inJsonSet(ai.kind, AINC.COUNTED_KINDS)})`
+	sql`(SELECT count(*) FROM ${ai} WHERE ${ai.matchId} = ${matchId} AND ${ai.counted} = 1 AND ${inJsonSet(ai.kind, AINC.COUNTED_KINDS)})`
 
 export type QueryError =
 	| { code: 'err:invalid-query'; message: string }
@@ -1059,6 +1059,7 @@ export type ResolvedIncidentFilter = Omit<HQ.IncidentFilter, 'actionBy'> & { act
 export function incidentCond(bounds: Bounds, filter: ResolvedIncidentFilter, kinds: readonly AINC.IncidentKind[] = AINC.COUNTED_KINDS) {
 	const by = filter.actionByUserIds
 	return E.and(
+		E.eq(ai.counted, true),
 		inJsonSet(ai.kind, kinds),
 		bounds.serverIds ? inJsonSet(ai.serverId, bounds.serverIds) : undefined,
 		bounds.from !== undefined ? E.gte(ai.startTime, new Date(bounds.from)) : undefined,

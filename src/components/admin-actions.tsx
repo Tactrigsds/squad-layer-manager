@@ -189,7 +189,7 @@ function IncidentEntry(props: { incident: AINC.TimelineIncident }) {
 	const { incident } = props
 	const [expanded, setExpanded] = React.useState(false)
 	const outletKey = useOutletKey()
-	const counted = AINC.isCounted(incident.kind)
+	const counted = AINC.isCountedKind(incident.kind)
 	const admins = incident.actors.map((actor) => actor.name).join(', ')
 	return (
 		<li

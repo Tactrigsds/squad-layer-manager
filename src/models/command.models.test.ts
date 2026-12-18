@@ -442,13 +442,13 @@ describe('formatTriggerUsage', () => {
 	})
 
 	it("gives a plain trigger the command's own signature", () => {
-		expect(CMD.formatTriggerUsage('timeout', '!to')).toBe('!to <player> <duration> [shorthand|message]')
+		expect(CMD.formatTriggerUsage('timeout', '!to')).toBe('!to [-u|--uncounted] <player> <duration> [shorthand|message]')
 	})
 
 	it('follows the configured reason requirement', () => {
 		expect(CMD.formatTriggerUsage('kick', { string: '!k', args: '{{arg1}} {{rest}}' }, ['kick'])).toBe('!k <player> <shorthand|message>')
 		expect(CMD.formatTriggerUsage('kick', { string: '!k', args: '{{arg1}} {{rest}}' })).toBe('!k <player> [shorthand|message]')
-		expect(CMD.formatTriggerUsage('kick', '!kick', ['kick'])).toBe('!kick <player> <shorthand|message>')
+		expect(CMD.formatTriggerUsage('kick', '!kick', ['kick'])).toBe('!kick [-u|--uncounted] <player> <shorthand|message>')
 	})
 
 	// a default fills the arg when the word is left out, so the word itself is optional either way

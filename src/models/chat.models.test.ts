@@ -37,6 +37,7 @@ function warnAppEvent(targets: SM.PlayerId[], message = 'stop'): CHAT.AppFeedEve
 			instanceId: null,
 			message,
 			targets,
+			counted: true,
 		} satisfies AppEvents.PlayerWarned,
 	}
 }
@@ -233,6 +234,7 @@ describe('chat.models application-event collapse', () => {
 				causeId: null,
 				instanceId: null,
 				targets: ['eos-gone'],
+				counted: true,
 			} satisfies AppEvents.PlayerKicked,
 		}
 		CHAT.handleEvent(state, appEvent)

@@ -3,15 +3,18 @@ import React from 'react'
 import * as Templating from '@/lib/templating'
 import * as ZodUtils from '@/lib/zod-utils'
 import * as Zus from '@/lib/zustand'
+import * as AINC_Msgs from '@/messages/admin-incidents.messages'
 import * as AMS_Msgs from '@/messages/admin-message-shorthands.messages'
 import * as AMS from '@/models/admin-message-shorthands.models'
 import { tr } from '@/systems/messages.client'
 import * as SettingsClient from '@/systems/settings.client'
 
 import ComboBox, { type ComboBoxHandle } from './combo-box/combo-box'
+import { Checkbox } from './ui/checkbox'
 import { Input } from './ui/input'
 import { Label } from './ui/label'
 import { useBlockDialogSubmit } from './ui/lazy-alert-dialog'
+import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
 
 const CUSTOM = '__custom__'
 
@@ -121,6 +124,26 @@ export function ReasonPicker(props: {
 				squadName={props.squadName}
 			/>
 		</div>
+	)
+}
+
+// whether a kick or timeout counts against the player. Writes to `countedRef`, which the dialog's confirm handler reads.
+export function CountActionCheckbox({ countedRef }: { countedRef: React.MutableRefObject<boolean> }) {
+	return (
+		<Tooltip help>
+			<TooltipTrigger asChild>
+				<label className="flex items-center gap-2 self-start text-sm">
+					<Checkbox
+						defaultChecked={countedRef.current}
+						onCheckedChange={(checked) => {
+							countedRef.current = checked
+						}}
+					/>
+					{tr.text(AINC_Msgs.countAction())}
+				</label>
+			</TooltipTrigger>
+			<TooltipContent className="max-w-xs">{tr.text(AINC_Msgs.countActionHint())}</TooltipContent>
+		</Tooltip>
 	)
 }
 
