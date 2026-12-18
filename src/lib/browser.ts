@@ -113,3 +113,29 @@ export function mediaQueryChanged$(query: string): Rx.Observable<boolean> {
 export function useCoarsePointer() {
 	return useMediaQuery('(pointer: coarse)')
 }
+
+function canScrollToward(el: HTMLElement, style: CSSStyleDeclaration, dx: number, dy: number): boolean {
+	if (dy !== 0 && /auto|scroll/.test(style.overflowY)) {
+		if (dy < 0 ? el.scrollTop > 0 : el.scrollTop + el.clientHeight < el.scrollHeight - 1) return true
+	}
+	if (dx !== 0 && /auto|scroll/.test(style.overflowX)) {
+		if (dx < 0 ? el.scrollLeft > 0 : el.scrollLeft + el.clientWidth < el.scrollWidth - 1) return true
+	}
+	return false
+}
+
+/**
+ * Stops wheel scrolling over `root` from reaching the page behind it. A wheel event passes through only when an
+ * element between its target and `root` can still scroll in its direction. Returns a cleanup function.
+ */
+export function containWheel(root: HTMLElement): () => void {
+	const onWheel = (e: WheelEvent) => {
+		for (let el = e.target as HTMLElement | null; el; el = el === root ? null : el.parentElement) {
+			if (canScrollToward(el, getComputedStyle(el), e.deltaX, e.deltaY)) return
+		}
+		e.preventDefault()
+	}
+	// non-passive so preventDefault takes effect
+	root.addEventListener('wheel', onWheel, { passive: false })
+	return () => root.removeEventListener('wheel', onWheel)
+}
