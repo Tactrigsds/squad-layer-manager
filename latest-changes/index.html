@@ -13,9 +13,9 @@ When the chosen plugin&#x27;s generator fails, takes too long or is not running,
 game. The source icon of a generated queue item names the plugin that generated it.</p>
 </li>
 <li>
-<p><strong>Added:</strong> Routine kicks and timeouts, such as kicking AFK players, can be left out of a player&#x27;s admin action counts.</p>
-<p>Clear <em>Counts toward admin actions</em> on a message shorthand, or in the kick or timeout dialog, or add <code>--uncounted</code> to
-an in-game kick or timeout command. The action still appears on the player&#x27;s timeline. The AFK Kicker&#x27;s kicks are
+<p><strong>Added:</strong> Routine kicks and timeouts, such as kicking AFK players, can be left out of a player&#x27;s admin incident counts.</p>
+<p>Clear <em>Counts as an incident</em> on a message shorthand, or in the kick or timeout dialog, or add <code>--uncounted</code> to
+an in-game kick or timeout command. The action still appears on the player&#x27;s incident timeline. The AFK Kicker&#x27;s kicks are
 always left out.</p>
 </li>
 <li>
@@ -25,6 +25,13 @@ always left out.</p>
 </li>
 <li>
 <p><strong>Changed:</strong> The history page&#x27;s player, user and event type filters pick one value by default. Click the button beside a filter to pick several. Click it again to go back to one, which keeps the first value picked.</p>
+</li>
+<li>
+<p><strong>Changed:</strong> A player&#x27;s details window splits server activity and admin incidents into two tabs. Server activity opens first.</p>
+<p>The <em>Admin Incidents</em> tab shows the incident counts for the chosen period, with the timeline under them, so the timeline
+no longer opens in place of the window. The tab&#x27;s label shows how many incidents fall in that period.</p>
+<p>Admin action counts are now called admin incidents throughout, including the history page&#x27;s column, its filter and
+its CSV exports, the <em>Counts as an incident</em> checkbox, and <code>/stalk</code>.</p>
 </li>
 <li>
 <p><strong>Changed:</strong> Repeat rules treat RAAS and FRAAS as one gamemode, <code>(F)RAAS</code>. A FRAAS layer now repeats a RAAS one, and <em>Target Values</em> offers <code>(F)RAAS</code> as a single entry.</p>
@@ -75,7 +82,7 @@ own line.</p>
 <p><strong>Breaking:</strong> A plugin of your own needs <code>apiVersion: &#x27;^5.0&#x27;</code> in its manifest, or SLM refuses to start it. A player&#x27;s <code>role</code> is now the full name Squad reports, such as <code>USA_Rifleman_01</code>, rather than the short name <code>Rifleman</code>. Events SLM recorded before this version keep the short name, so a plugin that reads <code>role</code> from past events must handle both forms.</p>
 </li>
 <li>
-<p><strong>Breaking:</strong> A plugin of your own that kicks players with <code>kickPlayers</code> or <code>tryKickPlayers</code> must pass <code>{ counted, reason }</code> in place of the reason. <code>counted: false</code> leaves the kick out of the players&#x27; admin action counts.</p>
+<p><strong>Breaking:</strong> A plugin of your own that kicks players with <code>kickPlayers</code> or <code>tryKickPlayers</code> must pass <code>{ counted, reason }</code> in place of the reason. <code>counted: false</code> leaves the kick out of the players&#x27; admin incident counts.</p>
 <p>Every kick, warn and other action against players now records whether it counts against them, and actions by plugins
 appear on the player&#x27;s timeline. The upgrade marks every earlier action by a plugin or by SLM as uncounted, and every
 earlier action by an admin as counted.</p>
