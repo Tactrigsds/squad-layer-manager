@@ -24,6 +24,12 @@ always left out.</p>
 <em>Grace warn interval</em> in the AFK Kicker&#x27;s settings.</p>
 </li>
 <li>
+<p><strong>Changed:</strong> On the history page, the types of events that SLM records start with <code>SLM_</code>, such as <code>SLM_PLAYER_TIMED_OUT</code>. The game server&#x27;s own event types keep their names, so no type names both an SLM action and a server event.</p>
+<p>A saved query keeps the results it had. A query that picked a type both had, such as <code>PLAYER_KICKED</code>, now lists
+<code>PLAYER_KICKED</code> and <code>SLM_PLAYER_KICKED</code>. An older link picks the new name for an SLM event type. In an older link,
+<code>PLAYER_KICKED</code>, <code>PLAYER_WARNED</code>, <code>MAP_SET</code>, <code>SQUAD_DISBANDED</code> and <code>SQUAD_RENAMED</code> now match only the server&#x27;s event.</p>
+</li>
+<li>
 <p><strong>Changed:</strong> The history page&#x27;s player, user and event type filters pick one value by default. Click the button beside a filter to pick several. Click it again to go back to one, which keeps the first value picked.</p>
 </li>
 <li>
@@ -79,7 +85,12 @@ own line.</p>
 <h2 id="for-operators" class="docs-heading">For operators<a href="#for-operators" class="docs-heading-link" aria-label="Link to this section" data-pagefind-ignore=""><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-link size-3.5" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg></a><a href="https://github.com/Tactrigsds/squad-layer-manager/blob/main/changes#for-operators" class="docs-heading-src" aria-label="View the source of this section" data-pagefind-ignore=""><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-code size-3.5" aria-hidden="true"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>source</a></h2>
 <ul>
 <li>
-<p><strong>Breaking:</strong> A plugin of your own needs <code>apiVersion: &#x27;^5.0&#x27;</code> in its manifest, or SLM refuses to start it. A player&#x27;s <code>role</code> is now the full name Squad reports, such as <code>USA_Rifleman_01</code>, rather than the short name <code>Rifleman</code>. Events SLM recorded before this version keep the short name, so a plugin that reads <code>role</code> from past events must handle both forms.</p>
+<p><strong>Breaking:</strong> A plugin or script of your own that matches an SLM app event by its <code>type</code> must use the new names. Every app event type starts with <code>SLM_</code>, such as <code>SLM_QUEUE_UPDATED</code> for <code>QUEUE_UPDATED</code>, and no app event shares a name with a server event. The upgrade renames the events SLM has already recorded.</p>
+<p><code>PLAYER_KICKED</code>, <code>PLAYER_WARNED</code>, <code>MAP_SET</code>, <code>SQUAD_DISBANDED</code> and <code>SQUAD_RENAMED</code> now name only the server event. The
+app event that SLM records for the same action is <code>SLM_PLAYER_KICKED</code>, and so on.</p>
+</li>
+<li>
+<p><strong>Breaking:</strong> A plugin of your own needs <code>apiVersion: &#x27;^6.0&#x27;</code> in its manifest, or SLM refuses to start it. In plugin API 6.0, a player&#x27;s <code>role</code> is the full name Squad reports, such as <code>USA_Rifleman_01</code>, rather than the short name <code>Rifleman</code>. Events SLM recorded before this version keep the short name, so a plugin that reads <code>role</code> from past events must handle both forms.</p>
 </li>
 <li>
 <p><strong>Breaking:</strong> A plugin of your own that kicks players with <code>kickPlayers</code> or <code>tryKickPlayers</code> must pass <code>{ counted, reason }</code> in place of the reason. <code>counted: false</code> leaves the kick out of the players&#x27; admin incident counts.</p>

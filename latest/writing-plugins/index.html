@@ -88,7 +88,7 @@ with a server half and no client half. <code>plugins/scoreboard</code> posts emb
 <span class="line"><span style="color:var(--shiki-foreground)">	id</span><span style="color:var(--shiki-token-keyword)">:</span><span style="color:var(--shiki-token-string-expression)"> &#x27;my-plugin&#x27;</span><span style="color:var(--shiki-token-punctuation)">,</span></span>
 <span class="line"><span style="color:var(--shiki-foreground)">	name</span><span style="color:var(--shiki-token-keyword)">:</span><span style="color:var(--shiki-token-string-expression)"> &#x27;My Plugin&#x27;</span><span style="color:var(--shiki-token-punctuation)">,</span></span>
 <span class="line"><span style="color:var(--shiki-foreground)">	version</span><span style="color:var(--shiki-token-keyword)">:</span><span style="color:var(--shiki-token-string-expression)"> &#x27;1.0.0&#x27;</span><span style="color:var(--shiki-token-punctuation)">,</span></span>
-<span class="line"><span style="color:var(--shiki-foreground)">	apiVersion</span><span style="color:var(--shiki-token-keyword)">:</span><span style="color:var(--shiki-token-string-expression)"> &#x27;^5.0&#x27;</span><span style="color:var(--shiki-token-punctuation)">,</span></span>
+<span class="line"><span style="color:var(--shiki-foreground)">	apiVersion</span><span style="color:var(--shiki-token-keyword)">:</span><span style="color:var(--shiki-token-string-expression)"> &#x27;^6.0&#x27;</span><span style="color:var(--shiki-token-punctuation)">,</span></span>
 <span class="line"><span style="color:var(--shiki-foreground)">	description</span><span style="color:var(--shiki-token-keyword)">:</span><span style="color:var(--shiki-token-string-expression)"> &#x27;One line, shown to admins in settings.&#x27;</span><span style="color:var(--shiki-token-punctuation)">,</span></span>
 <span class="line"><span style="color:var(--shiki-foreground)">	configSchema</span><span style="color:var(--shiki-token-keyword)">:</span><span style="color:var(--shiki-token-constant)"> z</span><span style="color:var(--shiki-token-function)">.object</span><span style="color:var(--shiki-foreground)">({</span></span>
 <span class="line"><span style="color:var(--shiki-foreground)">		greeting</span><span style="color:var(--shiki-token-keyword)">:</span><span style="color:var(--shiki-token-constant)"> z</span><span style="color:var(--shiki-token-function)">.string</span><span style="color:var(--shiki-foreground)">()</span><span style="color:var(--shiki-token-function)">.prefault</span><span style="color:var(--shiki-foreground)">(</span><span style="color:var(--shiki-token-string-expression)">&#x27;hello&#x27;</span><span style="color:var(--shiki-foreground)">)</span><span style="color:var(--shiki-token-function)">.describe</span><span style="color:var(--shiki-foreground)">(</span><span style="color:var(--shiki-token-string-expression)">&#x27;What the plugin answers with&#x27;</span><span style="color:var(--shiki-foreground)">)</span><span style="color:var(--shiki-token-punctuation)">,</span></span>
@@ -296,12 +296,12 @@ on any filter:</p>
 <p><code>addContributor</code> refuses a user who has never signed in to SLM with <code>err:unknown-user</code>, and one the filter already has
 with <code>err:already-exists</code>. The three writes answer <code>err:not-found</code> for a filter that does not exist, and
 <code>removeContributor</code> answers it for a contributor the filter does not have. <code>copyContributors</code> keeps the contributors
-the target already has. The audit log records a <code>FILTER_CONTRIBUTOR_CHANGED</code> naming your plugin for each contributor
+the target already has. The audit log records a <code>SLM_FILTER_CONTRIBUTOR_CHANGED</code> naming your plugin for each contributor
 added or removed.</p>
 <p>Every filter&#x27;s <code>owner</code> is one of <code>{ type: &#x27;slm-user&#x27;, userId }</code>, <code>{ type: &#x27;plugin&#x27;, pluginId }</code> or
 <code>{ type: &#x27;system&#x27; }</code>. A system-owned filter is one SLM itself created, such as a fresh install&#x27;s starting pool.</p>
 <p>Your writes are ordinary writes. Open editors update, the reference index rebuilds, and the audit log records a
-<code>FILTER_CHANGED</code> naming your plugin rather than a person. Writing the <code>filters</code> table through <code>slm/server/db</code> skips all
+<code>SLM_FILTER_CHANGED</code> naming your plugin rather than a person. Writing the <code>filters</code> table through <code>slm/server/db</code> skips all
 of that and leaves every open page stale until a restart.</p>
 <p>Owning a filter does not lock it. A plugin can write any filter, including one an admin made, and an admin with access
 can edit or delete one a plugin owns. Find your plugin&#x27;s filters with
@@ -357,9 +357,9 @@ them on any rotation:</p>
 <p><code>addContributor</code> refuses a user who has never signed in to SLM with <code>err:unknown-user</code>, and one the rotation already
 has with <code>err:already-exists</code>. The three writes answer <code>err:not-found</code> for a rotation that does not exist, and
 <code>removeContributor</code> answers it for a contributor the rotation does not have. <code>copyContributors</code> keeps the contributors
-the target already has. The audit log records a <code>ROTATION_CONTRIBUTOR_CHANGED</code> naming your plugin for each
+the target already has. The audit log records a <code>SLM_ROTATION_CONTRIBUTOR_CHANGED</code> naming your plugin for each
 contributor added or removed.</p>
-<p>Your writes are ordinary writes. Every open page updates, and the audit log records a <code>ROTATION_CHANGED</code> naming your
+<p>Your writes are ordinary writes. Every open page updates, and the audit log records a <code>SLM_ROTATION_CHANGED</code> naming your
 plugin rather than a person. Writing the <code>rotations</code> table through <code>slm/server/db</code> skips all of that.</p>
 <p>An admin editing a rotation&#x27;s items works on a shared draft. New items from <code>update</code> are saved through that draft, so
 the admins editing it see them. While the draft holds edits nobody has saved, <code>update</code> refuses new items with
@@ -400,7 +400,7 @@ reads and writes the same rulesets admins pick in the pool configuration and the
 <p><code>save</code> creates a ruleset, or replaces the one with the same id. A ruleset SLM made for a server when the server was
 created stays that server&#x27;s. <code>remove</code> refuses a ruleset that a server or rotation still uses, with
 <code>err:repeat-ruleset-in-use</code>. <code>setForServer</code> refuses an id that names no ruleset, with <code>err:unknown-repeat-ruleset</code>.
-The audit log records each write as a <code>SETTINGS_UPDATED</code> naming your plugin.</p>
+The audit log records each write as a <code>SLM_SETTINGS_UPDATED</code> naming your plugin.</p>
 <h2 id="settings" class="docs-heading">Settings<a href="#settings" class="docs-heading-link" aria-label="Link to this section" data-pagefind-ignore=""><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-link size-3.5" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg></a><a href="https://github.com/Tactrigsds/squad-layer-manager/blob/main/docs/developers/writing_plugins.md#settings" class="docs-heading-src" aria-label="View the source of this section" data-pagefind-ignore=""><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-code size-3.5" aria-hidden="true"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>source</a></h2>
 <p><code>slm/systems/settings</code> reads and writes SLM&#x27;s global settings and each server&#x27;s settings. A server&#x27;s settings are
 the ones every signed-in user sees, so its connection details are left out, and cannot be written.</p>
@@ -417,7 +417,7 @@ the ones every signed-in user sees, so its connection details are left out, and 
 <code>updateServer</code> writes a server whether or not it is running, and refuses an id that names no server with
 <code>err:server-not-found</code>. A write is
 checked the way the settings pages check one, and refused with <code>err:invalid-settings</code> and the reason when it does
-not fit. The audit log records each write as a <code>SETTINGS_UPDATED</code> naming your plugin.</p>
+not fit. The audit log records each write as a <code>SLM_SETTINGS_UPDATED</code> naming your plugin.</p>
 <h2 id="layer-queries" class="docs-heading">Layer queries<a href="#layer-queries" class="docs-heading-link" aria-label="Link to this section" data-pagefind-ignore=""><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-link size-3.5" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg></a><a href="https://github.com/Tactrigsds/squad-layer-manager/blob/main/docs/developers/writing_plugins.md#layer-queries" class="docs-heading-src" aria-label="View the source of this section" data-pagefind-ignore=""><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-code size-3.5" aria-hidden="true"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>source</a></h2>
 <p><code>slm/systems/layer-queries</code> searches SLM&#x27;s list of every known layer given a set of constraints, checks queue items against constraints, and
 generates votes. The module runs the same query code and layer engine as the layer picker and queue warnings in the
@@ -590,7 +590,7 @@ nothing to add. Its result is always a valid result.</p>
 
 <div class="docs-table"><table><thead><tr><th>Setting</th><th>Generator that runs</th></tr></thead><tbody><tr><td><code>{ type: &#x27;auto&#x27; }</code>, the default</td><td>the plugin&#x27;s, when it is the only plugin with a generator for the server; else SLM&#x27;s</td></tr><tr><td><code>{ type: &#x27;builtin&#x27; }</code></td><td>SLM&#x27;s</td></tr><tr><td><code>{ type: &#x27;plugin&#x27;, pluginId }</code></td><td>that plugin&#x27;s, while it has one registered for the server; else SLM&#x27;s</td></tr></tbody></table></div>
 <p><code>LayerGeneration.owner(ctx)</code> returns the generator that runs now for your server, and why.</p>
-<p>SLM generates the queue item with its own generator, records a <code>LAYER_GENERATOR_FAILED</code> event and warns the admins
+<p>SLM generates the queue item with its own generator, records a <code>SLM_LAYER_GENERATOR_FAILED</code> event and warns the admins
 in game when the plugin&#x27;s generator:</p>
 <ul>
 <li>throws</li>
@@ -793,7 +793,7 @@ reason while the run waits. A run still blocked when its <code>catchUp</code> wi
 your plugin or the run&#x27;s server stops. The signal is on both <code>run.signal</code> and the run&#x27;s ctx, so SLM calls that take
 the ctx stop with it. Pass it to your own waits too, and let the abort be thrown:</p>
 <ul>
-<li>A cancelled run that stops by throwing the abort is recorded as <code>SCHEDULED_JOB_CANCELLED</code>. One that finishes anyway
+<li>A cancelled run that stops by throwing the abort is recorded as <code>SLM_SCHEDULED_JOB_CANCELLED</code>. One that finishes anyway
 is recorded as it finished, and one that throws something else fails without a retry.</li>
 <li>A run that outlasts its <code>timeout</code> and throws the abort fails, and is retried within <code>catchUp</code>.</li>
 <li>A run still going 10 seconds after its signal aborted is abandoned. It fails, and its job can run again while the
@@ -807,7 +807,7 @@ again after SLM stops partway through it, or after a block, so make it safe to r
 <p>Admins see each job under your plugin in settings: when it next runs, what a blocked run waits for, how its last run
 went, and the pending runs it has scheduled. They can run any of them now, cancel a pending run, or stop a running one. A run started by
 hand that returns <code>blocked</code> is not left waiting: the admin is shown the reason, and a scheduled run stays as it was. A run that finally fails is recorded as
-<code>SCHEDULED_JOB_FAILED</code>. A successful run is recorded as <code>SCHEDULED_JOB_SUCCESS</code> when an admin ran it by hand, and
+<code>SLM_SCHEDULED_JOB_FAILED</code>. A successful run is recorded as <code>SLM_SCHEDULED_JOB_SUCCESS</code> when an admin ran it by hand, and
 every time when the job sets <code>logSuccess: true</code>. A <code>server</code> job&#x27;s events also appear in that server&#x27;s activity feed.</p>
 <h2 id="permissions" class="docs-heading">Permissions<a href="#permissions" class="docs-heading-link" aria-label="Link to this section" data-pagefind-ignore=""><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-link size-3.5" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg></a><a href="https://github.com/Tactrigsds/squad-layer-manager/blob/main/docs/developers/writing_plugins.md#permissions" class="docs-heading-src" aria-label="View the source of this section" data-pagefind-ignore=""><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-code size-3.5" aria-hidden="true"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>source</a></h2>
 <p>Every procedure and command declares its access, and the host checks it before the handler runs:</p>
@@ -1284,7 +1284,7 @@ in <code>errored</code> with the reason shown in settings. SLM keeps running.</p
 <p><strong>Uninstalling leaves your data.</strong> The plugin&#x27;s row and its tables survive so that reinstalling restores an
 admin&#x27;s settings. Admins delete leftovers explicitly from the settings page.</p>
 <p><strong>Raw rcon commands are audited.</strong> <code>SquadRcon.execute(sctx, command)</code> runs any rcon command and returns the server&#x27;s
-reply. The audit log and the activity feed record each one as an <code>RCON_COMMAND_RUN</code> naming your plugin. Use the typed
+reply. The audit log and the activity feed record each one as an <code>SLM_RCON_COMMAND_RUN</code> naming your plugin. Use the typed
 functions where one exists: they parse the reply and record a more specific event.</p>
 <p><strong>Game server reads come from a cache.</strong> <code>getTeams</code>, <code>getServerInfo</code>, <code>getLayerStatus</code> and <code>getPlayer</code> in
 <code>slm/systems/squad-rcon</code> answer from what SLM last polled, so calling them often adds no RCON traffic. To act on a

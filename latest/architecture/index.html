@@ -365,7 +365,7 @@ when access is held, so its hooks and queries never run for a user who would be 
 rendered and is only disabled reads <code>RbacClient.useAccess</code> instead. Both take a procedure path, a page, or a
 requirement of their own.</p>
 <p>The middleware answers a refused call with the denial as its output, and records a refused mutation as a
-<code>PERMISSION_DENIED</code> app event. A refused stream yields the denial and holds, rather than ending, because the client
+<code>SLM_PERMISSION_DENIED</code> app event. A refused stream yields the denial and holds, rather than ending, because the client
 resubscribes to a stream that ends. An open stream is re-checked whenever the caller&#x27;s permissions are invalidated:
 losing access replaces what it sends with the denial, and regaining it ends the stream so the resubscription
 succeeds. The client&#x27;s type for each checked procedure includes the denial (<code>PA.ClientRouter</code>), so every caller has
@@ -683,7 +683,7 @@ requirement: adding a contributor depends on the rotation&#x27;s owner.</li>
 <code>deleteRotation</code>, <code>cloneRotation</code>, <code>addContributor</code>, ...). The orpc router and the plugin API
 (<code>plugin-api/systems/rotation.ts</code>) call the same functions, so a plugin&#x27;s write lands the way an admin&#x27;s does. Each
 write runs its read-modify-write in a transaction, then emits the mutation and records an app event
-(<code>ROTATION_CHANGED</code>, <code>ROTATION_CONTRIBUTOR_CHANGED</code>) against its actor.</li>
+(<code>SLM_ROTATION_CHANGED</code>, <code>SLM_ROTATION_CONTRIBUTOR_CHANGED</code>) against its actor.</li>
 <li><strong>Change streams.</strong> <code>rotationMutation$</code> carries every committed write. Clients subscribe to <code>watchChanges</code> for
 summaries of every change and to <code>watchRotation</code> for one rotation in full. <code>watchChanges</code> opens with <code>subscribed</code> on
 every subscription, so a client that reconnects refetches what it missed.</li>
@@ -706,7 +706,8 @@ to the rotation. Fields outside the draft save as soon as they change.</li>
 <li><strong>server events</strong> are SLM&#x27;s domain events derived from game server input (<code>NEW_GAME</code>, <code>PLAYER_CONNECTED</code>,
 <code>MAP_SET</code>). High volume, low level.</li>
 <li><strong>app events</strong> (<code>app-events.models.ts</code>) are SLM&#x27;s <strong>audit log</strong>: one entry per user- or system-initiated action,
-with an actor and a <code>causeId</code> naming the app event that caused this one. A server event&#x27;s <code>source</code> can point back
+with an actor and a <code>causeId</code> naming the app event that caused this one. Every app event type starts with <code>SLM_</code>,
+so no app event shares a type with a server event (<code>drizzle/enums.ts</code> checks it). A server event&#x27;s <code>source</code> can point back
 at the app event that caused it, which is what lets a warnAll&#x27;s N <code>PLAYER_WARNED</code> events collapse into one
 readable feed entry.</li>
 <li><strong>pending events</strong> (<code>pending-events.models.ts</code>) is the <strong>state machine that produces server events</strong> out of raw
