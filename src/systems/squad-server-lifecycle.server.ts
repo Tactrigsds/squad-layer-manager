@@ -779,8 +779,8 @@ const loadSavedEvents = Instr.spanOp('loadSavedEvents', { module }, async (ctx: 
 
 	const appEventRows = lastMatch ? DB.all(ctx, Q.appEventsOf({ matchId: lastMatch.id })) : []
 	// this buffer is the feed, so it has to hold what the live path would have pushed -- not every row the audit
-	// log kept. Without the isFeedVisible filter an audit-only event (a queue-driven MAP_SET) reappears as its own
-	// feed entry after a restart, duplicating the QUEUE_UPDATED it was folded into.
+	// log kept. Without the isFeedVisible filter an audit-only event (a queue-driven SLM_MAP_SET) reappears as its own
+	// feed entry after a restart, duplicating the SLM_QUEUE_UPDATED it was folded into.
 	server.emittedAppEvents = AppEvents.fromRows({ ...ctx, log: SquadServer.log }, appEventRows, 'the live feed backfill').filter(
 		AppEvents.isFeedVisible,
 	)

@@ -27,7 +27,7 @@ function warnAppEvent(targets: SM.PlayerId[], message = 'stop'): CHAT.AppFeedEve
 	return {
 		type: 'APP_EVENT',
 		appEvent: {
-			type: 'PLAYER_WARNED',
+			type: 'SLM_PLAYER_WARNED',
 			id: 'app-1',
 			time: 100,
 			actor: { type: 'slm-user', userId: 1n },
@@ -99,7 +99,7 @@ describe('chat.models application-event collapse', () => {
 		const appEvent: CHAT.AppFeedEvent = {
 			type: 'APP_EVENT',
 			appEvent: {
-				type: 'TEAM_CHANGE_FORCED',
+				type: 'SLM_TEAM_CHANGE_FORCED',
 				id: 'app-1',
 				time: 100,
 				actor: { type: 'slm-user', userId: 1n },
@@ -129,14 +129,14 @@ describe('chat.models application-event collapse', () => {
 		expect(entry.targetPlayers.map((p) => p.ids.eos)).toEqual(['eos-1'])
 	})
 
-	// a queue save renders the next layer itself, so its MAP_SET server event must fold into the QUEUE_UPDATED rather
+	// a queue save renders the next layer itself, so its MAP_SET server event must fold into the SLM_QUEUE_UPDATED rather
 	// than trailing it as a redundant "Next layer set to X" line
-	it('collapses a queue-driven MAP_SET into its QUEUE_UPDATED entry', () => {
+	it('collapses a queue-driven MAP_SET into its SLM_QUEUE_UPDATED entry', () => {
 		const state = seededState([makePlayer('eos-1')])
 		const queueUpdated: CHAT.AppFeedEvent = {
 			type: 'APP_EVENT',
 			appEvent: {
-				type: 'QUEUE_UPDATED',
+				type: 'SLM_QUEUE_UPDATED',
 				id: 'app-q',
 				time: 100,
 				actor: { type: 'slm-user', userId: 1n },
@@ -172,7 +172,7 @@ describe('chat.models application-event collapse', () => {
 		const appEvent: CHAT.AppFeedEvent = {
 			type: 'APP_EVENT',
 			appEvent: {
-				type: 'SQUAD_DISBANDED',
+				type: 'SLM_SQUAD_DISBANDED',
 				id: 'app-1',
 				time: 100,
 				actor: { type: 'system' },
@@ -198,7 +198,7 @@ describe('chat.models application-event collapse', () => {
 		const appEvent: CHAT.AppFeedEvent = {
 			type: 'APP_EVENT',
 			appEvent: {
-				type: 'QUEUE_UPDATED',
+				type: 'SLM_QUEUE_UPDATED',
 				id: 'app-q',
 				time: 100,
 				actor: { type: 'ingame-user', playerId: 'eos-1' },
@@ -225,7 +225,7 @@ describe('chat.models application-event collapse', () => {
 		const appEvent: CHAT.AppFeedEvent = {
 			type: 'APP_EVENT',
 			appEvent: {
-				type: 'PLAYER_KICKED',
+				type: 'SLM_PLAYER_KICKED',
 				id: 'app-k',
 				time: 100,
 				actor: { type: 'ingame-user', playerId: 'eos-gone' },
@@ -248,7 +248,7 @@ describe('chat.models application-event collapse', () => {
 describe('mergeAppEvents', () => {
 	const appEvent = (id: string, time: number): AppEvents.AppEvent =>
 		({
-			type: 'MATCH_ENDED',
+			type: 'SLM_MATCH_ENDED',
 			id,
 			time,
 			actor: { type: 'system' },

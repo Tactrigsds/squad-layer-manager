@@ -94,7 +94,7 @@ describe('plugin host', () => {
 
 		const audited = readRows<{ actorUserId: string | null; changes: string }>(
 			`SELECT actorUserId, json_extract(data, '$.json.changes') AS changes FROM appEvents
-			 WHERE type = 'PLUGIN_SETTINGS_UPDATED' AND json_extract(data, '$.json.pluginId') = 'teamkill-warns' ORDER BY rowid`,
+			 WHERE type = 'SLM_PLUGIN_SETTINGS_UPDATED' AND json_extract(data, '$.json.pluginId') = 'teamkill-warns' ORDER BY rowid`,
 		).map((r) => ({ actorUserId: r.actorUserId, changes: JSON.parse(r.changes) }))
 		expect(audited).toHaveLength(3)
 		expect(audited.every((r) => r.actorUserId !== null)).toBe(true)
@@ -165,11 +165,11 @@ describe('plugin host', () => {
 		const kicks = await app.waitFor(
 			() => {
 				const rows = readRows<{ id: string; actorPluginId: string | null }>(
-					`SELECT id, actorPluginId FROM appEvents WHERE type = 'PLAYER_KICKED'`,
+					`SELECT id, actorPluginId FROM appEvents WHERE type = 'SLM_PLAYER_KICKED'`,
 				)
 				return rows.length > 0 ? rows : undefined
 			},
-			{ label: 'the PLAYER_KICKED app event' },
+			{ label: 'the SLM_PLAYER_KICKED app event' },
 		)
 		expect(kicks.map((k) => k.actorPluginId)).toEqual(['afk-kicker'])
 		const kicked = readRows<{ value: string }>(
@@ -186,7 +186,7 @@ describe('plugin host', () => {
 	it('scheduled-commands runs each task as a job: at round end, at match start, and on Run now', async () => {
 		const runs = () =>
 			readRows<{ command: string; matchId: number; actorPluginId: string | null }>(
-				`SELECT json_extract(data, '$.json.command') AS command, matchId, actorPluginId FROM appEvents WHERE type = 'RCON_COMMAND_RUN'`,
+				`SELECT json_extract(data, '$.json.command') AS command, matchId, actorPluginId FROM appEvents WHERE type = 'SLM_RCON_COMMAND_RUN'`,
 			)
 		const runOf = (command: string) => runs().find((r) => r.command === command)
 		const runStartingWith = (prefix: string) => runs().find((r) => r.command.startsWith(prefix))

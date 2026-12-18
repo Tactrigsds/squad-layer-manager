@@ -211,7 +211,7 @@ export type EventIcon = (typeof EVENT_ICONS)[number]
 // including the plugin's name as the prefix, so the feed stays one consistent surface.
 export type EventRendering = { icon?: EventIcon; content: React.ReactNode }
 
-/** The fields of a PLUGIN_EVENT a renderer is given. `payload` is the plugin's own shape, so it casts. */
+/** The fields of a SLM_PLUGIN_EVENT a renderer is given. `payload` is the plugin's own shape, so it casts. */
 export type PluginEventView = {
 	name: string
 	payload: unknown

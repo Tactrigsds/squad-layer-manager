@@ -55,9 +55,9 @@ type FailedEvent = { pluginId: string; reason: string; detail?: string; queueIte
 
 async function failureFor(queueItemId: string) {
 	return await app.waitFor(
-		() => Inspect.appEventData<FailedEvent>(app, 'LAYER_GENERATOR_FAILED').find((e) => e.queueItemId === queueItemId),
+		() => Inspect.appEventData<FailedEvent>(app, 'SLM_LAYER_GENERATOR_FAILED').find((e) => e.queueItemId === queueItemId),
 		{
-			label: `the LAYER_GENERATOR_FAILED event for ${queueItemId}`,
+			label: `the SLM_LAYER_GENERATOR_FAILED event for ${queueItemId}`,
 		},
 	)
 }
@@ -132,7 +132,7 @@ describe('plugin layer generators', () => {
 		const chosen = await generateQueueItem(app)
 		expect(chosen).toMatchObject({ layerId: LAYERS.skorpoRaas, source: { type: 'generated', pluginId: 'greeter' } })
 		// a failure is recorded only against a plugin the setting chose
-		expect(Inspect.appEventData<FailedEvent>(app, 'LAYER_GENERATOR_FAILED').map((e) => e.queueItemId)).not.toContain(contested.itemId)
+		expect(Inspect.appEventData<FailedEvent>(app, 'SLM_LAYER_GENERATOR_FAILED').map((e) => e.queueItemId)).not.toContain(contested.itemId)
 	})
 
 	it("generates with SLM's own generator once the chosen plugin stops", async () => {

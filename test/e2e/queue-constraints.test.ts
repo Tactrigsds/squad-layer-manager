@@ -407,8 +407,8 @@ test.describe('queue item constraints', () => {
 
 	test('records the broken filter, and lets a writer without force-write add a layer past it', async () => {
 		await app.waitFor(
-			() => appEventData<{ filterId: string }>(app, 'FILTER_BROKEN').some((event) => event.filterId === BROKEN_POOL) || null,
-			{ label: 'the FILTER_BROKEN event for the seeded filter' },
+			() => appEventData<{ filterId: string }>(app, 'SLM_FILTER_BROKEN').some((event) => event.filterId === BROKEN_POOL) || null,
+			{ label: 'the SLM_FILTER_BROKEN event for the seeded filter' },
 		)
 		await arrange({
 			layerQueue: queue(LAYERS.gorodokRaas),

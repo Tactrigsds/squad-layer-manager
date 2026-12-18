@@ -105,7 +105,7 @@ describe('in-game admin commands', () => {
 		})
 		expect(app.emu.world.fogOfWar).toBe('off')
 		expect(app.emu.rcon.commandLog.some((c) => c.body.startsWith('AdminBroadcast ') && /Fog of War is disabled/i.test(c.body))).toBe(true)
-		expect(appEventTypes(app, latestMatch(app).id)).toContain('FOG_OF_WAR_TOGGLED')
+		expect(appEventTypes(app, latestMatch(app).id)).toContain('SLM_FOG_OF_WAR_TOGGLED')
 	})
 
 	it('starts a vote from admin chat, broadcasting the choices in game', async () => {
@@ -163,7 +163,7 @@ describe('in-game admin commands', () => {
 		const newMatchId = await app.waitFor(() => (latestMatch(app).id !== oldMatchId ? latestMatch(app).id : undefined), {
 			label: 'the new match',
 		})
-		await app.waitFor(() => appEventTypes(app, newMatchId).includes('VOTE_STARTED') || undefined, {
+		await app.waitFor(() => appEventTypes(app, newMatchId).includes('SLM_VOTE_STARTED') || undefined, {
 			label: 'the vote autostarted',
 		})
 
@@ -208,7 +208,7 @@ describe('in-game admin commands', () => {
 
 		const startRes = await orpc.vote.startVote({ serverId: app.serverId, kind: 'layer', itemId: savedQueue(app)[0].itemId })
 		expect(startRes.code).toBe('ok')
-		expect(appEventTypes(app, newMatchId).filter((t) => t === 'VOTE_STARTED')).toHaveLength(1)
+		expect(appEventTypes(app, newMatchId).filter((t) => t === 'SLM_VOTE_STARTED')).toHaveLength(1)
 
 		await rearrange(app, {
 			serverSettings: (s) => {
@@ -350,8 +350,8 @@ describe('votes from chat', () => {
 		expect(ended.body).toMatch(/\[WINNER\] not sure/)
 
 		const types = appEventTypes(app)
-		expect(types).toContain('VOTE_STARTED')
-		expect(types).toContain('VOTE_ENDED')
+		expect(types).toContain('SLM_VOTE_STARTED')
+		expect(types).toContain('SLM_VOTE_ENDED')
 		expect(savedQueue(app)).toEqual(queueBefore)
 	})
 
@@ -443,7 +443,7 @@ describe('battlemetrics notes', () => {
 			new RegExp(`^Note by .*test_admin_player \\(Steam ${ADMIN_STEAM_ID}\\) via SLM:\nmic spam in local, twice$`),
 		)
 		expect(posted.shared).toBe(true)
-		expect(appEventTypes(app)).toContain('PLAYER_NOTE_ADDED')
+		expect(appEventTypes(app)).toContain('SLM_PLAYER_NOTE_ADDED')
 	})
 
 	it('lists only the notes every admin may read, newest first, crediting whoever wrote them', async () => {
@@ -565,7 +565,7 @@ describe('battlemetrics notes', () => {
 			expect(await orpc.battlemetrics.addNote({ playerIds: [target.eos], note: 'back to the org' })).toMatchObject({ code: 'ok' })
 			expect(notesOnTarget().at(-1)?.userName).not.toBe(BM_USER)
 			const events = appEventTypes(app)
-			expect(events).toContain('USER_ACCOUNT_CHANGED')
+			expect(events).toContain('SLM_USER_ACCOUNT_CHANGED')
 		})
 	})
 })
@@ -810,11 +810,11 @@ describe('teamswaps', () => {
 		})
 		expect(held.teamId).toBe(2)
 
-		// draining the queue and forcing the switch are one action, and log one event. A TEAM_CHANGE_FORCED
-		// beside the execution's TEAMSWAPS_UPDATED says the same thing twice in the activity feed.
+		// draining the queue and forcing the switch are one action, and log one event. A SLM_TEAM_CHANGE_FORCED
+		// beside the execution's SLM_TEAMSWAPS_UPDATED says the same thing twice in the activity feed.
 		const eventTypes = appEventTypes(app, latestMatch(app).id)
-		expect(eventTypes).toContain('TEAMSWAPS_UPDATED')
-		expect(eventTypes).not.toContain('TEAM_CHANGE_FORCED')
+		expect(eventTypes).toContain('SLM_TEAMSWAPS_UPDATED')
+		expect(eventTypes).not.toContain('SLM_TEAM_CHANGE_FORCED')
 
 		// and the one event still claims the team changes it caused, so they fold into it rather than reading
 		// as a player switching sides on their own
@@ -823,7 +823,7 @@ describe('teamswaps', () => {
 			label: 'the applied swap attributed to the execution',
 			timeoutMs: 20_000,
 		})
-		expect(teamChangeAppEventType(held.eos)).toBe('TEAMSWAPS_UPDATED')
+		expect(teamChangeAppEventType(held.eos)).toBe('SLM_TEAMSWAPS_UPDATED')
 	})
 
 	// A squad leader crossing teams leaves their old squad behind. The app validates the ListPlayers/ListSquads pair
@@ -897,7 +897,7 @@ describe('switch requests', () => {
 			timeoutMs: 20_000,
 		})
 		expect(switcher.teamId).toBe(2)
-		await app.waitFor(() => appEventTypes(app, latestMatch(app).id).includes('SWITCH_REQUESTS_FULFILLED'), {
+		await app.waitFor(() => appEventTypes(app, latestMatch(app).id).includes('SLM_SWITCH_REQUESTS_FULFILLED'), {
 			label: 'the fulfillment recorded',
 			timeoutMs: 20_000,
 		})

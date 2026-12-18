@@ -89,24 +89,16 @@ export type DynamicEnumSource = (typeof DYNAMIC_ENUM_SOURCES)[number]
 
 export type ColumnDef = { key: ColumnKey; domain: ColumnDomain }
 
-// Both event families, since a search runs over both. The two enums overlap on the handful of names that
-// describe the same action from either side (PLAYER_WARNED, MAP_SET, ...), and a shared name deliberately
-// matches both: "show me the warns" wants the admin's action and the warn the server recorded for it.
-export const EVENT_TYPES = [...new Set([...SERVER_EVENT_TYPE.options, ...APP_EVENT_TYPE.options])].sort()
+// Both event families, since a search runs over both. No name is in both (see drizzle/enums.ts).
+export const EVENT_TYPES = [...SERVER_EVENT_TYPE.options, ...APP_EVENT_TYPE.options].sort()
+
+const SERVER_EVENT_NAMES: ReadonlySet<string> = new Set(SERVER_EVENT_TYPE.options)
 
 export const EVENT_FAMILIES = ['server', 'app'] as const
 export type EventFamily = (typeof EVENT_FAMILIES)[number]
 
-const SERVER_EVENT_NAMES: ReadonlySet<string> = new Set(SERVER_EVENT_TYPE.options)
-const APP_EVENT_NAMES: ReadonlySet<string> = new Set(APP_EVENT_TYPE.options)
-
-// which families raise a type. Two for the shared names, and a picker has to show those under either family
-// rather than pick one, since selecting the name really does match both.
-export function eventTypeFamilies(type: string): EventFamily[] {
-	const families: EventFamily[] = []
-	if (SERVER_EVENT_NAMES.has(type)) families.push('server')
-	if (APP_EVENT_NAMES.has(type)) families.push('app')
-	return families
+export function eventTypeFamily(type: string): EventFamily {
+	return type.startsWith('SLM_') ? 'app' : 'server'
 }
 
 export const COLUMN_DEFS = {
@@ -179,7 +171,7 @@ export const COLUMN_DEFS = {
 	'layer.gamemode': { key: 'layer.gamemode', domain: { kind: 'dynamic-enum', source: 'gamemodes' } },
 	'layer.faction': { key: 'layer.faction', domain: { kind: 'dynamic-enum', source: 'factions' } },
 	'layer.unit': { key: 'layer.unit', domain: { kind: 'dynamic-enum', source: 'units' } },
-	// What a vote event says about its vote (EM.VoteFacts). Only VOTE_STARTED, VOTE_ENDED and VOTE_ABORTED have these,
+	// What a vote event says about its vote (EM.VoteFacts). Only SLM_VOTE_STARTED, SLM_VOTE_ENDED and SLM_VOTE_ABORTED have these,
 	// so they read as false against everything else, and a match matches when a vote in it does. Each vote event
 	// carries the kind, voters and choices, so one event answers "an internal vote offering X" on its own. An outcome
 	// and a winner are on the event that ended the vote.
@@ -562,17 +554,17 @@ export type Query = z.infer<typeof QuerySchema>
 
 export const DEFAULT_QUERY: Query = QuerySchema.parse({})
 
-// The queue item history window's event types. MAP_SET is SLM overriding a set made outside it; the server's own sets
+// The queue item history window's event types. SLM_MAP_SET is SLM overriding a set made outside it; the server's own sets
 // in a played match are about the layer after it (see the 'queue.item' column).
 const ITEM_HISTORY_TYPES = [
-	'QUEUE_UPDATED',
-	'LAYER_REQUEST_CONSUMED',
-	'LAYER_GENERATED_WITHOUT_FILTERS',
-	'LAYER_GENERATOR_FAILED',
-	'VOTE_STARTED',
-	'VOTE_ENDED',
-	'VOTE_ABORTED',
-	'MAP_SET',
+	'SLM_QUEUE_UPDATED',
+	'SLM_LAYER_REQUEST_CONSUMED',
+	'SLM_LAYER_GENERATED_WITHOUT_FILTERS',
+	'SLM_LAYER_GENERATOR_FAILED',
+	'SLM_VOTE_STARTED',
+	'SLM_VOTE_ENDED',
+	'SLM_VOTE_ABORTED',
+	'SLM_MAP_SET',
 	'ROUND_ENDED',
 ] as const satisfies readonly (typeof EVENT_TYPES)[number][]
 
@@ -675,8 +667,19 @@ const CLEARED_SEARCH: Record<string, undefined> = Object.fromEntries(
  * over the raw one, so a consumed key such as a single `player` would otherwise ride along and fold back in on
  * the next navigation.
  */
+// App event types lost their unprefixed names in 0153_slm_app_event_prefix, which rewrote saved queries. Links and
+// recent queries from before it still carry them. A name a server event also has stays the server event's.
+const UNPREFIXED_APP_EVENT_TYPES: ReadonlyMap<string, string> = new Map(
+	APP_EVENT_TYPE.options.map((type) => [type.slice('SLM_'.length), type] as const).filter(([name]) => !SERVER_EVENT_NAMES.has(name)),
+)
+
+export function withPrefixedAppEventTypes<T>(raw: T): T {
+	if (typeof raw !== 'object' || raw === null || !('types' in raw) || !Array.isArray(raw.types)) return raw
+	return { ...raw, types: raw.types.map((type: unknown) => (typeof type === 'string' && UNPREFIXED_APP_EVENT_TYPES.get(type)) || type) }
+}
+
 export function parseSearch(raw: Record<string, unknown>): Search {
-	const res = QuerySchema.safeParse(raw)
+	const res = QuerySchema.safeParse(withPrefixedAppEventTypes(raw))
 	const search: Search = res.success ? res.data : DEFAULT_QUERY
 	const sel = RowSelectionParamSchema.safeParse(raw.sel)
 	const cursor = EventCursorSchema.safeParse(raw.cursor)
@@ -808,15 +811,16 @@ export function activityLogQuery(args: { serverId: string; matchId: number; feed
 // the server's state rather than what anyone did, which says nothing about the moment around a player
 const SERVER_STATE_TYPES = [
 	'MAP_SET',
+	'SLM_MAP_SET',
 	'QUEUE_CHANGED',
-	'QUEUE_UPDATED',
-	'LAYER_REQUEST_ADDED',
-	'LAYER_REQUEST_REMOVED',
-	'LAYER_REQUEST_CONSUMED',
-	'MATCH_LAYERS_RECONCILED',
-	'LAYER_GENERATED_WITHOUT_FILTERS',
-	'LAYER_GENERATOR_FAILED',
-	'ROTATION_CHANGED',
+	'SLM_QUEUE_UPDATED',
+	'SLM_LAYER_REQUEST_ADDED',
+	'SLM_LAYER_REQUEST_REMOVED',
+	'SLM_LAYER_REQUEST_CONSUMED',
+	'SLM_MATCH_LAYERS_RECONCILED',
+	'SLM_LAYER_GENERATED_WITHOUT_FILTERS',
+	'SLM_LAYER_GENERATOR_FAILED',
+	'SLM_ROTATION_CHANGED',
 	'TICKETS_CHANGED',
 ]
 
@@ -897,8 +901,8 @@ const TARGETED_TYPES = ['VEHICLE_DESTROYED', 'VEHICLE_DAMAGED', 'DEPLOYABLE_DEST
 const SQUAD_MEMBERSHIP_TYPES = ['PLAYER_JOINED_SQUAD', 'PLAYER_LEFT_SQUAD']
 // the in-game counterparts of an admin's actions, which the audit trail records from the other side
 const ADMIN_ACTION_TYPES = ['PLAYER_KICKED', 'PLAYER_BANNED', 'POSSESSED_ADMIN_CAMERA', 'UNPOSSESSED_ADMIN_CAMERA']
-// PLAYER_WARNED names both the app event and the server event (see EVENT_TYPES), so dropping it drops both
-const ADMIN_APP_EVENT_TYPES = APP_EVENT_TYPE.options.filter((type) => type !== 'PLAYER_WARNED')
+// warns have a feed of their own, so ADMIN leaves out both the action and the warns the server recorded for it
+const ADMIN_APP_EVENT_TYPES = APP_EVENT_TYPE.options.filter((type) => type !== 'SLM_PLAYER_WARNED')
 // roster bookkeeping rather than anything a player did; only ALL shows them
 const BOOKKEEPING_TYPES = [
 	'PLAYER_RECONCILED',
@@ -958,16 +962,15 @@ export function feedFilterNode(feed: CHAT.SecondaryFilterState): Node | undefine
 				],
 			}
 		case 'CHAT':
-			return comp('event.type', ['CHAT_MESSAGE', 'ADMIN_BROADCAST', 'BROADCAST_SENT'])
-		// the audit trail. MAP_SET needs no mention: it is one of the names both families raise, so naming it
-		// as an app event already matches the server event too (see EVENT_TYPES)
+			return comp('event.type', ['CHAT_MESSAGE', 'ADMIN_BROADCAST', 'SLM_BROADCAST_SENT'])
+		// the audit trail, and every layer set, as the feed shows it (matchesFilterState in chat.models.ts)
 		case 'SLM_EVENTS':
-			return comp('event.type', APP_EVENT_TYPE.options)
+			return comp('event.type', [...APP_EVENT_TYPE.options, 'MAP_SET'])
 		case 'ADMIN':
 			return {
 				type: 'or',
 				children: [
-					comp('event.type', [...new Set([...ADMIN_APP_EVENT_TYPES, 'ADMIN_BROADCAST', ...ADMIN_ACTION_TYPES])]),
+					comp('event.type', [...ADMIN_APP_EVENT_TYPES, 'MAP_SET', 'ADMIN_BROADCAST', ...ADMIN_ACTION_TYPES]),
 					{ type: 'and', children: [comp('event.type', ['CHAT_MESSAGE']), comp('chat.channel', ['ChatAdmin'])] },
 				],
 			}

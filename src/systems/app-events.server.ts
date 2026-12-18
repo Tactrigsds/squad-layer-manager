@@ -72,21 +72,21 @@ export function backfillAppEventIndex(ctx: C.Db) {
 	if (done > 0) module.getLogger().info('backfilled the app-event index for %d row(s)', done)
 }
 
-// set once at boot (before this instance's APP_STARTED is persisted): the user who restarted SLM, if this boot
-// followed a restart-slm command, else null. A restart is detected when the most recent APP_RESTARTED is newer than
-// the previous instance's APP_STARTED. Read by the "SLM started/restarted" admin warn, which resolves the display name.
+// set once at boot (before this instance's SLM_APP_STARTED is persisted): the user who restarted SLM, if this boot
+// followed a restart-slm command, else null. A restart is detected when the most recent SLM_APP_RESTARTED is newer than
+// the previous instance's SLM_APP_STARTED. Read by the "SLM started/restarted" admin warn, which resolves the display name.
 export let restartInfo: { userId: USR.UserId } | null = null
 
 export function detectRestartAtBoot(ctx: C.Db) {
-	// the instance that ran immediately before this one (our own APP_STARTED isn't persisted yet at this point)
-	const lastStart = DB.get(ctx, Q.lastStartedInstance({ type: 'APP_STARTED' }))
+	// the instance that ran immediately before this one (our own SLM_APP_STARTED isn't persisted yet at this point)
+	const lastStart = DB.get(ctx, Q.lastStartedInstance({ type: 'SLM_APP_STARTED' }))
 	if (!lastStart?.instanceId) {
 		restartInfo = null
 		return
 	}
 	// did that exact instance restart itself (as opposed to crashing / being replaced)? correlating by instanceId is
 	// clock-independent and can't be fooled by an older, unrelated restart.
-	const restart = DB.get(ctx, Q.restartOf({ type: 'APP_RESTARTED', instanceId: lastStart.instanceId }))
+	const restart = DB.get(ctx, Q.restartOf({ type: 'SLM_APP_RESTARTED', instanceId: lastStart.instanceId }))
 	if (!restart?.actorUserId) {
 		restartInfo = null
 		return

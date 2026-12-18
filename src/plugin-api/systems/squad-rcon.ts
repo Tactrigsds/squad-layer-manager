@@ -38,7 +38,7 @@ export {
 
 /**
  * Runs a raw rcon command and returns the server's reply. The audit log and the server's activity feed record each
- * command as an `RCON_COMMAND_RUN` attributed to the plugin, as the server console records an admin's. Prefer the
+ * command as an `SLM_RCON_COMMAND_RUN` attributed to the plugin, as the server console records an admin's. Prefer the
  * typed functions above where one exists.
  */
 export async function execute(ctx: PluginsSys.ServerCtx<any>, command: string) {
@@ -46,7 +46,7 @@ export async function execute(ctx: PluginsSys.ServerCtx<any>, command: string) {
 	await SquadServerActions.emitAppEvent(
 		ctx,
 		AppEvents.create<AppEvents.RconCommandRun>({
-			type: 'RCON_COMMAND_RUN',
+			type: 'SLM_RCON_COMMAND_RUN',
 			actor: { type: 'plugin', pluginId: ctx.plugin.id },
 			serverId: ctx.serverId,
 			matchId: (await MatchHistory.getCurrentMatch(ctx))?.historyEntryId ?? null,

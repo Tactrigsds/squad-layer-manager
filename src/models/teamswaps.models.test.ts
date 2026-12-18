@@ -248,7 +248,7 @@ describe('reducer save trigger', () => {
 		expect(save?.source).toEqual(SOURCE)
 	})
 
-	// an immediate swap is a TEAM_CHANGE_FORCED, not a queue execution: the server skips the app event for it, so
+	// an immediate swap is a SLM_TEAM_CHANGE_FORCED, not a queue execution: the server skips the app event for it, so
 	// it doesn't double-log the same swap
 	it('marks an immediate swap of a queued player as swapped-now', () => {
 		const state = stateWith([['a', 'A']], [['a', 'B']])

@@ -1,6 +1,6 @@
 /**
  * The history of one layer queue item: the edit sessions that touched it, the votes it ran, and the matches it lived
- * through. An edit session is the span of queue ops one QUEUE_UPDATED commits; its log is rebuilt by replaying those
+ * through. An edit session is the span of queue ops one SLM_QUEUE_UPDATED commits; its log is rebuilt by replaying those
  * ops over the queue as it stood before the save, since the ops alone don't say where an item was or what it held.
  */
 import * as ItemMut from '@/lib/item-mutations'
@@ -62,7 +62,7 @@ function opActor(op: SLL.Operation): AppEvents.Actor {
 }
 
 /**
- * Each op of a QUEUE_UPDATED as it happened, in order. Session bookkeeping (saves, edit window resets that undo
+ * Each op of a SLM_QUEUE_UPDATED as it happened, in order. Session bookkeeping (saves, edit window resets that undo
  * nothing, backburner ops) is left out. Ops are replayed with their edit window ids stripped: the replay starts a
  * fresh session, and only ops the live session accepted were recorded.
  */

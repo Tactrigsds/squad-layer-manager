@@ -27,7 +27,7 @@ describe('queueSessionLog', () => {
 
 	const event = (fields: Partial<AppEvents.QueueUpdated>) =>
 		AppEvents.create<AppEvents.QueueUpdated>({
-			type: 'QUEUE_UPDATED',
+			type: 'SLM_QUEUE_UPDATED',
 			actor: { type: 'slm-user', userId: ALICE },
 			serverId: 's1',
 			matchId: 1,

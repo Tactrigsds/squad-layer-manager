@@ -209,7 +209,7 @@ export async function kickWithTimeout(
 	const timeoutId = createId(16)
 	const expiresAt = new Date(Date.now() + opts.durationMs)
 	const appEvent = AppEvents.create<AppEvents.PlayerTimedOut>({
-		type: 'PLAYER_TIMED_OUT',
+		type: 'SLM_PLAYER_TIMED_OUT',
 		actor: opts.actor,
 		serverId: ctx.serverId,
 		matchId: currentMatch?.historyEntryId ?? null,
@@ -269,7 +269,7 @@ export async function cancelTimeout(
 	DB.run(ctx, Q.cancel({ id: opts.timeoutId }))
 	update$.next()
 	const appEvent = AppEvents.create<AppEvents.TimeoutCancelled>({
-		type: 'TIMEOUT_CANCELLED',
+		type: 'SLM_TIMEOUT_CANCELLED',
 		actor: opts.actor,
 		serverId: opts.serverCtx?.serverId ?? null,
 		matchId: opts.serverCtx ? ((await MatchHistory.getCurrentMatch(opts.serverCtx))?.historyEntryId ?? null) : null,

@@ -229,7 +229,7 @@ describe('serverConsole.execute', () => {
 		const issued = first.events.filter((e) => e.type === 'rcon' && e.issuer !== undefined)
 		expect(issued.map((e) => e.type === 'rcon' && e.dir)).toEqual(['recv', 'send'])
 		expect(issued[0]).toMatchObject({ body: 'ListSquads' })
-		expect(appEventTypes(app)).toContain('RCON_COMMAND_RUN')
+		expect(appEventTypes(app)).toContain('SLM_RCON_COMMAND_RUN')
 	})
 })
 

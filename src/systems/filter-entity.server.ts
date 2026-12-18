@@ -216,7 +216,7 @@ function recordFilterChange(
 	AppEventsSys.persistAppEvent(
 		ctx,
 		AppEvents.create<AppEvents.FilterChanged>({
-			type: 'FILTER_CHANGED',
+			type: 'SLM_FILTER_CHANGED',
 			action,
 			filterId,
 			filterName: details?.filterName,
@@ -248,7 +248,7 @@ function recordFilterContributor(
 	AppEventsSys.persistAppEvent(
 		ctx,
 		AppEvents.create<AppEvents.FilterContributorChanged>({
-			type: 'FILTER_CONTRIBUTOR_CHANGED',
+			type: 'SLM_FILTER_CONTRIBUTOR_CHANGED',
 			action,
 			filterId,
 			filterName: filter?.name,
@@ -471,8 +471,8 @@ function computeFilterProblems(ctx: C.Db): FilterProblems {
 	return { filters, installedMods }
 }
 
-// Logs every filter that is broken in `next` and was not in `prev`, and records a FILTER_BROKEN for it. With no
-// `prev`, at startup, a filter whose latest FILTER_BROKEN already records the same problems is only logged, unless the
+// Logs every filter that is broken in `next` and was not in `prev`, and records a SLM_FILTER_BROKEN for it. With no
+// `prev`, at startup, a filter whose latest SLM_FILTER_BROKEN already records the same problems is only logged, unless the
 // filter was changed since.
 function recordNewlyBroken(ctx: C.Db, prev: FilterProblems | null, next: FilterProblems) {
 	const newlyBroken = Object.entries(next.filters).filter(([filterId]) => !prev?.filters[filterId])
@@ -485,7 +485,7 @@ function recordNewlyBroken(ctx: C.Db, prev: FilterProblems | null, next: FilterP
 		AppEventsSys.persistAppEvent(
 			ctx,
 			AppEvents.create<AppEvents.FilterBroken>({
-				type: 'FILTER_BROKEN',
+				type: 'SLM_FILTER_BROKEN',
 				filterId,
 				filterName: state.filters.get(filterId)?.name,
 				errors: errors.map(AppEvents.toFilterNodeProblem),
@@ -498,13 +498,13 @@ function recordNewlyBroken(ctx: C.Db, prev: FilterProblems | null, next: FilterP
 	}
 }
 
-// the broken filters whose latest FILTER_BROKEN records the problems they have now, with no FILTER_CHANGED for them
+// the broken filters whose latest SLM_FILTER_BROKEN records the problems they have now, with no SLM_FILTER_CHANGED for them
 // since
 function recordedAtStartup(ctx: C.Db, next: FilterProblems): Set<F.FilterEntityId> {
 	const latest = new Map<F.FilterEntityId, AppEvents.FilterBroken>()
-	const brokenRows = DB.all(ctx, Q.eventsOfType({ type: 'FILTER_BROKEN' }))
+	const brokenRows = DB.all(ctx, Q.eventsOfType({ type: 'SLM_FILTER_BROKEN' }))
 	for (const event of AppEvents.fromRows({ ...ctx, log }, brokenRows, 'the filter problem index')) {
-		if (event.type !== 'FILTER_BROKEN' || latest.has(event.filterId)) continue
+		if (event.type !== 'SLM_FILTER_BROKEN' || latest.has(event.filterId)) continue
 		latest.set(event.filterId, event)
 	}
 	const unchanged = new Map<F.FilterEntityId, number>()
@@ -518,10 +518,10 @@ function recordedAtStartup(ctx: C.Db, next: FilterProblems): Set<F.FilterEntityI
 	const since = new Date(Math.min(...unchanged.values()))
 	for (const event of AppEvents.fromRows(
 		{ ...ctx, log },
-		DB.all(ctx, Q.eventsOfTypeSince({ type: 'FILTER_CHANGED', since })),
+		DB.all(ctx, Q.eventsOfTypeSince({ type: 'SLM_FILTER_CHANGED', since })),
 		'the filter problem index',
 	)) {
-		if (event.type !== 'FILTER_CHANGED') continue
+		if (event.type !== 'SLM_FILTER_CHANGED') continue
 		const recordedAt = unchanged.get(event.filterId)
 		if (recordedAt !== undefined && event.time > recordedAt) unchanged.delete(event.filterId)
 	}

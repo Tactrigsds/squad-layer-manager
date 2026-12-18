@@ -283,7 +283,7 @@ async function passLocked(ctx: PassCtx, opts?: PassOpts) {
 		const targets = planned.swaps.map((s) => s.playerId)
 		movedConnector = planned.swaps.find((s) => s.via === 'connector' && !planned!.fulfilled.includes(s.playerId))?.playerId
 		const appEvent = AppEvents.create<AppEvents.SwitchRequestsFulfilled>({
-			type: 'SWITCH_REQUESTS_FULFILLED',
+			type: 'SLM_SWITCH_REQUESTS_FULFILLED',
 			actor: opts?.actor ?? { type: 'system' },
 			serverId: ctx.serverId,
 			matchId: (await MatchHistory.requireCurrentMatch(ctx)).historyEntryId,
@@ -442,7 +442,7 @@ export const switchNow = Instr.spanOp(
 		if (!request) return { code: 'err:not-queued' }
 
 		const appEvent = AppEvents.create<AppEvents.SwitchRequestsFulfilled>({
-			type: 'SWITCH_REQUESTS_FULFILLED',
+			type: 'SLM_SWITCH_REQUESTS_FULFILLED',
 			actor,
 			serverId: ctx.serverId,
 			matchId: (await MatchHistory.requireCurrentMatch(ctx)).historyEntryId,

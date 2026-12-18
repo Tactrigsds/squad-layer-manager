@@ -7,7 +7,7 @@ import type * as PluginsSys from '@/systems/plugins.server'
 
 /**
  * The filters admins see in the filter index, and the same writes the web client makes. A write here
- * lands the way an admin's does: open editors update, the reference index rebuilds, and FILTER_CHANGED
+ * lands the way an admin's does: open editors update, the reference index rebuilds, and SLM_FILTER_CHANGED
  * records it against the plugin rather than a person.
  *
  * A filter `create` makes is owned by the calling plugin, unless it names an admin as the owner. Only

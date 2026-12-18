@@ -67,7 +67,6 @@ export const anyOption = def('Any')
 export const eventFamilyGrouping = def('Source')
 export const eventFamilyServer = def('Server')
 export const eventFamilyApp = def('SLM')
-export const eventFamilyBoth = def('Both')
 export const noLayerFilter = def('No layer filter')
 // the activity feed's secondary filter, named here for what it is for rather than for where it came from
 export const fieldFeed = def('Quick filter')

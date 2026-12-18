@@ -152,7 +152,7 @@ export const genericLine = def((actor: React.ReactNode, description: string) => 
 // plugin supplied rather than a string, and the plugin's name is still the prefix.
 export const pluginLine = def((actor: React.ReactNode, content: React.ReactNode) => rt('{actor} {content}', { actor, content }))
 
-// -------- MAP_SET --------
+// -------- SLM_MAP_SET --------
 
 export const nextLayerRestored = def((layer: React.ReactNode) => rt("SLM restored the queue's next layer, set to {layer}", { layer }))
 
@@ -514,56 +514,56 @@ export function describeAppEvent(e: AppEvents.AppEvent, playerName?: (id: SM.Pla
 	const players = (n: number) => `${n} ${n === 1 ? 'player' : 'players'}`
 	const forReason = (reason: AMS.AppliedReason | undefined) => (reason?.label ? ` for ${reason.label}` : '')
 	switch (e.type) {
-		case 'PLAYER_WARNED':
+		case 'SLM_PLAYER_WARNED':
 			// preset-reason warns embed the label in the delivered message, so it isn't repeated here
 			return `warned ${players(e.targets.length)}: ${e.message}`
-		case 'SQUAD_DISBANDED':
+		case 'SLM_SQUAD_DISBANDED':
 			return `disbanded ${e.squadName} (Team ${e.teamId})${forReason(e.reason)}`
-		case 'PLAYER_REMOVED_FROM_SQUAD':
+		case 'SLM_PLAYER_REMOVED_FROM_SQUAD':
 			return `removed ${players(e.targets.length)} from squad${forReason(e.reason)}`
-		case 'TEAM_CHANGE_FORCED':
+		case 'SLM_TEAM_CHANGE_FORCED':
 			return `swapped ${players(e.targets.length)} to the other team`
-		case 'SWITCH_REQUESTS_FULFILLED':
+		case 'SLM_SWITCH_REQUESTS_FULFILLED':
 			return `switched ${players(e.targets.length)} at their request${e.movedConnector ? ', moving a connecting player aside' : ''}`
-		case 'PLAYER_KILLED':
+		case 'SLM_PLAYER_KILLED':
 			// preset-reason kills embed the label in the delivered reason, so it isn't repeated here
 			return `killed ${players(e.targets.length)}${e.reason ? `: "${e.reason}"` : ''}`
-		case 'SQUAD_RENAMED':
+		case 'SLM_SQUAD_RENAMED':
 			return `renamed ${e.squadName} (Team ${e.teamId})`
-		case 'COMMANDER_DEMOTED':
+		case 'SLM_COMMANDER_DEMOTED':
 			return `demoted a commander${forReason(e.reason)}`
-		case 'FOG_OF_WAR_TOGGLED':
+		case 'SLM_FOG_OF_WAR_TOGGLED':
 			return `turned fog of war ${e.enabled ? 'on' : 'off'}`
-		case 'RCON_COMMAND_RUN':
+		case 'SLM_RCON_COMMAND_RUN':
 			return `ran the rcon command "${e.command}"${e.error ? `, which failed: ${e.error}` : ''}`
-		case 'BROADCAST_SENT':
+		case 'SLM_BROADCAST_SENT':
 			// preset broadcasts embed nothing extra; the label is implicit in the configured message
 			return `broadcast: "${e.message}"`
-		case 'PLAYER_KICKED':
+		case 'SLM_PLAYER_KICKED':
 			return `kicked ${players(e.targets.length)}${forReason(e.reason)}`
-		case 'PLAYER_TIMED_OUT':
+		case 'SLM_PLAYER_TIMED_OUT':
 			return `timed out 1 player for ${ZodUtils.formatHumanTime(e.durationMs)}${forReason(e.reason)}`
-		case 'TIMEOUT_CANCELLED':
+		case 'SLM_TIMEOUT_CANCELLED':
 			return `cancelled a player's timeout`
-		case 'MATCH_ENDED':
+		case 'SLM_MATCH_ENDED':
 			return 'ended the match'
-		case 'PLUGIN_EVENT':
+		case 'SLM_PLUGIN_EVENT':
 			return e.message
-		case 'PLUGIN_DATA_PURGED':
+		case 'SLM_PLUGIN_DATA_PURGED':
 			return `deleted ${e.pluginId}'s leftover data (${e.tables.length} ${e.tables.length === 1 ? 'table' : 'tables'})`
-		case 'SCHEDULED_JOB_SUCCESS':
+		case 'SLM_SCHEDULED_JOB_SUCCESS':
 			return `ran ${e.pluginId}'s scheduled job ${e.jobId}${e.manual ? ' by hand' : ''}`
-		case 'SCHEDULED_JOB_FAILED': {
+		case 'SLM_SCHEDULED_JOB_FAILED': {
 			const attempts = e.attempt === 1 ? '' : ` after ${e.attempt} attempts`
 			return `${e.pluginId}'s scheduled job ${e.jobId} failed${e.manual ? ' when run by hand' : ''}${attempts}: ${e.error}`
 		}
-		case 'SCHEDULED_JOB_CANCELLED':
+		case 'SLM_SCHEDULED_JOB_CANCELLED':
 			return `stopped ${e.pluginId}'s running job ${e.jobId}`
-		case 'VOTE_STARTED':
+		case 'SLM_VOTE_STARTED':
 			return e.vote.kind === 'simple'
 				? `started a vote: ${e.vote.choices.map((c) => `"${c}"`).join(', ')}`
 				: `started a vote (${e.choiceCount} ${e.choiceCount === 1 ? 'option' : 'options'})`
-		case 'VOTE_ENDED': {
+		case 'SLM_VOTE_ENDED': {
 			const verb = e.reason === 'ended-early' ? 'ended a vote early' : 'a vote ended'
 			const winnerName =
 				e.vote.kind === 'simple'
@@ -573,11 +573,11 @@ export function describeAppEvent(e: AppEvents.AppEvent, playerName?: (id: SM.Pla
 			const turnout = e.totalVotes !== undefined ? ` (${e.totalVotes} ${e.totalVotes === 1 ? 'vote' : 'votes'})` : ''
 			return `${verb}${winner}${turnout}`
 		}
-		case 'VOTE_ABORTED':
+		case 'SLM_VOTE_ABORTED':
 			return 'aborted a vote'
-		case 'QUEUE_UPDATED': {
+		case 'SLM_QUEUE_UPDATED': {
 			const verb = I18n.ambient.text(QUEUE_UPDATE_VERBS[AppEvents.queueUpdateKind(e)])
-			// user-edit / roll saves have a companion MAP_SET row that states the next layer; external syncs don't
+			// user-edit / roll saves have a companion SLM_MAP_SET row that states the next layer; external syncs don't
 			if (e.trigger !== 'external-layer-change') return verb
 			const nextBefore = LL.getNextLayerId(e.prevList)
 			const nextAfter = LL.getNextLayerId(e.list)
@@ -585,7 +585,7 @@ export function describeAppEvent(e: AppEvents.AppEvent, playerName?: (id: SM.Pla
 				? I18n.ambient.text(t('{verb}, next layer now {nextLayer}', { verb, nextLayer: DH.toShortLayerNameFromId(nextAfter) }))
 				: verb
 		}
-		case 'TEAMSWAPS_UPDATED': {
+		case 'SLM_TEAMSWAPS_UPDATED': {
 			const changes = AppEvents.summarizeTeamswapChanges(e)
 			const added = changes.filter((c) => c.kind === 'added').length
 			const removed = changes.filter((c) => c.kind === 'removed').length
@@ -604,25 +604,25 @@ export function describeAppEvent(e: AppEvents.AppEvent, playerName?: (id: SM.Pla
 			const parts = [added > 0 ? `+${added}` : null, removed > 0 ? `−${removed}` : null].filter(Boolean)
 			return `updated the queued teamswaps (${parts.join(', ')})`
 		}
-		case 'LAYER_REQUEST_ADDED':
+		case 'SLM_LAYER_REQUEST_ADDED':
 			return `requested a layer: "${e.description}"`
-		case 'LAYER_REQUEST_REMOVED': {
+		case 'SLM_LAYER_REQUEST_REMOVED': {
 			const n = e.itemIds.length
 			return `removed ${n} layer request${n === 1 ? '' : 's'} (${e.descriptions.join('; ')})`
 		}
-		case 'LAYER_REQUEST_CONSUMED': {
+		case 'SLM_LAYER_REQUEST_CONSUMED': {
 			const n = e.itemIds.length
 			return `satisfied ${n} layer request${n === 1 ? '' : 's'} (${e.descriptions.join('; ')}), next layer ${DH.toShortLayerNameFromId(
 				e.layerId,
 			)}`
 		}
-		case 'LAYER_GENERATED_WITHOUT_FILTERS': {
+		case 'SLM_LAYER_GENERATED_WITHOUT_FILTERS': {
 			const names = e.skipped.map((s) => `"${s.filterName ?? s.filterId ?? s.constraintId}"`).join(', ')
 			const filters = `${e.skipped.length === 1 ? 'the filter' : 'the filters'} ${names}, which cannot be applied`
 			if (e.vote) return `generated a vote (${e.layerIds.map((id) => DH.toShortLayerNameFromId(id)).join(', ')}) without ${filters}`
 			return `generated next layer ${DH.toShortLayerNameFromId(e.layerIds[0])} without ${filters}`
 		}
-		case 'LAYER_GENERATOR_FAILED': {
+		case 'SLM_LAYER_GENERATOR_FAILED': {
 			const why = {
 				error: 'failed',
 				timeout: 'took too long',
@@ -631,7 +631,7 @@ export function describeAppEvent(e: AppEvents.AppEvent, playerName?: (id: SM.Pla
 			}[e.reason]
 			return `generated the next queue item itself, because the ${e.pluginId} plugin's generator ${why}${e.detail ? `: ${e.detail}` : ''}`
 		}
-		case 'MAP_SET': {
+		case 'SLM_MAP_SET': {
 			const layer = DH.toShortLayerNameFromId(e.layerId)
 			if (e.reason === 'override') {
 				// nothing was witnessed being overridden in the 'unknown' case: the layer was simply already set
@@ -642,40 +642,40 @@ export function describeAppEvent(e: AppEvents.AppEvent, playerName?: (id: SM.Pla
 			}
 			return `set next layer to ${layer}`
 		}
-		case 'SETTINGS_UPDATED':
+		case 'SLM_SETTINGS_UPDATED':
 			return describeSettingChanges(e.serverId ? 'server settings' : 'global settings', e.changes)
-		case 'PLUGIN_SETTINGS_UPDATED':
+		case 'SLM_PLUGIN_SETTINGS_UPDATED':
 			return describeSettingChanges(`${e.pluginId}'s plugin settings`, e.changes)
-		case 'SERVER_REGISTRY_CHANGED': {
+		case 'SLM_SERVER_REGISTRY_CHANGED': {
 			const verb = e.action === 'set-default' ? 'set default' : e.action
 			return `${verb} server "${e.targetServerName ?? e.targetServerId}"`
 		}
-		case 'FILTER_CHANGED': {
+		case 'SLM_FILTER_CHANGED': {
 			const name = e.filterName ? `"${e.filterName}"` : e.filterId
 			const fields = e.action === 'updated' && e.changedFields?.length ? ` (${e.changedFields.join(', ')})` : ''
 			return `${e.action} filter ${name}${fields}`
 		}
-		case 'FILTER_BROKEN': {
+		case 'SLM_FILTER_BROKEN': {
 			const name = e.filterName ? `"${e.filterName}"` : e.filterId
 			return `filter ${name} can no longer be applied: ${e.errors.map((error) => I18n.ambient.text(error.msg)).join('; ')}`
 		}
-		case 'FILTER_CONTRIBUTOR_CHANGED': {
+		case 'SLM_FILTER_CONTRIBUTOR_CHANGED': {
 			const name = e.filterName ? `"${e.filterName}"` : e.filterId
 			const who = e.contributor?.type === 'role' ? `role ${e.contributor.roleId}` : 'a contributor'
 			return e.action === 'added' ? `added ${who} to filter ${name}` : `removed ${who} from filter ${name}`
 		}
-		case 'ROTATION_CHANGED': {
+		case 'SLM_ROTATION_CHANGED': {
 			const name = e.rotationName ? `"${e.rotationName}"` : e.rotationId
 			if (e.action === 'created' && e.clonedFrom) return `cloned rotation ${e.clonedFrom} as ${name}`
 			const fields = e.action === 'updated' && e.changedFields?.length ? ` (${e.changedFields.join(', ')})` : ''
 			return `${e.action} rotation ${name}${fields}`
 		}
-		case 'ROTATION_CONTRIBUTOR_CHANGED': {
+		case 'SLM_ROTATION_CONTRIBUTOR_CHANGED': {
 			const name = e.rotationName ? `"${e.rotationName}"` : e.rotationId
 			const who = e.contributor?.type === 'role' ? `role ${e.contributor.roleId}` : 'a contributor'
 			return e.action === 'added' ? `added ${who} to rotation ${name}` : `removed ${who} from rotation ${name}`
 		}
-		case 'USER_ACCOUNT_CHANGED': {
+		case 'SLM_USER_ACCOUNT_CHANGED': {
 			const count = e.steamIds?.length ?? 0
 			const accounts = count > 1 ? `${count} Steam accounts` : 'their Steam account'
 			if (e.action === 'steam-linked') return `linked ${accounts}`
@@ -685,28 +685,28 @@ export function describeAppEvent(e: AppEvents.AppEvent, playerName?: (id: SM.Pla
 			if (e.nickname === undefined) return 'updated their nickname'
 			return e.nickname === null ? 'cleared their nickname' : `set their nickname to "${e.nickname}"`
 		}
-		case 'PLAYER_FLAGS_UPDATED': {
+		case 'SLM_PLAYER_FLAGS_UPDATED': {
 			const describe = (sign: string) => (f: { name: string; reason?: string }) => `${sign}${f.name}${f.reason ? ` (${f.reason})` : ''}`
 			const changes = [...e.added.map(describe('+')), ...e.removed.map(describe('−'))].join(', ')
 			return `updated Battlemetrics flags for ${playerName?.(e.playerId) ?? `player ${e.playerId}`}${changes ? `: ${changes}` : ''}`
 		}
-		case 'PLAYER_NOTE_ADDED':
+		case 'SLM_PLAYER_NOTE_ADDED':
 			return `added a Battlemetrics note for ${playerName?.(e.playerId) ?? `player ${e.playerId}`}: "${e.note}"`
-		case 'APP_STARTED':
+		case 'SLM_APP_STARTED':
 			return `SLM started${e.version ? ` (${e.version})` : ''}`
-		case 'APP_RESTARTED':
+		case 'SLM_APP_RESTARTED':
 			return 'restarted SLM'
-		case 'ANNOUNCEMENT_SENT':
+		case 'SLM_ANNOUNCEMENT_SENT':
 			return `announced: "${e.message}"`
-		case 'PERMISSION_DENIED':
+		case 'SLM_PERMISSION_DENIED':
 			return `was refused ${e.procedure}: ${e.failures.join(', ')}`
-		case 'BACKUP_CREATED': {
+		case 'SLM_BACKUP_CREATED': {
 			const size = `${(e.sizeBytes / 1024 / 1024).toFixed(1)} MB`
 			const upload = e.uploaded === undefined ? '' : e.uploaded ? ', uploaded offsite' : ', offsite upload FAILED'
 			const what = e.reason === 'pre-migration' ? 'backed up the database before migrating it' : 'backed up the database'
 			return `${what}, to ${e.fileName} (${size})${upload}`
 		}
-		case 'MATCH_LAYERS_RECONCILED': {
+		case 'SLM_MATCH_LAYERS_RECONCILED': {
 			const matches = `${e.matchesUpdated} ${e.matchesUpdated === 1 ? 'match' : 'matches'}`
 			const remaining = e.unresolvedRemaining > 0 ? `, ${e.unresolvedRemaining} still unrecognised` : ''
 			return `recognised the layers of ${matches} after a layer data update${remaining}`

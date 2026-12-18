@@ -279,7 +279,7 @@ async function restartSlm(ctx: SlashCommandCtx, interaction: D.ChatInputCommandI
 	AppEventsSys.persistAppEvent(
 		ctx,
 		AppEvents.create<AppEvents.AppRestarted>({
-			type: 'APP_RESTARTED',
+			type: 'SLM_APP_RESTARTED',
 			actor: { type: 'slm-user', userId: ctx.user.discordId },
 			serverId: null,
 			matchId: null,

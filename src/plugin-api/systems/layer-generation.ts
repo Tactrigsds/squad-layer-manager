@@ -15,7 +15,7 @@ import type * as PluginsSys from '@/systems/plugins.server'
  * for a generator to return.
  *
  * When a generator throws, runs past `GENERATOR_TIMEOUT_MS`, returns an invalid result or stops, SLM draws that queue
- * item with the built-in generator, records a LAYER_GENERATOR_FAILED event and warns the admins in game. A result
+ * item with the built-in generator, records a SLM_LAYER_GENERATOR_FAILED event and warns the admins in game. A result
  * is invalid when it names a layer this install does not know, a vote has fewer than `MIN_VOTE_CHOICES` choices or
  * repeats one, or it consumes a layer request that is not pending.
  *

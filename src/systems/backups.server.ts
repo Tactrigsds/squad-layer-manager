@@ -63,7 +63,7 @@ async function run() {
 
 // A pre-migration snapshot is taken by the migration runner (see server/migrate.ts) before the app exists, so it can't
 // record itself, ship itself offsite, or tell the schedule that it happened. Rather than a handoff, we notice it here:
-// a pre-migration backup newer than the newest BACKUP_CREATED event is one nothing has accounted for. Adopting it is
+// a pre-migration backup newer than the newest SLM_BACKUP_CREATED event is one nothing has accounted for. Adopting it is
 // what stops the two triggers producing two snapshots of the same database a minute apart -- and it's also how the
 // audit log gets to mention pre-migration backups at all, and how they reach the sftp target.
 //
@@ -86,7 +86,7 @@ const adoptUnrecordedBackups = Instr.spanOp('adoptUnrecordedBackups', { module }
 		AppEventsSys.persistAppEvent(
 			ctx,
 			AppEvents.create<AppEvents.BackupCreated>({
-				type: 'BACKUP_CREATED',
+				type: 'SLM_BACKUP_CREATED',
 				actor: { type: 'system' },
 				serverId: null,
 				matchId: null,
@@ -154,7 +154,7 @@ namespace Q {
 }
 
 function getLastBackupEventTime(ctx: C.Db) {
-	return DB.get(ctx, Q.lastEventOfType({ type: 'BACKUP_CREATED' }))?.time.getTime()
+	return DB.get(ctx, Q.lastEventOfType({ type: 'SLM_BACKUP_CREATED' }))?.time.getTime()
 }
 
 // when the last backup was taken, or null if we can't account for one. The audit log records every backup this app
@@ -201,7 +201,7 @@ export const runBackup = Instr.spanOp('runBackup', { module }, async (ctx: C.Db 
 	AppEventsSys.persistAppEvent(
 		ctx,
 		AppEvents.create<AppEvents.BackupCreated>({
-			type: 'BACKUP_CREATED',
+			type: 'SLM_BACKUP_CREATED',
 			actor: { type: 'system' },
 			serverId: null,
 			matchId: null,

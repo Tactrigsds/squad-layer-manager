@@ -11,7 +11,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 
-import { APP_EVENT_TYPE } from '$root/drizzle/enums'
+import { APP_EVENT_TYPE, type AppEventType } from '$root/drizzle/enums'
 import type * as AppEvents from '@/models/app-events.models'
 import type * as CHAT from '@/models/chat.models'
 import type * as SM from '@/models/squad.models'
@@ -56,19 +56,19 @@ const FILTER_NODE_PROBLEM = {
 	msg: { $msg: 'string', original: 'The column {column} is not in the layer data', args: { column: 'Biome' } },
 }
 
-const PAYLOADS: Record<string, Record<string, unknown>> = {
-	PLAYER_WARNED: { message: 'stop that', targets: ['eos1'] },
-	SQUAD_DISBANDED: { teamId: 1, squadId: 1, squadName: 'Squad 1', members: ['eos1'] },
-	PLAYER_REMOVED_FROM_SQUAD: { targets: ['eos1'] },
-	TEAM_CHANGE_FORCED: { targets: ['eos1'] },
-	PLAYER_KILLED: { targets: ['eos1'] },
-	SQUAD_RENAMED: { teamId: 1, squadId: 1, squadName: 'Squad 1' },
-	COMMANDER_DEMOTED: { target: 'eos1' },
-	FOG_OF_WAR_TOGGLED: { enabled: true },
-	RCON_COMMAND_RUN: { command: 'AdminListDisconnectedPlayers' },
-	MATCH_ENDED: {},
-	VOTE_STARTED: { vote: { kind: 'simple', voteId: 'v', choices: ['yes', 'no'] }, choiceCount: 2 },
-	VOTE_ENDED: {
+const PAYLOADS: Partial<Record<AppEventType, Record<string, unknown>>> = {
+	SLM_PLAYER_WARNED: { message: 'stop that', targets: ['eos1'] },
+	SLM_SQUAD_DISBANDED: { teamId: 1, squadId: 1, squadName: 'Squad 1', members: ['eos1'] },
+	SLM_PLAYER_REMOVED_FROM_SQUAD: { targets: ['eos1'] },
+	SLM_TEAM_CHANGE_FORCED: { targets: ['eos1'] },
+	SLM_PLAYER_KILLED: { targets: ['eos1'] },
+	SLM_SQUAD_RENAMED: { teamId: 1, squadId: 1, squadName: 'Squad 1' },
+	SLM_COMMANDER_DEMOTED: { target: 'eos1' },
+	SLM_FOG_OF_WAR_TOGGLED: { enabled: true },
+	SLM_RCON_COMMAND_RUN: { command: 'AdminListDisconnectedPlayers' },
+	SLM_MATCH_ENDED: {},
+	SLM_VOTE_STARTED: { vote: { kind: 'simple', voteId: 'v', choices: ['yes', 'no'] }, choiceCount: 2 },
+	SLM_VOTE_ENDED: {
 		vote: {
 			kind: 'layer',
 			winnerLayerId: 'GD-RAAS-V1:USA-CA:RGF-CA',
@@ -77,60 +77,60 @@ const PAYLOADS: Record<string, Record<string, unknown>> = {
 		reason: 'vote-timeout',
 		totalVotes: 2,
 	},
-	VOTE_ABORTED: { vote: { kind: 'layer' } },
+	SLM_VOTE_ABORTED: { vote: { kind: 'layer' } },
 	// a real net change, so the expandable per-change lines render rather than the bare summary
-	QUEUE_UPDATED: {
+	SLM_QUEUE_UPDATED: {
 		trigger: 'user-edit',
 		ops: [],
 		prevList: [],
 		list: [{ type: 'single-list-item', itemId: 'i1', layerId: 'GD-RAAS-V1:USA-CA:RGF-CA', source: { type: 'manual', userId: 1n } }],
 		save: { force: true, overrodeEditors: [2n] },
 	},
-	SETTINGS_UPDATED: { changes: [] },
-	SERVER_REGISTRY_CHANGED: { action: 'added', serverId: 's1' },
-	FILTER_CHANGED: { action: 'created', filterId: 'f1', filterName: 'f' },
-	FILTER_BROKEN: { filterId: 'f1', filterName: 'f', errors: [FILTER_NODE_PROBLEM] },
-	FILTER_CONTRIBUTOR_CHANGED: { action: 'added', filterId: 'f1', filterName: 'f' },
-	USER_ACCOUNT_CHANGED: { action: 'created', targetUserId: 1n },
-	PLAYER_FLAGS_UPDATED: { playerId: 'eos1', added: [], removed: [] },
-	PLAYER_NOTE_ADDED: { playerId: 'eos1', note: 'mic spam' },
-	APP_STARTED: {},
-	APP_RESTARTED: {},
-	ANNOUNCEMENT_SENT: { message: 'restarting soon', expiresAt: 0 },
-	PERMISSION_DENIED: { procedure: 'squadServer.endMatch', failures: ['squad-server:end-match'] },
-	BACKUP_CREATED: { filename: 'b.db', sizeBytes: 1 },
-	MAP_SET: { layerId: 'GD-RAAS-V1:USA-CA:RGF-CA', reason: 'override', overrode: { type: 'rcon' } },
-	PLUGIN_EVENT: { pluginId: 'p', name: 'thing', message: 'a thing happened', payload: {} },
-	PLUGIN_DATA_PURGED: { pluginId: 'p', tables: [] },
-	PLUGIN_SETTINGS_UPDATED: { pluginId: 'p', changes: [{ path: 'config.enabledServers', from: [], to: ['s'] }] },
-	SCHEDULED_JOB_SUCCESS: { pluginId: 'p', jobId: 'j', key: '@0', scheduledFor: 0, manual: true, attempt: 1 },
-	SCHEDULED_JOB_FAILED: { pluginId: 'p', jobId: 'j', key: '@0', scheduledFor: 0, manual: false, attempt: 3, error: 'boom' },
-	SCHEDULED_JOB_CANCELLED: { pluginId: 'p', jobId: 'j', key: '@0', scheduledFor: 0, manual: false, attempt: 1 },
+	SLM_SETTINGS_UPDATED: { changes: [] },
+	SLM_SERVER_REGISTRY_CHANGED: { action: 'added', serverId: 's1' },
+	SLM_FILTER_CHANGED: { action: 'created', filterId: 'f1', filterName: 'f' },
+	SLM_FILTER_BROKEN: { filterId: 'f1', filterName: 'f', errors: [FILTER_NODE_PROBLEM] },
+	SLM_FILTER_CONTRIBUTOR_CHANGED: { action: 'added', filterId: 'f1', filterName: 'f' },
+	SLM_USER_ACCOUNT_CHANGED: { action: 'created', targetUserId: 1n },
+	SLM_PLAYER_FLAGS_UPDATED: { playerId: 'eos1', added: [], removed: [] },
+	SLM_PLAYER_NOTE_ADDED: { playerId: 'eos1', note: 'mic spam' },
+	SLM_APP_STARTED: {},
+	SLM_APP_RESTARTED: {},
+	SLM_ANNOUNCEMENT_SENT: { message: 'restarting soon', expiresAt: 0 },
+	SLM_PERMISSION_DENIED: { procedure: 'squadServer.endMatch', failures: ['squad-server:end-match'] },
+	SLM_BACKUP_CREATED: { filename: 'b.db', sizeBytes: 1 },
+	SLM_MAP_SET: { layerId: 'GD-RAAS-V1:USA-CA:RGF-CA', reason: 'override', overrode: { type: 'rcon' } },
+	SLM_PLUGIN_EVENT: { pluginId: 'p', name: 'thing', message: 'a thing happened', payload: {} },
+	SLM_PLUGIN_DATA_PURGED: { pluginId: 'p', tables: [] },
+	SLM_PLUGIN_SETTINGS_UPDATED: { pluginId: 'p', changes: [{ path: 'config.enabledServers', from: [], to: ['s'] }] },
+	SLM_SCHEDULED_JOB_SUCCESS: { pluginId: 'p', jobId: 'j', key: '@0', scheduledFor: 0, manual: true, attempt: 1 },
+	SLM_SCHEDULED_JOB_FAILED: { pluginId: 'p', jobId: 'j', key: '@0', scheduledFor: 0, manual: false, attempt: 3, error: 'boom' },
+	SLM_SCHEDULED_JOB_CANCELLED: { pluginId: 'p', jobId: 'j', key: '@0', scheduledFor: 0, manual: false, attempt: 1 },
 	// more targets than the inline limit, so the collapsed <details> branch renders instead
-	PLAYER_KICKED: { targets: ['eos1', 'eos2', 'eos3', 'eos4', 'eos5'] },
-	PLAYER_TIMED_OUT: { target: 'eos1', durationMs: 60_000 },
-	TIMEOUT_CANCELLED: { target: 'eos1' },
-	BROADCAST_SENT: { message: 'hello' },
-	MATCH_LAYERS_RECONCILED: { layerDataHash: 'h', matchesUpdated: 0, resolved: [], unresolvedRemaining: 0 },
-	TEAMSWAPS_UPDATED: {
+	SLM_PLAYER_KICKED: { targets: ['eos1', 'eos2', 'eos3', 'eos4', 'eos5'] },
+	SLM_PLAYER_TIMED_OUT: { target: 'eos1', durationMs: 60_000 },
+	SLM_TIMEOUT_CANCELLED: { target: 'eos1' },
+	SLM_BROADCAST_SENT: { message: 'hello' },
+	SLM_MATCH_LAYERS_RECONCILED: { layerDataHash: 'h', matchesUpdated: 0, resolved: [], unresolvedRemaining: 0 },
+	SLM_TEAMSWAPS_UPDATED: {
 		trigger: 'saved',
 		prevSwaps: new Map(),
 		swaps: new Map([['eos1', { toTeam: 'A', source: { discordId: 2n, origin: 'gui' } }]]),
 	},
-	SWITCH_REQUESTS_FULFILLED: { targets: ['eos1'] },
-	LAYER_REQUEST_ADDED: { itemId: 'i', description: 'd' },
-	LAYER_REQUEST_REMOVED: { itemIds: ['i'], descriptions: ['d'] },
-	LAYER_REQUEST_CONSUMED: { itemIds: ['i'], descriptions: ['d'], layerId: 'GD-RAAS-V1:USA-CA:RGF-CA' },
-	LAYER_GENERATED_WITHOUT_FILTERS: {
+	SLM_SWITCH_REQUESTS_FULFILLED: { targets: ['eos1'] },
+	SLM_LAYER_REQUEST_ADDED: { itemId: 'i', description: 'd' },
+	SLM_LAYER_REQUEST_REMOVED: { itemIds: ['i'], descriptions: ['d'] },
+	SLM_LAYER_REQUEST_CONSUMED: { itemIds: ['i'], descriptions: ['d'], layerId: 'GD-RAAS-V1:USA-CA:RGF-CA' },
+	SLM_LAYER_GENERATED_WITHOUT_FILTERS: {
 		layerIds: ['GD-RAAS-V1:USA-CA:RGF-CA'],
 		vote: false,
 		queueItemId: 'q',
 		skipped: [{ constraintId: 'pool', constraintType: 'filter-entity', filterId: 'f1', filterName: 'f', errors: [FILTER_NODE_PROBLEM] }],
 	},
-	LAYER_GENERATOR_FAILED: { pluginId: 'p', reason: 'timeout', queueItemId: 'q' },
+	SLM_LAYER_GENERATOR_FAILED: { pluginId: 'p', reason: 'timeout', queueItemId: 'q' },
 }
 
-function entry(type: string): CHAT.EventEnriched {
+function entry(type: AppEventType): CHAT.EventEnriched {
 	const appEvent = {
 		id: 'ae1',
 		type,

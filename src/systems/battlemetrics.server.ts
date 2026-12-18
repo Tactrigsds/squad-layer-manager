@@ -899,7 +899,7 @@ export async function addNoteToPlayer(
 	AppEventsSys.persistAppEvent(
 		ctx,
 		AppEvents.create<AppEvents.PlayerNoteAdded>({
-			type: 'PLAYER_NOTE_ADDED',
+			type: 'SLM_PLAYER_NOTE_ADDED',
 			playerId: playerIds.eos,
 			note: text.trim(),
 			actor: actor.appActor,
@@ -1598,7 +1598,7 @@ export const router = {
 		}),
 
 	// add-only, applied across many players (bulk selection / squad): one flag set with per-flag reasons, added to
-	// every target that doesn't already have it. Each player lands its own PLAYER_FLAGS_UPDATED event and BM notes,
+	// every target that doesn't already have it. Each player lands its own SLM_PLAYER_FLAGS_UPDATED event and BM notes,
 	// so the audit trail reads the same as if each had been flagged singly. A player already carrying a flag is left
 	// untouched rather than failing the batch.
 	addFlags: orpcBase
@@ -1699,7 +1699,7 @@ function persistFlagsUpdatedEvent(ctx: USR.Ctx & C.Db, e: Pick<AppEvents.PlayerF
 	AppEventsSys.persistAppEvent(
 		ctx,
 		AppEvents.create<AppEvents.PlayerFlagsUpdated>({
-			type: 'PLAYER_FLAGS_UPDATED',
+			type: 'SLM_PLAYER_FLAGS_UPDATED',
 			...e,
 			actor: { type: 'slm-user', userId: ctx.user.discordId },
 			serverId: null,

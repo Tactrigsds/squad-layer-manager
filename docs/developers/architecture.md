@@ -288,7 +288,7 @@ rendered and is only disabled reads `RbacClient.useAccess` instead. Both take a 
 requirement of their own.
 
 The middleware answers a refused call with the denial as its output, and records a refused mutation as a
-`PERMISSION_DENIED` app event. A refused stream yields the denial and holds, rather than ending, because the client
+`SLM_PERMISSION_DENIED` app event. A refused stream yields the denial and holds, rather than ending, because the client
 resubscribes to a stream that ends. An open stream is re-checked whenever the caller's permissions are invalidated:
 losing access replaces what it sends with the denial, and regaining it ends the stream so the resubscription
 succeeds. The client's type for each checked procedure includes the denial (`PA.ClientRouter`), so every caller has
@@ -654,7 +654,7 @@ and a new entity copies their shape:
   `deleteRotation`, `cloneRotation`, `addContributor`, ...). The orpc router and the plugin API
   (`plugin-api/systems/rotation.ts`) call the same functions, so a plugin's write lands the way an admin's does. Each
   write runs its read-modify-write in a transaction, then emits the mutation and records an app event
-  (`ROTATION_CHANGED`, `ROTATION_CONTRIBUTOR_CHANGED`) against its actor.
+  (`SLM_ROTATION_CHANGED`, `SLM_ROTATION_CONTRIBUTOR_CHANGED`) against its actor.
 - **Change streams.** `rotationMutation$` carries every committed write. Clients subscribe to `watchChanges` for
   summaries of every change and to `watchRotation` for one rotation in full. `watchChanges` opens with `subscribed` on
   every subscription, so a client that reconnects refetches what it missed.
@@ -677,7 +677,8 @@ and a new entity copies their shape:
 - **server events** are SLM's domain events derived from game server input (`NEW_GAME`, `PLAYER_CONNECTED`,
   `MAP_SET`). High volume, low level.
 - **app events** (`app-events.models.ts`) are SLM's **audit log**: one entry per user- or system-initiated action,
-  with an actor and a `causeId` naming the app event that caused this one. A server event's `source` can point back
+  with an actor and a `causeId` naming the app event that caused this one. Every app event type starts with `SLM_`,
+  so no app event shares a type with a server event (`drizzle/enums.ts` checks it). A server event's `source` can point back
   at the app event that caused it, which is what lets a warnAll's N `PLAYER_WARNED` events collapse into one
   readable feed entry.
 - **pending events** (`pending-events.models.ts`) is the **state machine that produces server events** out of raw

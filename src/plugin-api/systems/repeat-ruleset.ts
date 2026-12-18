@@ -1,7 +1,7 @@
 import * as Obj from '@/lib/object-utils'
 /**
  * The repeat rulesets admins pick for servers and rotations, and the same writes the settings pages make. A write
- * lands the way an admin's does: every open page updates, and SETTINGS_UPDATED records it against the plugin.
+ * lands the way an admin's does: every open page updates, and SLM_SETTINGS_UPDATED records it against the plugin.
  */
 import * as Rx from '@/lib/rxjs'
 import * as RRS from '@/models/repeat-rulesets.models'

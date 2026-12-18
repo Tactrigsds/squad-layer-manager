@@ -11,7 +11,7 @@ import * as SquadServerActions from '@/systems/squad-server-actions.server'
 import * as SquadServer from '@/systems/squad-server.server'
 
 // What each squad server is saying and being told, kept per server as a short tail. A user holding
-// squad-server:write-console can also run raw rcon commands here, each recorded as an RCON_COMMAND_RUN app event.
+// squad-server:write-console can also run raw rcon commands here, each recorded as an SLM_RCON_COMMAND_RUN app event.
 // Every connection type feeds
 // this the same way, so the console reads identically whether the server is real, tunnelled through an agent, or
 // emulated in-process.
@@ -143,7 +143,7 @@ export const orpcRouter = {
 			await SquadServerActions.emitAppEvent(
 				ctx,
 				AppEvents.create<AppEvents.RconCommandRun>({
-					type: 'RCON_COMMAND_RUN',
+					type: 'SLM_RCON_COMMAND_RUN',
 					actor: { type: 'slm-user', userId: ctx.user.discordId },
 					serverId: ctx.serverId,
 					matchId: (await MatchHistory.getCurrentMatch(ctx))?.historyEntryId ?? null,

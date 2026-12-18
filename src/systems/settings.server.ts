@@ -672,7 +672,7 @@ export function patchGlobalSettings(ctx: C.Db, patch: Partial<SETTINGS.GlobalSet
 	AppEventsSys.persistAppEvent(
 		ctx,
 		AppEvents.create<AppEvents.SettingsUpdated>({
-			type: 'SETTINGS_UPDATED',
+			type: 'SLM_SETTINGS_UPDATED',
 			actor,
 			serverId: null,
 			matchId: null,
@@ -692,7 +692,7 @@ export function editGlobalSettings(ctx: C.Db, ops: SETTINGS.SettingMutation[], a
 
 /**
  * Applies mutations to a server's settings, validated as the settings page validates them, and records
- * SETTINGS_UPDATED against `actor`. `authorize` checks what the ops change, the diff updateRawSettings checks too,
+ * SLM_SETTINGS_UPDATED against `actor`. `authorize` checks what the ops change, the diff updateRawSettings checks too,
  * and is null only for a writer the caller already trusts.
  */
 export async function editServerSettings<Denied extends object = never>(
@@ -737,7 +737,7 @@ function recordServerSettingsUpdated(ctx: C.Db & CS.ServerId, actor: AppEvents.A
 	AppEventsSys.persistAppEvent(
 		ctx,
 		AppEvents.create<AppEvents.SettingsUpdated>({
-			type: 'SETTINGS_UPDATED',
+			type: 'SLM_SETTINGS_UPDATED',
 			actor,
 			serverId: ctx.serverId,
 			matchId: null,
@@ -799,7 +799,7 @@ export function setServerRepeatRuleset(ctx: C.Db & CS.ServerId, id: RRS.RulesetI
 		AppEventsSys.persistAppEvent(
 			ctx,
 			AppEvents.create<AppEvents.SettingsUpdated>({
-				type: 'SETTINGS_UPDATED',
+				type: 'SLM_SETTINGS_UPDATED',
 				actor: { type: 'plugin', pluginId },
 				serverId: ctx.serverId,
 				matchId: null,
@@ -1029,7 +1029,7 @@ const globalRouter = {
 				AppEventsSys.persistAppEvent(
 					ctx,
 					AppEvents.create<AppEvents.SettingsUpdated>({
-						type: 'SETTINGS_UPDATED',
+						type: 'SLM_SETTINGS_UPDATED',
 						actor: { type: 'slm-user', userId: ctx.user.discordId },
 						serverId: null,
 						matchId: null,
@@ -1106,7 +1106,7 @@ function recordServerRegistry(
 	AppEventsSys.persistAppEvent(
 		ctx,
 		AppEvents.create<AppEvents.ServerRegistryChanged>({
-			type: 'SERVER_REGISTRY_CHANGED',
+			type: 'SLM_SERVER_REGISTRY_CHANGED',
 			action,
 			targetServerId,
 			targetServerName,

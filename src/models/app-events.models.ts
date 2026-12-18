@@ -1,5 +1,6 @@
 import superjson from 'superjson'
 
+import type * as Enums from '$root/drizzle/enums'
 import type * as SchemaModels from '$root/drizzle/schema.models'
 import { createId } from '@/lib/id'
 import * as Obj from '@/lib/object-utils'
@@ -54,7 +55,7 @@ const baseShape = {
 	serverId: z.string().nullable(),
 	// feed replay/join key; null for global (never enters a server activity feed)
 	matchId: z.number().nullable(),
-	// provenance: the app event that caused this one. Today the only chain written is QUEUE_UPDATED -> MAP_SET, and
+	// provenance: the app event that caused this one. Today the only chain written is SLM_QUEUE_UPDATED -> SLM_MAP_SET, and
 	// nothing reads it back -- no query, join or UI walks it -- so don't lean on it to make an event reachable.
 	causeId: z.string().nullable(),
 	// the SLM process (otel service.instance.id) that emitted this event; stamped at persist time. null on events
@@ -66,7 +67,8 @@ export type Base = z.infer<z.ZodObject<typeof baseShape>>
 // ---- discriminated payloads, one per action. types are inferred from the schemas so persisted data can be
 // validated on read (see fromRow) with the type as the single source of truth. ----
 
-const event = <T extends string, S extends z.ZodRawShape>(type: T, shape: S) => z.object({ ...baseShape, type: z.literal(type), ...shape })
+const event = <T extends Enums.AppEventType, S extends z.ZodRawShape>(type: T, shape: S) =>
+	z.object({ ...baseShape, type: z.literal(type), ...shape })
 
 // an action's reason snapshotted at action time (template + variable values; see AMS.AppliedReason), so
 // renaming/deleting the preset or editing message variables later doesn't corrupt history. The delivered text
@@ -94,7 +96,7 @@ export const WarnScopeSchema = z.discriminatedUnion('type', [
 ])
 export type WarnScope = z.infer<typeof WarnScopeSchema>
 
-export const PlayerWarnedSchema = event('PLAYER_WARNED', {
+export const PlayerWarnedSchema = event('SLM_PLAYER_WARNED', {
 	...countedShape,
 	message: z.string(),
 	// the players this warn action targeted (eos ids)
@@ -105,7 +107,7 @@ export const PlayerWarnedSchema = event('PLAYER_WARNED', {
 })
 export type PlayerWarned = z.infer<typeof PlayerWarnedSchema>
 
-export const SquadDisbandedSchema = event('SQUAD_DISBANDED', {
+export const SquadDisbandedSchema = event('SLM_SQUAD_DISBANDED', {
 	teamId: SM.TeamIdSchema,
 	// in-game squad id (not the unique/db id)
 	squadId: z.number(),
@@ -116,18 +118,18 @@ export const SquadDisbandedSchema = event('SQUAD_DISBANDED', {
 })
 export type SquadDisbanded = z.infer<typeof SquadDisbandedSchema>
 
-export const PlayerRemovedFromSquadSchema = event('PLAYER_REMOVED_FROM_SQUAD', {
+export const PlayerRemovedFromSquadSchema = event('SLM_PLAYER_REMOVED_FROM_SQUAD', {
 	...countedShape,
 	targets: z.array(SM.PlayerIdSchema),
 	reason: AppliedActionReasonSchema.optional(),
 })
 export type PlayerRemovedFromSquad = z.infer<typeof PlayerRemovedFromSquadSchema>
 
-export const TeamChangeForcedSchema = event('TEAM_CHANGE_FORCED', { targets: z.array(SM.PlayerIdSchema) })
+export const TeamChangeForcedSchema = event('SLM_TEAM_CHANGE_FORCED', { targets: z.array(SM.PlayerIdSchema) })
 export type TeamChangeForced = z.infer<typeof TeamChangeForcedSchema>
 
 // an admin killing players via a double forced team-switch. reason is the optional message shown to the players.
-export const PlayerKilledSchema = event('PLAYER_KILLED', {
+export const PlayerKilledSchema = event('SLM_PLAYER_KILLED', {
 	...countedShape,
 	targets: z.array(SM.PlayerIdSchema),
 	reason: z.string().optional(),
@@ -136,7 +138,7 @@ export const PlayerKilledSchema = event('PLAYER_KILLED', {
 })
 export type PlayerKilled = z.infer<typeof PlayerKilledSchema>
 
-export const SquadRenamedSchema = event('SQUAD_RENAMED', {
+export const SquadRenamedSchema = event('SLM_SQUAD_RENAMED', {
 	teamId: SM.TeamIdSchema,
 	squadId: z.number(),
 	// the squad's name at the time of the action (the rename resets it to the game default)
@@ -145,18 +147,18 @@ export const SquadRenamedSchema = event('SQUAD_RENAMED', {
 export type SquadRenamed = z.infer<typeof SquadRenamedSchema>
 
 // pure-audit actions with no attributable server event
-export const CommanderDemotedSchema = event('COMMANDER_DEMOTED', {
+export const CommanderDemotedSchema = event('SLM_COMMANDER_DEMOTED', {
 	...countedShape,
 	target: SM.PlayerIdSchema,
 	reason: AppliedActionReasonSchema.optional(),
 })
 export type CommanderDemoted = z.infer<typeof CommanderDemotedSchema>
 
-export const FogOfWarToggledSchema = event('FOG_OF_WAR_TOGGLED', { enabled: z.boolean() })
+export const FogOfWarToggledSchema = event('SLM_FOG_OF_WAR_TOGGLED', { enabled: z.boolean() })
 export type FogOfWarToggled = z.infer<typeof FogOfWarToggledSchema>
 
 // freeform broadcast from the gui
-export const BroadcastSentSchema = event('BROADCAST_SENT', {
+export const BroadcastSentSchema = event('SLM_BROADCAST_SENT', {
 	message: z.string(),
 	// set when the message came from a configured broadcast preset
 	presetLabel: z.string().optional(),
@@ -164,15 +166,15 @@ export const BroadcastSentSchema = event('BROADCAST_SENT', {
 export type BroadcastSent = z.infer<typeof BroadcastSentSchema>
 
 // a raw rcon command typed into the server console. error is set when the command got no response.
-export const RconCommandRunSchema = event('RCON_COMMAND_RUN', {
+export const RconCommandRunSchema = event('SLM_RCON_COMMAND_RUN', {
 	command: z.string(),
 	error: z.string().optional(),
 })
 export type RconCommandRun = z.infer<typeof RconCommandRunSchema>
 
 // a plain kick: the players are removed from the server and may rejoin immediately. A kick with an attached
-// timeout is PLAYER_TIMED_OUT instead.
-export const PlayerKickedSchema = event('PLAYER_KICKED', {
+// timeout is SLM_PLAYER_TIMED_OUT instead.
+export const PlayerKickedSchema = event('SLM_PLAYER_KICKED', {
 	...countedShape,
 	targets: z.array(SM.PlayerIdSchema),
 	reason: AppliedActionReasonSchema.optional(),
@@ -181,7 +183,7 @@ export type PlayerKicked = z.infer<typeof PlayerKickedSchema>
 
 // a kick with an attached timeout: the player is re-kicked on join from any SLM server until expiresAt.
 // enforcement kicks attribute their PLAYER_KICKED server events to this event (no per-enforcement app event).
-export const PlayerTimedOutSchema = event('PLAYER_TIMED_OUT', {
+export const PlayerTimedOutSchema = event('SLM_PLAYER_TIMED_OUT', {
 	...countedShape,
 	target: SM.PlayerIdSchema,
 	timeoutId: z.string(),
@@ -192,13 +194,13 @@ export const PlayerTimedOutSchema = event('PLAYER_TIMED_OUT', {
 })
 export type PlayerTimedOut = z.infer<typeof PlayerTimedOutSchema>
 
-export const TimeoutCancelledSchema = event('TIMEOUT_CANCELLED', {
+export const TimeoutCancelledSchema = event('SLM_TIMEOUT_CANCELLED', {
 	target: SM.PlayerIdSchema,
 	timeoutId: z.string(),
 })
 export type TimeoutCancelled = z.infer<typeof TimeoutCancelledSchema>
 
-export const MatchEndedSchema = event('MATCH_ENDED', {})
+export const MatchEndedSchema = event('SLM_MATCH_ENDED', {})
 export type MatchEnded = z.infer<typeof MatchEndedSchema>
 
 // What a vote event is about, by kind. A layer vote decides between the layers of a queue item. A simple vote decides
@@ -220,7 +222,7 @@ const simpleVoteShape = { kind: z.literal('simple'), voteId: z.string(), choices
 // this was introduced.
 const voterTypeShape = { voterType: V.VOTER_TYPE.optional() }
 
-export const VoteStartedSchema = event('VOTE_STARTED', {
+export const VoteStartedSchema = event('SLM_VOTE_STARTED', {
 	vote: z.discriminatedUnion('kind', [z.object(layerVoteShape), z.object(simpleVoteShape)]),
 	choiceCount: z.number(),
 	durationMs: z.number().optional(),
@@ -228,7 +230,7 @@ export const VoteStartedSchema = event('VOTE_STARTED', {
 })
 export type VoteStarted = z.infer<typeof VoteStartedSchema>
 
-export const VoteEndedSchema = event('VOTE_ENDED', {
+export const VoteEndedSchema = event('SLM_VOTE_ENDED', {
 	vote: z.discriminatedUnion('kind', [
 		z.object({
 			...layerVoteShape,
@@ -254,7 +256,7 @@ export const VoteEndedSchema = event('VOTE_ENDED', {
 })
 export type VoteEnded = z.infer<typeof VoteEndedSchema>
 
-export const VoteAbortedSchema = event('VOTE_ABORTED', {
+export const VoteAbortedSchema = event('SLM_VOTE_ABORTED', {
 	vote: z.discriminatedUnion('kind', [z.object(layerVoteShape), z.object(simpleVoteShape)]),
 	...voterTypeShape,
 })
@@ -266,7 +268,7 @@ function voteFacts(e: VoteStarted | VoteEnded | VoteAborted): EM.VoteFacts {
 	return { kind: e.vote.kind, voterType: e.voterType, choices }
 }
 
-const VOTE_EVENT_TYPES: ReadonlySet<string> = new Set(['VOTE_STARTED', 'VOTE_ENDED', 'VOTE_ABORTED'])
+const VOTE_EVENT_TYPES: ReadonlySet<string> = new Set(['SLM_VOTE_STARTED', 'SLM_VOTE_ENDED', 'SLM_VOTE_ABORTED'])
 const LAYER_VOTE_FIELDS = ['itemId', 'choices', 'winnerLayerId', 'tally'] as const
 
 // A vote event recorded before simple votes existed, which kept a layer vote's fields at the top level, in the shape
@@ -285,7 +287,7 @@ function upgradeVotePayload(type: string, payload: object): object {
 
 // A layer artifact update taught the engine layers it did not previously recognise, and the matches recorded
 // against them were re-resolved. Recorded because it changes what a layer-filtered search over history returns.
-export const MatchLayersReconciledSchema = event('MATCH_LAYERS_RECONCILED', {
+export const MatchLayersReconciledSchema = event('SLM_MATCH_LAYERS_RECONCILED', {
 	// the artifact whose arrival triggered the pass
 	layerDataHash: z.string(),
 	matchesUpdated: z.number(),
@@ -297,27 +299,27 @@ export const MatchLayersReconciledSchema = event('MATCH_LAYERS_RECONCILED', {
 })
 export type MatchLayersReconciled = z.infer<typeof MatchLayersReconciledSchema>
 
-// SLM process lifecycle. APP_STARTED fires on every boot (system actor); APP_RESTARTED is the intentional
+// SLM process lifecycle. SLM_APP_STARTED fires on every boot (system actor); SLM_APP_RESTARTED is the intentional
 // restart-slm admin action recorded before shutdown (slm-user actor).
 // the SLM build that was running. absent on events recorded before this was introduced.
 const versionShape = { version: z.string().optional() }
 
-export const AppStartedSchema = event('APP_STARTED', versionShape)
+export const AppStartedSchema = event('SLM_APP_STARTED', versionShape)
 export type AppStarted = z.infer<typeof AppStartedSchema>
 
-export const AppRestartedSchema = event('APP_RESTARTED', versionShape)
+export const AppRestartedSchema = event('SLM_APP_RESTARTED', versionShape)
 export type AppRestarted = z.infer<typeof AppRestartedSchema>
 
 // a notice shown to every web user and warned to every in-game admin, sent over the control socket (see
 // announcements.server.ts)
-export const AnnouncementSentSchema = event('ANNOUNCEMENT_SENT', {
+export const AnnouncementSentSchema = event('SLM_ANNOUNCEMENT_SENT', {
 	message: z.string(),
 	expiresAt: z.number(),
 })
 export type AnnouncementSent = z.infer<typeof AnnouncementSentSchema>
 
 // a mutation the caller was refused. audit-only: it answers who tried to do what they may not
-export const PermissionDeniedSchema = event('PERMISSION_DENIED', {
+export const PermissionDeniedSchema = event('SLM_PERMISSION_DENIED', {
 	// the rpc procedure, as its router path
 	procedure: z.string(),
 	failures: z.array(z.string()),
@@ -326,7 +328,7 @@ export type PermissionDenied = z.infer<typeof PermissionDeniedSchema>
 
 // a periodic database backup (see backups.server.ts). audit-only: it records the snapshot that was taken and whether
 // it made it to the configured offsite target.
-export const BackupCreatedSchema = event('BACKUP_CREATED', {
+export const BackupCreatedSchema = event('SLM_BACKUP_CREATED', {
 	fileName: z.string(),
 	sizeBytes: z.number(),
 	// why the snapshot was taken. Defaulted rather than required: every row written before pre-migration backups
@@ -360,15 +362,15 @@ export function redactSettingChanges(changes: SettingsUpdated['changes'], redact
 }
 
 // a global (or per-server) settings change. global when serverId is null, per-server otherwise. audit-only.
-export const SettingsUpdatedSchema = event('SETTINGS_UPDATED', {
+export const SettingsUpdatedSchema = event('SLM_SETTINGS_UPDATED', {
 	// the leaf paths this save actually changed, with their before/after values
 	changes: z.array(SettingChangeSchema).optional(),
 })
 export type SettingsUpdated = z.infer<typeof SettingsUpdatedSchema>
 
 // server registry admin action. targetServerId (not serverId) so the servers FK cascade can't delete a
-// SERVER_REGISTRY_CHANGED(deleted) event along with the server it records.
-export const ServerRegistryChangedSchema = event('SERVER_REGISTRY_CHANGED', {
+// SLM_SERVER_REGISTRY_CHANGED(deleted) event along with the server it records.
+export const ServerRegistryChangedSchema = event('SLM_SERVER_REGISTRY_CHANGED', {
 	action: z.enum(['enabled', 'disabled', 'created', 'deleted', 'set-default']),
 	targetServerId: z.string(),
 	// the server's display name at the time of the action, so a deleted server is still identifiable
@@ -376,7 +378,7 @@ export const ServerRegistryChangedSchema = event('SERVER_REGISTRY_CHANGED', {
 })
 export type ServerRegistryChanged = z.infer<typeof ServerRegistryChangedSchema>
 
-export const FilterChangedSchema = event('FILTER_CHANGED', {
+export const FilterChangedSchema = event('SLM_FILTER_CHANGED', {
 	action: z.enum(['created', 'updated', 'deleted']),
 	filterId: z.string(),
 	// the filter's name at the time of the action: ids are opaque, and the filter may since have been renamed or deleted
@@ -402,14 +404,14 @@ export function toFilterNodeProblem(error: F.NodeValidationError): FilterNodePro
 
 // a stored filter stopped lowering, so every query that applies it skips it. Recorded once per transition, not
 // while it stays broken.
-export const FilterBrokenSchema = event('FILTER_BROKEN', {
+export const FilterBrokenSchema = event('SLM_FILTER_BROKEN', {
 	filterId: z.string(),
 	filterName: z.string().optional(),
 	errors: z.array(FilterNodeProblemSchema),
 })
 export type FilterBroken = z.infer<typeof FilterBrokenSchema>
 
-export const FilterContributorChangedSchema = event('FILTER_CONTRIBUTOR_CHANGED', {
+export const FilterContributorChangedSchema = event('SLM_FILTER_CONTRIBUTOR_CHANGED', {
 	action: z.enum(['added', 'removed']),
 	filterId: z.string(),
 	filterName: z.string().optional(),
@@ -423,7 +425,7 @@ export const FilterContributorChangedSchema = event('FILTER_CONTRIBUTOR_CHANGED'
 })
 export type FilterContributorChanged = z.infer<typeof FilterContributorChangedSchema>
 
-export const RotationChangedSchema = event('ROTATION_CHANGED', {
+export const RotationChangedSchema = event('SLM_ROTATION_CHANGED', {
 	action: z.enum(['created', 'updated', 'deleted']),
 	rotationId: z.string(),
 	// the rotation's name at the time of the action: ids are opaque, and the rotation may since have been renamed or deleted
@@ -435,7 +437,7 @@ export const RotationChangedSchema = event('ROTATION_CHANGED', {
 })
 export type RotationChanged = z.infer<typeof RotationChangedSchema>
 
-export const RotationContributorChangedSchema = event('ROTATION_CONTRIBUTOR_CHANGED', {
+export const RotationContributorChangedSchema = event('SLM_ROTATION_CONTRIBUTOR_CHANGED', {
 	action: z.enum(['added', 'removed']),
 	rotationId: z.string(),
 	rotationName: z.string().optional(),
@@ -449,7 +451,7 @@ export const RotationContributorChangedSchema = event('ROTATION_CONTRIBUTOR_CHAN
 export type RotationContributorChanged = z.infer<typeof RotationContributorChangedSchema>
 
 // a user acting on their own account
-export const UserAccountChangedSchema = event('USER_ACCOUNT_CHANGED', {
+export const UserAccountChangedSchema = event('SLM_USER_ACCOUNT_CHANGED', {
 	action: z.enum(['steam-linked', 'steam-unlinked', 'nickname-updated', 'bm-token-set', 'bm-token-removed']),
 	// for steam-linked / steam-unlinked: the accounts this action linked or unlinked (as strings; a steam64 id
 	// doesn't survive a trip through JSON as a number)
@@ -463,7 +465,7 @@ export const UserAccountChangedSchema = event('USER_ACCOUNT_CHANGED', {
 })
 export type UserAccountChanged = z.infer<typeof UserAccountChangedSchema>
 
-export const PlayerFlagsUpdatedSchema = event('PLAYER_FLAGS_UPDATED', {
+export const PlayerFlagsUpdatedSchema = event('SLM_PLAYER_FLAGS_UPDATED', {
 	playerId: SM.PlayerIdSchema,
 	// the flags added and removed by this action (id + name resolved from the org's flag list), each with the reason
 	// given for that flag alone, as posted to its BM note. `reason` is absent on events recorded before reasons
@@ -473,14 +475,14 @@ export const PlayerFlagsUpdatedSchema = event('PLAYER_FLAGS_UPDATED', {
 })
 export type PlayerFlagsUpdated = z.infer<typeof PlayerFlagsUpdatedSchema>
 
-export const PlayerNoteAddedSchema = event('PLAYER_NOTE_ADDED', {
+export const PlayerNoteAddedSchema = event('SLM_PLAYER_NOTE_ADDED', {
 	playerId: SM.PlayerIdSchema,
 	// as the admin wrote it, without the signature SLM adds on BM
 	note: z.string(),
 })
 export type PlayerNoteAdded = z.infer<typeof PlayerNoteAddedSchema>
 
-export const QueueUpdatedSchema = event('QUEUE_UPDATED', {
+export const QueueUpdatedSchema = event('SLM_QUEUE_UPDATED', {
 	// what drove the queue change:
 	//  - 'user-edit': an SLM user (or an internal SLM op like a vote result) changed the queue
 	//  - 'roll': the map rolled and the queue advanced
@@ -505,10 +507,10 @@ export const QueueUpdatedSchema = event('QUEUE_UPDATED', {
 })
 export type QueueUpdated = z.infer<typeof QueueUpdatedSchema>
 
-// the queued (saved) teamswaps changed. like QUEUE_UPDATED, the before/after collections are carried and diffed
+// the queued (saved) teamswaps changed. like SLM_QUEUE_UPDATED, the before/after collections are carried and diffed
 // rather than the ops, so churn that cancelled out before the save produces no change at all. the source on each
 // swap attributes it to whoever queued that player, which is not necessarily whoever saved.
-export const TeamswapsUpdatedSchema = event('TEAMSWAPS_UPDATED', {
+export const TeamswapsUpdatedSchema = event('SLM_TEAMSWAPS_UPDATED', {
 	trigger: TSW.SaveTriggerSchema,
 	prevSwaps: TSW.TeamswapCollectionSchema,
 	swaps: TSW.TeamswapCollectionSchema,
@@ -519,7 +521,7 @@ export type TeamswapsUpdated = z.infer<typeof TeamswapsUpdatedSchema>
 
 // switch requests fulfilled: the targets asked to change teams (/switch) and were force-switched, by the queue
 // draining (system actor), an immediate /switch (ingame-user), or the window's "switch now" (slm-user)
-export const SwitchRequestsFulfilledSchema = event('SWITCH_REQUESTS_FULFILLED', {
+export const SwitchRequestsFulfilledSchema = event('SLM_SWITCH_REQUESTS_FULFILLED', {
 	targets: z.array(SM.PlayerIdSchema),
 	// a just-connected player moved to the other team to make room, when the fulfillment used one
 	movedConnector: SM.PlayerIdSchema.optional(),
@@ -527,21 +529,21 @@ export const SwitchRequestsFulfilledSchema = event('SWITCH_REQUESTS_FULFILLED', 
 export type SwitchRequestsFulfilled = z.infer<typeof SwitchRequestsFulfilledSchema>
 
 // a layer template was pushed onto the backburner (/reqlayer or the layer-requests panel)
-export const LayerRequestAddedSchema = event('LAYER_REQUEST_ADDED', {
+export const LayerRequestAddedSchema = event('SLM_LAYER_REQUEST_ADDED', {
 	itemId: z.string(),
 	description: z.string(),
 })
 export type LayerRequestAdded = z.infer<typeof LayerRequestAddedSchema>
 
 // backburner templates were removed without being satisfied (explicit removal, or eviction by the owner's newest request)
-export const LayerRequestRemovedSchema = event('LAYER_REQUEST_REMOVED', {
+export const LayerRequestRemovedSchema = event('SLM_LAYER_REQUEST_REMOVED', {
 	itemIds: z.array(z.string()).min(1),
 	descriptions: z.array(z.string()),
 })
 export type LayerRequestRemoved = z.infer<typeof LayerRequestRemovedSchema>
 
 // generation satisfied these backburner templates: the generated layer matches all of them
-export const LayerRequestConsumedSchema = event('LAYER_REQUEST_CONSUMED', {
+export const LayerRequestConsumedSchema = event('SLM_LAYER_REQUEST_CONSUMED', {
 	itemIds: z.array(z.string()).min(1),
 	descriptions: z.array(z.string()),
 	layerId: L.LayerIdSchema,
@@ -556,7 +558,7 @@ export const LayerRequestConsumedSchema = event('LAYER_REQUEST_CONSUMED', {
 export type LayerRequestConsumed = z.infer<typeof LayerRequestConsumedSchema>
 
 // generation drew the next layer or vote without some of the server's configured filters, because they cannot be applied
-export const LayerGeneratedWithoutFiltersSchema = event('LAYER_GENERATED_WITHOUT_FILTERS', {
+export const LayerGeneratedWithoutFiltersSchema = event('SLM_LAYER_GENERATED_WITHOUT_FILTERS', {
 	// the generated layer, or a generated vote's choices
 	layerIds: z.array(L.LayerIdSchema).min(1),
 	vote: z.boolean(),
@@ -577,7 +579,7 @@ export type LayerGeneratedWithoutFilters = z.infer<typeof LayerGeneratedWithoutF
 
 // the plugin the server settings chose to generate layers failed or was not running, so SLM's own generator drew
 // the queue item instead
-export const LayerGeneratorFailedSchema = event('LAYER_GENERATOR_FAILED', {
+export const LayerGeneratorFailedSchema = event('SLM_LAYER_GENERATOR_FAILED', {
 	pluginId: z.string(),
 	reason: LGEN.GeneratorFailureSchema,
 	// the error or the invalid result, in english, for 'error' and 'invalid-result'
@@ -586,10 +588,10 @@ export const LayerGeneratorFailedSchema = event('LAYER_GENERATOR_FAILED', {
 })
 export type LayerGeneratorFailed = z.infer<typeof LayerGeneratorFailedSchema>
 
-// SLM set the next layer on the server. reason 'queue-updated' folds into its cause (the QUEUE_UPDATED linked via
+// SLM set the next layer on the server. reason 'queue-updated' folds into its cause (the SLM_QUEUE_UPDATED linked via
 // causeId) and is audit-only; reason 'override' is when SLM set the layer back over an external set, and gets a feed
 // entry naming who it overrode.
-export const MapSetSchema = event('MAP_SET', {
+export const MapSetSchema = event('SLM_MAP_SET', {
 	layerId: L.LayerIdSchema,
 	reason: z.enum(['queue-updated', 'override']),
 	// for reason 'override': the external actor whose set SLM overrode. 'unknown' is a layer SLM found already set
@@ -610,7 +612,7 @@ export type MapSet = z.infer<typeof MapSetSchema>
 
 // something a plugin wants on the record. `name` scopes within the plugin; the payload is the plugin's
 // own shape, carried opaquely (a plugin's schema is not ours to validate on read).
-export const PluginEventSchema = event('PLUGIN_EVENT', {
+export const PluginEventSchema = event('SLM_PLUGIN_EVENT', {
 	pluginId: z.string(),
 	name: z.string(),
 	payload: z.unknown(),
@@ -621,7 +623,7 @@ export type PluginEvent = z.infer<typeof PluginEventSchema>
 
 // an uninstalled plugin's leftovers, removed on request. Names the tables, since once they are dropped
 // nothing else records that they existed.
-export const PluginDataPurgedSchema = event('PLUGIN_DATA_PURGED', {
+export const PluginDataPurgedSchema = event('SLM_PLUGIN_DATA_PURGED', {
 	pluginId: z.string(),
 	tables: z.array(z.string()),
 })
@@ -629,7 +631,7 @@ export type PluginDataPurged = z.infer<typeof PluginDataPurgedSchema>
 
 // a save of a plugin's settings from the settings page. Paths are rooted at `enabled`, `config`, `commands` or
 // `comments`.
-export const PluginSettingsUpdatedSchema = event('PLUGIN_SETTINGS_UPDATED', {
+export const PluginSettingsUpdatedSchema = event('SLM_PLUGIN_SETTINGS_UPDATED', {
 	pluginId: z.string(),
 	changes: z.array(SettingChangeSchema),
 })
@@ -647,14 +649,14 @@ const scheduledJobRunShape = {
 	attempt: z.number(),
 }
 
-export const ScheduledJobSuccessSchema = event('SCHEDULED_JOB_SUCCESS', scheduledJobRunShape)
+export const ScheduledJobSuccessSchema = event('SLM_SCHEDULED_JOB_SUCCESS', scheduledJobRunShape)
 export type ScheduledJobSuccess = z.infer<typeof ScheduledJobSuccessSchema>
 
-export const ScheduledJobFailedSchema = event('SCHEDULED_JOB_FAILED', { ...scheduledJobRunShape, error: z.string() })
+export const ScheduledJobFailedSchema = event('SLM_SCHEDULED_JOB_FAILED', { ...scheduledJobRunShape, error: z.string() })
 export type ScheduledJobFailed = z.infer<typeof ScheduledJobFailedSchema>
 
 // a running run stopped by throwing its abort after an admin or the plugin cancelled it
-export const ScheduledJobCancelledSchema = event('SCHEDULED_JOB_CANCELLED', scheduledJobRunShape)
+export const ScheduledJobCancelledSchema = event('SLM_SCHEDULED_JOB_CANCELLED', scheduledJobRunShape)
 export type ScheduledJobCancelled = z.infer<typeof ScheduledJobCancelledSchema>
 
 export const AppEventSchema = z.discriminatedUnion('type', [
@@ -711,16 +713,16 @@ export const AppEventSchema = z.discriminatedUnion('type', [
 export type AppEvent = z.infer<typeof AppEventSchema>
 
 // Whether this event belongs in the live activity feed, as opposed to being audit-log-only. The audit log records
-// what SLM did; the feed only wants what's worth reading, and a queue-driven MAP_SET says nothing its QUEUE_UPDATED
+// what SLM did; the feed only wants what's worth reading, and a queue-driven SLM_MAP_SET says nothing its SLM_QUEUE_UPDATED
 // hasn't already said.
 //
 // Both sides of the feed have to agree on this: emitAppEvent vs persistAppEvent applies it when the event happens,
 // and the backfill that rebuilds the buffer from the db applies it again -- an unfiltered backfill puts audit-only
 // events into the feed on the next restart, which is not a state the live path can ever produce.
 export function isFeedVisible(event: AppEvent): boolean {
-	// 'queue-updated' folds into the QUEUE_UPDATED it links to via causeId; 'override' is news (SLM put the layer
+	// 'queue-updated' folds into the SLM_QUEUE_UPDATED it links to via causeId; 'override' is news (SLM put the layer
 	// back over someone else's set) and names who it overrode
-	if (event.type === 'MAP_SET') return event.reason === 'override'
+	if (event.type === 'SLM_MAP_SET') return event.reason === 'override'
 	return true
 }
 
@@ -730,35 +732,35 @@ export type AppEventType = AppEvent['type']
 // Players here are the event's subjects -- targets, a disbanded squad's members -- never its actor, which is a
 // column of its own.
 export const APP_EVENT_META = {
-	PLAYER_WARNED: EM.meta<PlayerWarned>({ players: [{ assocType: 'player', get: (e) => e.targets }] }),
-	PLAYER_REMOVED_FROM_SQUAD: EM.meta<PlayerRemovedFromSquad>({ players: [{ assocType: 'player', get: (e) => e.targets }] }),
-	TEAM_CHANGE_FORCED: EM.meta<TeamChangeForced>({ players: [{ assocType: 'player', get: (e) => e.targets }] }),
-	PLAYER_KILLED: EM.meta<PlayerKilled>({ players: [{ assocType: 'player', get: (e) => e.targets }] }),
-	PLAYER_KICKED: EM.meta<PlayerKicked>({ players: [{ assocType: 'player', get: (e) => e.targets }] }),
-	SQUAD_DISBANDED: EM.meta<SquadDisbanded>({ players: [{ assocType: 'player', get: (e) => e.members }] }),
-	COMMANDER_DEMOTED: EM.meta<CommanderDemoted>({ players: [{ assocType: 'player', get: (e) => e.target }] }),
-	PLAYER_TIMED_OUT: EM.meta<PlayerTimedOut>({ players: [{ assocType: 'player', get: (e) => e.target }] }),
-	TIMEOUT_CANCELLED: EM.meta<TimeoutCancelled>({ players: [{ assocType: 'player', get: (e) => e.target }] }),
-	PLAYER_FLAGS_UPDATED: EM.meta<PlayerFlagsUpdated>({ players: [{ assocType: 'player', get: (e) => e.playerId }] }),
-	PLAYER_NOTE_ADDED: EM.meta<PlayerNoteAdded>({ players: [{ assocType: 'player', get: (e) => e.playerId }] }),
-	TEAMSWAPS_UPDATED: EM.meta<TeamswapsUpdated>({
+	SLM_PLAYER_WARNED: EM.meta<PlayerWarned>({ players: [{ assocType: 'player', get: (e) => e.targets }] }),
+	SLM_PLAYER_REMOVED_FROM_SQUAD: EM.meta<PlayerRemovedFromSquad>({ players: [{ assocType: 'player', get: (e) => e.targets }] }),
+	SLM_TEAM_CHANGE_FORCED: EM.meta<TeamChangeForced>({ players: [{ assocType: 'player', get: (e) => e.targets }] }),
+	SLM_PLAYER_KILLED: EM.meta<PlayerKilled>({ players: [{ assocType: 'player', get: (e) => e.targets }] }),
+	SLM_PLAYER_KICKED: EM.meta<PlayerKicked>({ players: [{ assocType: 'player', get: (e) => e.targets }] }),
+	SLM_SQUAD_DISBANDED: EM.meta<SquadDisbanded>({ players: [{ assocType: 'player', get: (e) => e.members }] }),
+	SLM_COMMANDER_DEMOTED: EM.meta<CommanderDemoted>({ players: [{ assocType: 'player', get: (e) => e.target }] }),
+	SLM_PLAYER_TIMED_OUT: EM.meta<PlayerTimedOut>({ players: [{ assocType: 'player', get: (e) => e.target }] }),
+	SLM_TIMEOUT_CANCELLED: EM.meta<TimeoutCancelled>({ players: [{ assocType: 'player', get: (e) => e.target }] }),
+	SLM_PLAYER_FLAGS_UPDATED: EM.meta<PlayerFlagsUpdated>({ players: [{ assocType: 'player', get: (e) => e.playerId }] }),
+	SLM_PLAYER_NOTE_ADDED: EM.meta<PlayerNoteAdded>({ players: [{ assocType: 'player', get: (e) => e.playerId }] }),
+	SLM_TEAMSWAPS_UPDATED: EM.meta<TeamswapsUpdated>({
 		players: [{ assocType: 'player', get: (e) => summarizeTeamswapChanges(e).map((c) => c.playerId) }],
 		users: [{ get: (e) => summarizeTeamswapChanges(e).map((c) => (c.kind === 'added' ? c.byUserId : undefined)) }],
 	}),
-	SWITCH_REQUESTS_FULFILLED: EM.meta<SwitchRequestsFulfilled>({
+	SLM_SWITCH_REQUESTS_FULFILLED: EM.meta<SwitchRequestsFulfilled>({
 		players: [{ assocType: 'player', get: (e) => [...e.targets, e.movedConnector] }],
 	}),
-	MAP_SET: EM.meta<MapSet>({
+	SLM_MAP_SET: EM.meta<MapSet>({
 		players: [{ assocType: 'player', get: (e) => (e.overrode?.type === 'player' ? e.overrode.playerId : undefined) }],
 		layers: [{ kind: 'set', get: (e) => e.layerId }],
 		items: [{ get: (e) => e.itemId }],
 	}),
-	VOTE_STARTED: EM.meta<VoteStarted>({
+	SLM_VOTE_STARTED: EM.meta<VoteStarted>({
 		layers: [{ kind: 'offered', get: (e) => (e.vote.kind === 'layer' ? e.vote.choices : undefined) }],
 		items: [{ get: (e) => (e.vote.kind === 'layer' ? e.vote.itemId : undefined) }],
 		vote: (e) => voteFacts(e),
 	}),
-	VOTE_ENDED: EM.meta<VoteEnded>({
+	SLM_VOTE_ENDED: EM.meta<VoteEnded>({
 		layers: [
 			{ kind: 'set', get: (e) => (e.vote.kind === 'layer' ? e.vote.winnerLayerId : undefined) },
 			{ kind: 'offered', get: (e) => (e.vote.kind === 'layer' ? e.vote.tally?.map((t) => t.layerId) : undefined) },
@@ -770,25 +772,25 @@ export const APP_EVENT_META = {
 			return { ...voteFacts(e), outcome: decided ? 'winner' : 'insufficient-votes', winner }
 		},
 	}),
-	LAYER_REQUEST_CONSUMED: EM.meta<LayerRequestConsumed>({
+	SLM_LAYER_REQUEST_CONSUMED: EM.meta<LayerRequestConsumed>({
 		layers: [{ kind: 'queued', get: (e) => e.layerId }],
 		players: [{ assocType: 'player', get: (e) => e.requests?.map((r) => r.playerId) }],
 		users: [{ get: (e) => e.requests?.map((r) => r.requester.discordId) }],
 		items: [{ get: (e) => e.queueItemId }],
 	}),
-	LAYER_GENERATED_WITHOUT_FILTERS: EM.meta<LayerGeneratedWithoutFilters>({
+	SLM_LAYER_GENERATED_WITHOUT_FILTERS: EM.meta<LayerGeneratedWithoutFilters>({
 		layers: [
 			{ kind: 'queued', get: (e) => (e.vote ? undefined : e.layerIds) },
 			{ kind: 'offered', get: (e) => (e.vote ? e.layerIds : undefined) },
 		],
 		items: [{ get: (e) => e.queueItemId }],
 	}),
-	LAYER_GENERATOR_FAILED: EM.meta<LayerGeneratorFailed>({
+	SLM_LAYER_GENERATOR_FAILED: EM.meta<LayerGeneratorFailed>({
 		items: [{ get: (e) => e.queueItemId }],
 	}),
 	// the net change, not the whole list: re-indexing every queued layer on every save would make "when was
 	// Gorodok queued" answer with every save it sat through
-	QUEUE_UPDATED: EM.meta<QueueUpdated>({
+	SLM_QUEUE_UPDATED: EM.meta<QueueUpdated>({
 		layers: [{ kind: 'queued', get: (e) => summarizeQueueChanges(e).flatMap((c) => c.layerIds) }],
 		items: [{ get: queueUpdatedItemIds }],
 		users: [
@@ -796,37 +798,37 @@ export const APP_EVENT_META = {
 			{ get: (e) => e.save?.overrodeEditors },
 		],
 	}),
-	SQUAD_RENAMED: EM.meta<SquadRenamed>(),
-	FOG_OF_WAR_TOGGLED: EM.meta<FogOfWarToggled>(),
-	BROADCAST_SENT: EM.meta<BroadcastSent>(),
-	RCON_COMMAND_RUN: EM.meta<RconCommandRun>(),
-	MATCH_ENDED: EM.meta<MatchEnded>(),
-	VOTE_ABORTED: EM.meta<VoteAborted>({
+	SLM_SQUAD_RENAMED: EM.meta<SquadRenamed>(),
+	SLM_FOG_OF_WAR_TOGGLED: EM.meta<FogOfWarToggled>(),
+	SLM_BROADCAST_SENT: EM.meta<BroadcastSent>(),
+	SLM_RCON_COMMAND_RUN: EM.meta<RconCommandRun>(),
+	SLM_MATCH_ENDED: EM.meta<MatchEnded>(),
+	SLM_VOTE_ABORTED: EM.meta<VoteAborted>({
 		items: [{ get: (e) => (e.vote.kind === 'layer' ? e.vote.itemId : undefined) }],
 		vote: (e) => ({ ...voteFacts(e), outcome: 'aborted' satisfies V.VoteOutcome }),
 	}),
-	LAYER_REQUEST_ADDED: EM.meta<LayerRequestAdded>(),
-	LAYER_REQUEST_REMOVED: EM.meta<LayerRequestRemoved>(),
-	SETTINGS_UPDATED: EM.meta<SettingsUpdated>(),
-	SERVER_REGISTRY_CHANGED: EM.meta<ServerRegistryChanged>(),
-	FILTER_CHANGED: EM.meta<FilterChanged>(),
-	FILTER_BROKEN: EM.meta<FilterBroken>(),
-	FILTER_CONTRIBUTOR_CHANGED: EM.meta<FilterContributorChanged>(),
-	ROTATION_CHANGED: EM.meta<RotationChanged>(),
-	ROTATION_CONTRIBUTOR_CHANGED: EM.meta<RotationContributorChanged>(),
-	USER_ACCOUNT_CHANGED: EM.meta<UserAccountChanged>(),
-	APP_STARTED: EM.meta<AppStarted>(),
-	APP_RESTARTED: EM.meta<AppRestarted>(),
-	ANNOUNCEMENT_SENT: EM.meta<AnnouncementSent>(),
-	PERMISSION_DENIED: EM.meta<PermissionDenied>(),
-	BACKUP_CREATED: EM.meta<BackupCreated>(),
-	PLUGIN_EVENT: EM.meta<PluginEvent>(),
-	PLUGIN_DATA_PURGED: EM.meta<PluginDataPurged>(),
-	PLUGIN_SETTINGS_UPDATED: EM.meta<PluginSettingsUpdated>(),
-	SCHEDULED_JOB_SUCCESS: EM.meta<ScheduledJobSuccess>(),
-	SCHEDULED_JOB_FAILED: EM.meta<ScheduledJobFailed>(),
-	SCHEDULED_JOB_CANCELLED: EM.meta<ScheduledJobCancelled>(),
-	MATCH_LAYERS_RECONCILED: EM.meta<MatchLayersReconciled>(),
+	SLM_LAYER_REQUEST_ADDED: EM.meta<LayerRequestAdded>(),
+	SLM_LAYER_REQUEST_REMOVED: EM.meta<LayerRequestRemoved>(),
+	SLM_SETTINGS_UPDATED: EM.meta<SettingsUpdated>(),
+	SLM_SERVER_REGISTRY_CHANGED: EM.meta<ServerRegistryChanged>(),
+	SLM_FILTER_CHANGED: EM.meta<FilterChanged>(),
+	SLM_FILTER_BROKEN: EM.meta<FilterBroken>(),
+	SLM_FILTER_CONTRIBUTOR_CHANGED: EM.meta<FilterContributorChanged>(),
+	SLM_ROTATION_CHANGED: EM.meta<RotationChanged>(),
+	SLM_ROTATION_CONTRIBUTOR_CHANGED: EM.meta<RotationContributorChanged>(),
+	SLM_USER_ACCOUNT_CHANGED: EM.meta<UserAccountChanged>(),
+	SLM_APP_STARTED: EM.meta<AppStarted>(),
+	SLM_APP_RESTARTED: EM.meta<AppRestarted>(),
+	SLM_ANNOUNCEMENT_SENT: EM.meta<AnnouncementSent>(),
+	SLM_PERMISSION_DENIED: EM.meta<PermissionDenied>(),
+	SLM_BACKUP_CREATED: EM.meta<BackupCreated>(),
+	SLM_PLUGIN_EVENT: EM.meta<PluginEvent>(),
+	SLM_PLUGIN_DATA_PURGED: EM.meta<PluginDataPurged>(),
+	SLM_PLUGIN_SETTINGS_UPDATED: EM.meta<PluginSettingsUpdated>(),
+	SLM_SCHEDULED_JOB_SUCCESS: EM.meta<ScheduledJobSuccess>(),
+	SLM_SCHEDULED_JOB_FAILED: EM.meta<ScheduledJobFailed>(),
+	SLM_SCHEDULED_JOB_CANCELLED: EM.meta<ScheduledJobCancelled>(),
+	SLM_MATCH_LAYERS_RECONCILED: EM.meta<MatchLayersReconciled>(),
 	// checked per key rather than against one widened EventMeta, so a declaration whose extractor reads a field
 	// its own event does not have fails here
 } satisfies { [K in AppEventType]: EM.EventMeta<Extract<AppEvent, { type: K }>> }
@@ -870,7 +872,7 @@ export function* iterAssocUserIds(e: AppEvent): Generator<USR.UserId> {
 	}
 }
 
-// What actually drove a QUEUE_UPDATED. A save the queue made for itself -- drawing the next layer, applying a vote
+// What actually drove a SLM_QUEUE_UPDATED. A save the queue made for itself -- drawing the next layer, applying a vote
 // result -- is a `user-edit` save with a system actor, which otherwise reads as "SLM updated the queue" and says
 // nothing about what happened.
 export type QueueUpdateKind = 'roll' | 'external-layer-change' | 'generated' | 'vote-result' | 'force-save' | 'save'
@@ -899,8 +901,8 @@ export function queueUpdateExternalSource(e: QueueUpdated) {
  */
 export function reactedToServerEventId(e: AppEvent): number | undefined {
 	// a layer SLM found already set ('unknown') was set by nobody SLM saw, and its server event says so on its own line
-	if (e.type === 'MAP_SET') return e.overrode && e.overrode.type !== 'unknown' ? e.overrodeEventId : undefined
-	if (e.type === 'QUEUE_UPDATED' && e.trigger === 'external-layer-change') {
+	if (e.type === 'SLM_MAP_SET') return e.overrode && e.overrode.type !== 'unknown' ? e.overrodeEventId : undefined
+	if (e.type === 'SLM_QUEUE_UPDATED' && e.trigger === 'external-layer-change') {
 		const triggerOp = e.ops[e.ops.length - 1]
 		if (triggerOp?.op !== 'unshift-first-saved-layer' || !triggerOp.externalSource || triggerOp.externalSource.type === 'unknown') return
 		return e.externalEventId
@@ -909,7 +911,7 @@ export function reactedToServerEventId(e: AppEvent): number | undefined {
 }
 
 // verb phrases with the actor left off, for the audit log
-// ---- QUEUE_UPDATED change attribution ----
+// ---- SLM_QUEUE_UPDATED change attribution ----
 
 // a net change the save made to the queue, attributed to whoever caused it. the op span gives attribution (only
 // client ops carry a userId) while the prevList/list diff gives the net effect, so churn that cancelled out before
@@ -1052,7 +1054,7 @@ function movedItemIds(prevIds: LL.ItemId[], nextIds: LL.ItemId[]): Set<LL.ItemId
 	return new Set(before.filter((id) => !kept.has(id)))
 }
 
-// The items a QUEUE_UPDATED touched: every item an op in its span acted on, including edits that cancelled out
+// The items a SLM_QUEUE_UPDATED touched: every item an op in its span acted on, including edits that cancelled out
 // before the save, plus the item that became the next layer by the save.
 function queueUpdatedItemIds(e: QueueUpdated): LL.ItemId[] {
 	const ids = [...actorsByItem(e.ops).keys(), ...summarizeQueueChanges(e).map((c) => c.itemId)]
@@ -1061,7 +1063,7 @@ function queueUpdatedItemIds(e: QueueUpdated): LL.ItemId[] {
 	return ids
 }
 
-// the net changes a QUEUE_UPDATED made to the saved queue, in queue order (removals last). Only top-level items are
+// the net changes a SLM_QUEUE_UPDATED made to the saved queue, in queue order (removals last). Only top-level items are
 // reported: a change inside a vote item (a choice added, the config edited, the result set) reads as an edit of that
 // item, which is how the queue displays it anyway.
 export function summarizeQueueChanges(e: QueueUpdated): QueueChange[] {
@@ -1112,7 +1114,7 @@ export function summarizeQueueChanges(e: QueueUpdated): QueueChange[] {
 	return changes
 }
 
-// ---- TEAMSWAPS_UPDATED change attribution ----
+// ---- SLM_TEAMSWAPS_UPDATED change attribution ----
 
 // a net change the save made to the queued teamswaps. only an added swap carries an actor: the swap records
 // who queued that player (which is not necessarily whoever saved), while nothing records who removed one.
@@ -1185,12 +1187,14 @@ export function toRow(e: AppEvent, redact: RedactSettingValue): SchemaModels.New
 	// ids are converted by field name instead, as are those in a plugin event's payload, which its schema leaves untyped.
 	const encoded = z.safeEncode(AppEventSchema, e)
 	const { id, type, time, actor, serverId, matchId, causeId, instanceId, ...payload } = (
-		!encoded.success ? withLayerIdsAsText(e) : e.type === 'PLUGIN_EVENT' ? withLayerIdsAsText(encoded.data) : encoded.data
+		!encoded.success ? withLayerIdsAsText(e) : e.type === 'SLM_PLUGIN_EVENT' ? withLayerIdsAsText(encoded.data) : encoded.data
 	) as AppEvent
 	// credentials are stripped here rather than only at the emitters: this is the one path into the table, so no
 	// future caller can persist a credential by forgetting to redact it first
 	const redacted =
-		e.type === 'SETTINGS_UPDATED' ? { ...payload, changes: redactSettingChanges((payload as SettingsUpdated).changes, redact) } : payload
+		e.type === 'SLM_SETTINGS_UPDATED'
+			? { ...payload, changes: redactSettingChanges((payload as SettingsUpdated).changes, redact) }
+			: payload
 	return {
 		id,
 		type,
@@ -1263,17 +1267,17 @@ export type ActionFactRole = 'reason' | 'scope'
 
 function actionFacts(e: AppEvent): [ActionFactRole, string][] {
 	switch (e.type) {
-		case 'PLAYER_WARNED':
+		case 'SLM_PLAYER_WARNED':
 			return [
 				...(e.reasonLabel ? [['reason', e.reasonLabel] as [ActionFactRole, string]] : []),
 				...(e.scope ? [['scope', e.scope.type] as [ActionFactRole, string]] : []),
 			]
-		case 'PLAYER_KILLED':
+		case 'SLM_PLAYER_KILLED':
 			return e.reasonLabel ? [['reason', e.reasonLabel]] : []
-		case 'PLAYER_KICKED':
-		case 'PLAYER_TIMED_OUT':
-		case 'PLAYER_REMOVED_FROM_SQUAD':
-		case 'COMMANDER_DEMOTED':
+		case 'SLM_PLAYER_KICKED':
+		case 'SLM_PLAYER_TIMED_OUT':
+		case 'SLM_PLAYER_REMOVED_FROM_SQUAD':
+		case 'SLM_COMMANDER_DEMOTED':
 			return e.reason?.label ? [['reason', e.reason.label]] : []
 		default:
 			return []

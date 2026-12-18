@@ -30,12 +30,12 @@ const GROUPED_KINDS: ReadonlySet<IncidentKind> = new Set(['warn', 'squad-warn'])
 export const BURST_WINDOW_MS = 2 * 60 * 1000
 
 export const ADMIN_ACTION_EVENT_TYPES = [
-	'PLAYER_WARNED',
-	'PLAYER_KICKED',
-	'PLAYER_TIMED_OUT',
-	'PLAYER_KILLED',
-	'PLAYER_REMOVED_FROM_SQUAD',
-	'COMMANDER_DEMOTED',
+	'SLM_PLAYER_WARNED',
+	'SLM_PLAYER_KICKED',
+	'SLM_PLAYER_TIMED_OUT',
+	'SLM_PLAYER_KILLED',
+	'SLM_PLAYER_REMOVED_FROM_SQUAD',
+	'SLM_COMMANDER_DEMOTED',
 ] as const satisfies AppEvents.AppEventType[]
 
 export type AdminActionEvent = Extract<AppEvents.AppEvent, { type: (typeof ADMIN_ACTION_EVENT_TYPES)[number] }>
@@ -79,17 +79,17 @@ export function contributions(e: AppEvents.AppEvent, uncountedReasons: ReadonlyS
 			reason: reason ?? null,
 		}))
 	switch (e.type) {
-		case 'PLAYER_WARNED':
+		case 'SLM_PLAYER_WARNED':
 			return warnContributions(e, each)
-		case 'PLAYER_KICKED':
+		case 'SLM_PLAYER_KICKED':
 			return each(e.targets, 'kick', e.reason?.label)
-		case 'PLAYER_TIMED_OUT':
+		case 'SLM_PLAYER_TIMED_OUT':
 			return each([e.target], 'timeout', e.reason?.label)
-		case 'PLAYER_KILLED':
+		case 'SLM_PLAYER_KILLED':
 			return each(e.targets, 'kill', e.reasonLabel)
-		case 'PLAYER_REMOVED_FROM_SQUAD':
+		case 'SLM_PLAYER_REMOVED_FROM_SQUAD':
 			return each(e.targets, 'remove-from-squad', e.reason?.label)
-		case 'COMMANDER_DEMOTED':
+		case 'SLM_COMMANDER_DEMOTED':
 			return each([e.target], 'demote', e.reason?.label)
 		default:
 			assertNever(e)

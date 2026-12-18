@@ -941,7 +941,7 @@ function recordSettingsChanges(ctx: C.Db & USR.Ctx, rt: Runtime, changes: Obj.Le
 	AppEventsSys.persistAppEvent(
 		ctx,
 		AppEvents.create<AppEvents.PluginSettingsUpdated>({
-			type: 'PLUGIN_SETTINGS_UPDATED',
+			type: 'SLM_PLUGIN_SETTINGS_UPDATED',
 			actor: { type: 'slm-user', userId: ctx.user.discordId },
 			serverId: null,
 			matchId: null,
@@ -1258,7 +1258,7 @@ export const router = {
 			AppEventsSys.persistAppEvent(
 				ctx,
 				AppEvents.create<AppEvents.PluginDataPurged>({
-					type: 'PLUGIN_DATA_PURGED',
+					type: 'SLM_PLUGIN_DATA_PURGED',
 					actor: { type: 'slm-user', userId: ctx.user.discordId },
 					serverId: null,
 					matchId: null,

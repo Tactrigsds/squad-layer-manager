@@ -380,7 +380,7 @@ const startLayerVote = Instr.spanOp('startLayerVote', { module }, async (ctx: St
 		),
 	)
 	const voteStarted = AppEvents.create<AppEvents.VoteStarted>({
-		type: 'VOTE_STARTED',
+		type: 'SLM_VOTE_STARTED',
 		actor: initiatorActor(ctx, opts.initiator),
 		serverId: ctx.serverId,
 		matchId: currentMatch?.historyEntryId ?? null,
@@ -505,7 +505,7 @@ const abortLayerVote = Instr.spanOp(
 
 		const { item: abortedItem } = Obj.destrNullable(LL.findItemById(LayerQueue.getSavedQueue(ctx), newVoteState.itemId))
 		const voteAborted = AppEvents.create<AppEvents.VoteAborted>({
-			type: 'VOTE_ABORTED',
+			type: 'SLM_VOTE_ABORTED',
 			actor: SquadServer.actorFromUser(ctx, opts.aborter),
 			serverId: ctx.serverId,
 			matchId: (await MatchHistory.getCurrentMatch(ctx))?.historyEntryId ?? null,
@@ -753,7 +753,7 @@ const endLayerVote = Instr.spanOp(
 				winnerId,
 			}
 			// listItem is the saved queue's own object, so it is not written to: set-vote-result derives the winning
-			// layerId itself, and a write here would reach the QUEUE_UPDATED prevList, which then fails to parse
+			// layerId itself, and a write here would reach the SLM_QUEUE_UPDATED prevList, which then fails to parse
 			winnerLayerId = winnerChoice?.layerId ?? null
 		}
 
@@ -776,7 +776,7 @@ const endLayerVote = Instr.spanOp(
 
 		const choices = V.voteItemChoices(listItem, ctx.serverSettings.settings.vote.voteDisplayProps, endingVoteState.choiceIds)
 		const voteEnded = AppEvents.create<AppEvents.VoteEnded>({
-			type: 'VOTE_ENDED',
+			type: 'SLM_VOTE_ENDED',
 			actor: SquadServer.actorFromUser(ctx, opts.reason === 'ended-early' ? opts.endedBy : undefined),
 			serverId: ctx.serverId,
 			matchId: (await MatchHistory.getCurrentMatch(ctx))?.historyEntryId ?? null,
@@ -851,7 +851,7 @@ const startSimpleVote = Instr.spanOp('startSimpleVote', { module }, async (ctx: 
 	registerSimpleVoteDeadline(ctx)
 
 	const started = AppEvents.create<AppEvents.VoteStarted>({
-		type: 'VOTE_STARTED',
+		type: 'SLM_VOTE_STARTED',
 		actor: initiatorActor(ctx, opts.initiator),
 		serverId: ctx.serverId,
 		matchId: (await MatchHistory.getCurrentMatch(ctx))?.historyEntryId ?? null,
@@ -924,7 +924,7 @@ const endSimpleVote = Instr.spanOp(
 		ctx.vote.simple.update$.next({ code: 'state', state: ended })
 
 		const endedEvent = AppEvents.create<AppEvents.VoteEnded>({
-			type: 'VOTE_ENDED',
+			type: 'SLM_VOTE_ENDED',
 			actor: SquadServer.actorFromUser(ctx, endedEarly),
 			serverId: ctx.serverId,
 			matchId: (await MatchHistory.getCurrentMatch(ctx))?.historyEntryId ?? null,
@@ -961,7 +961,7 @@ const abortSimpleVote = Instr.spanOp('abortSimpleVote', { module }, async (ctx: 
 	ctx.vote.simple.update$.next({ code: 'state', state: aborted })
 
 	const abortedEvent = AppEvents.create<AppEvents.VoteAborted>({
-		type: 'VOTE_ABORTED',
+		type: 'SLM_VOTE_ABORTED',
 		actor: SquadServer.actorFromUser(ctx, opts.aborter),
 		serverId: ctx.serverId,
 		matchId: (await MatchHistory.getCurrentMatch(ctx))?.historyEntryId ?? null,
