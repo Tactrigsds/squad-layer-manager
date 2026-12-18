@@ -82,9 +82,9 @@ function useActivityLogLink(stores: SquadServerFrame.KeyProp): RC.RenderCtx['lin
 		if (!match) return undefined
 		const feed = state.chat.secondaryFilterState
 		// Under a narrowing filter, an end on a pinned row would name an event the results leave out, so the ends
-		// move inward to the nearest rows they keep. ALL and DEFAULT keep every pinned kind.
+		// move inward to the nearest rows they keep. ALL and NOTABLE keep every pinned kind.
 		let ends: RC.RowSelection | undefined = selection
-		if (feed !== 'ALL' && feed !== 'DEFAULT') {
+		if (feed !== 'ALL' && feed !== 'NOTABLE') {
 			const kept = rows.filter((row) => !row.hasAttribute(RC.ROW_PINNED_ATTR))
 			const first = kept[0]?.getAttribute(RC.ROW_ATTR)
 			const last = kept.at(-1)?.getAttribute(RC.ROW_ATTR)

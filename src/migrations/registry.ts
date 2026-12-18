@@ -105,6 +105,7 @@ import * as m0150 from './0150_seen_players'
 import * as m0151 from './0151_player_name_tag'
 import * as m0152 from './0152_counted_admin_actions'
 import * as m0153 from './0153_slm_app_event_prefix'
+import * as m0154 from './0154_history_feed_notable'
 
 export const tsMigrations: TsMigration[] = [
 	{ name: '0062_filter_nodes_operator_model', up: m0062.up },
@@ -197,4 +198,5 @@ export const tsMigrations: TsMigration[] = [
 	{ name: '0151_player_name_tag', up: m0151.up },
 	{ name: '0152_counted_admin_actions', up: m0152.up },
 	{ name: '0153_slm_app_event_prefix', up: m0153.up },
+	{ name: '0154_history_feed_notable', up: m0154.up },
 ]

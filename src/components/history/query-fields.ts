@@ -117,7 +117,7 @@ export type FieldDef = {
 
 export const FIELD_DEFS: Record<FieldKey, FieldDef> = {
 	// events only: on a matches or players query an event-type condition reads as "containing such an event",
-	// which turns DEFAULT's exclusions into "matches where nobody died", meaning nothing
+	// which turns NOTABLE's exclusions into "matches where nobody died", meaning nothing
 	feed: { key: 'feed', group: 'events', control: { kind: 'feed' }, onlyFor: ['events'] },
 	types: { key: 'types', group: 'events', control: { kind: 'event-types' } },
 	variant: { key: 'variant', group: 'events', control: { kind: 'enum', options: HQ.EVENT_VARIANTS } },

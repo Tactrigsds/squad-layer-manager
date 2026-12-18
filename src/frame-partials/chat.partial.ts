@@ -43,7 +43,7 @@ export function initChat(args: Args) {
 	set({
 		serverId,
 		chatState: CHAT.getInitialChatState(),
-		secondaryFilterState: 'DEFAULT',
+		secondaryFilterState: 'NOTABLE',
 		selectedOnly: false,
 		eventGeneration: 0,
 		selectedMatchOrdinal: null,

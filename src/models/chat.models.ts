@@ -1355,7 +1355,7 @@ export type PrimaryFilterState =
 			id: number
 	  }
 
-export const SECONDARY_FILTER_STATE = z.enum(['ALL', 'DEFAULT', 'CHAT', 'SLM_EVENTS', 'ADMIN', 'KILLFEED', 'VEHICLES'])
+export const SECONDARY_FILTER_STATE = z.enum(['ALL', 'NOTABLE', 'CHAT', 'SLM_EVENTS', 'ADMIN', 'KILLFEED', 'VEHICLES'])
 export type SecondaryFilterState = z.infer<typeof SECONDARY_FILTER_STATE>
 
 export type ChatViewOptionsStore = {
@@ -1432,7 +1432,7 @@ function matchesFilterState(event: EventEnriched, filterState: SecondaryFilterSt
 	switch (filterState) {
 		case 'ALL':
 			return true
-		case 'DEFAULT':
+		case 'NOTABLE':
 			if (isKillfeedEvent(event) && event.variant !== 'teamkill') return false
 			if (event.type === 'PLAYER_REVIVED' || event.type === 'VEHICLE_DAMAGED' || event.type === 'PLAYER_VEHICLE_CHANGED') return false
 			if (SE.isTargetedEvent(event) && event.variant !== 'teamkill') return false

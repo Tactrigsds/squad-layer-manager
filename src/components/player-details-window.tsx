@@ -154,13 +154,13 @@ function FramelessPlayerDetails({ playerId }: { playerId: string }) {
 	const groupColor = usePlayerGroupColor(playerId, undefined)
 	const steam = steamId ?? profile?.playerIds.steam
 	// the same secondary filter the framed window has, applied in sql rather than over a rendered feed
-	const [feed, setFeed] = React.useState<CHAT.SecondaryFilterState>('DEFAULT')
+	const [feed, setFeed] = React.useState<CHAT.SecondaryFilterState>('NOTABLE')
 	const [activityExpanded, setActivityExpanded] = React.useState(false)
 	const [wrapLines, setWrapLines] = React.useState(true)
 	const { stores: findStores, scopeRef: findScopeRef } = useSubtreeFind()
 	const findBarZIndex = useZIndex(ZI_OFFSETS.MINOR_CEILING)
 	const eventsQuery = React.useMemo(
-		(): HQ.Query => ({ ...HQ.DEFAULT_QUERY, type: 'events', players: [playerId], feed: feed === 'DEFAULT' ? undefined : feed }),
+		(): HQ.Query => ({ ...HQ.DEFAULT_QUERY, type: 'events', players: [playerId], feed: feed === HQ.DEFAULT_FEED ? undefined : feed }),
 		[playerId, feed],
 	)
 	const [tab, setTab] = React.useState<DetailsTab>('activity')
@@ -345,7 +345,7 @@ function FramedPlayerDetails({ playerId, stores }: { playerId: string; stores: N
 	const connectionStatus = data?.connectionStatus ?? null
 	const elapsed = useElapsed(connectionStatus?.status === 'online' ? connectionStatus.connectedSince : null)
 	const isOnline = !!livePlayer
-	const [filterState, setFilterState] = React.useState<CHAT.SecondaryFilterState>('DEFAULT')
+	const [filterState, setFilterState] = React.useState<CHAT.SecondaryFilterState>('NOTABLE')
 	const [activityExpanded, setActivityExpanded] = React.useState(false)
 	const [wrapLines, setWrapLines] = React.useState(true)
 	const { stores: findStores, scopeRef: findScopeRef } = useSubtreeFind()
@@ -357,7 +357,7 @@ function FramedPlayerDetails({ playerId, stores }: { playerId: string; stores: N
 		type: 'events',
 		servers: [serverId],
 		players: [playerId],
-		feed: filterState === 'DEFAULT' ? undefined : filterState,
+		feed: filterState === HQ.DEFAULT_FEED ? undefined : filterState,
 	}
 	const linkToRows = HistoryClient.useRowsLink(() => ({ query: historyQuery }))
 	const feedCtx = useRenderCtx(stores, allEvents, { linkToRows, selectionText: useEventsSelectionText(filteredEvents) })
