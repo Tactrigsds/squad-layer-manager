@@ -55,7 +55,7 @@ export const readMatchFeeds = Instr.spanOp(
 		const rowsByMatch = await EventArchive.loadMatchEvents(ctx, matchIds)
 
 		// SLM's own actions are entries in their own right, and the server events they caused collapse under them.
-		// isFeedVisible is what keeps audit-only rows (a queue-driven MAP_SET) from duplicating their cause.
+		// isFeedVisible is what keeps audit-only rows (a queue-driven SLM_MAP_SET) from duplicating their cause.
 		// app events are not archived: the table is three orders of magnitude smaller than serverEvents and is
 		// read by the global audit log on a time cursor, which a per-match blob cannot serve.
 		const rawAppEvents = DB.all(ctx, Q.appEventsOfMatches({ ids: matchIds }))

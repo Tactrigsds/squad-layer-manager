@@ -103,7 +103,7 @@ export async function notifyAdminsOfWebAction(
 
 // delivers a preset reason's message to the affected players as an in-game warn, attributing the landing
 // PLAYER_WARNED server events to the originating action's app event (so they collapse under it in the feed
-// rather than emitting a separate PLAYER_WARNED app event).
+// rather than emitting a separate SLM_PLAYER_WARNED app event).
 async function sendReasonFollowUpWarn(
 	ctx: SQS.Ctx & SR.Ctx.Rcon & C.Db & CS.AbortSignal & Msgs.Ctx,
 	appEventId: AppEvents.AppEventId,
@@ -121,7 +121,7 @@ async function sendReasonFollowUpWarn(
 }
 
 // kicks a single player, attributing the resulting PLAYER_KICKED server event to `source` (the app event that
-// caused it: PLAYER_TIMED_OUT for timeout kicks and their later enforcement, PLAYER_KICKED for plain kicks).
+// caused it: SLM_PLAYER_TIMED_OUT for timeout kicks and their later enforcement, SLM_PLAYER_KICKED for plain kicks).
 // The primitive both kick paths bottom out in; it emits no app event of its own.
 export async function kickPlayerAction(
 	ctx: SQS.Ctx & SR.Ctx.Rcon & C.Db & CS.AbortSignal,
@@ -156,7 +156,7 @@ export async function kickPlayersAction(
 		const kicked = await SquadRcon.kickPlayersConfirmed(ctx, targets, message)
 		if (kicked.length === 0) return []
 		appEvent = AppEvents.create<AppEvents.PlayerKicked>({
-			type: 'PLAYER_KICKED',
+			type: 'SLM_PLAYER_KICKED',
 			actor,
 			serverId: ctx.serverId,
 			matchId: currentMatch?.historyEntryId ?? null,
@@ -187,7 +187,7 @@ export async function broadcastAction(
 	// render {{var}} templating; the rendered text is what's broadcast and what the audit records
 	const rendered = Templating.renderTemplate(message, messageVars({ label: opts?.presetLabel ?? '' }))
 	const appEvent = AppEvents.create<AppEvents.BroadcastSent>({
-		type: 'BROADCAST_SENT',
+		type: 'SLM_BROADCAST_SENT',
 		actor,
 		serverId: ctx.serverId,
 		// feed-visible: the landing ADMIN_BROADCAST server event is attributed to this and collapses under it, which
@@ -235,7 +235,7 @@ export async function endMatchAction(
 	const result$ = Rx.Ext.firstValueFrom(Rx.race(matchEnded$, Rx.timer(20_000).pipe(Rx.map(() => 'timeout' as const))), ctx.signal)
 
 	const matchEnded = AppEvents.create<AppEvents.MatchEnded>({
-		type: 'MATCH_ENDED',
+		type: 'SLM_MATCH_ENDED',
 		actor,
 		serverId: ctx.serverId,
 		matchId: (await MatchHistory.getCurrentMatch(ctx))?.historyEntryId ?? null,
@@ -266,7 +266,7 @@ export async function setFogOfWarAction(
 	await emitAppEvent(
 		ctx,
 		AppEvents.create<AppEvents.FogOfWarToggled>({
-			type: 'FOG_OF_WAR_TOGGLED',
+			type: 'SLM_FOG_OF_WAR_TOGGLED',
 			actor,
 			serverId: ctx.serverId,
 			matchId: (await MatchHistory.getCurrentMatch(ctx))?.historyEntryId ?? null,
@@ -278,7 +278,7 @@ export async function setFogOfWarAction(
 	return { code: 'ok' as const }
 }
 
-// warns players through an app event: creates the PLAYER_WARNED app event (so the feed can aggregate the
+// warns players through an app event: creates the SLM_PLAYER_WARNED app event (so the feed can aggregate the
 // resulting warns under one entry), arms the pending-events machine to attribute each landing PLAYER_WARNED server
 // event to it, then issues the warns. Emit (persist) precedes arming and the warns so the app event exists before
 // any server event referencing it is saved.
@@ -304,7 +304,7 @@ export async function warnPlayers(
 	if (targets.length === 0) return
 	const currentMatch = await MatchHistory.getCurrentMatch(ctx)
 	const appEvent = AppEvents.create<AppEvents.PlayerWarned>({
-		type: 'PLAYER_WARNED',
+		type: 'SLM_PLAYER_WARNED',
 		actor,
 		serverId: ctx.serverId,
 		matchId: currentMatch?.historyEntryId ?? null,
@@ -410,7 +410,7 @@ export async function disbandSquadAction(
 		if (player.teamId === teamId && player.squadId === squadId) members.push(id)
 	}
 	const appEvent = AppEvents.create<AppEvents.SquadDisbanded>({
-		type: 'SQUAD_DISBANDED',
+		type: 'SLM_SQUAD_DISBANDED',
 		actor,
 		serverId: ctx.serverId,
 		matchId: currentMatch?.historyEntryId ?? null,
@@ -451,7 +451,7 @@ export async function removePlayersFromSquad(
 	if (targets.length === 0) return
 	const currentMatch = await MatchHistory.getCurrentMatch(ctx)
 	const appEvent = AppEvents.create<AppEvents.PlayerRemovedFromSquad>({
-		type: 'PLAYER_REMOVED_FROM_SQUAD',
+		type: 'SLM_PLAYER_REMOVED_FROM_SQUAD',
 		actor,
 		serverId: ctx.serverId,
 		matchId: currentMatch?.historyEntryId ?? null,
@@ -485,7 +485,7 @@ export async function forceTeamChangeAppEvent(
 	if (targets.length === 0) return
 	const currentMatch = await MatchHistory.getCurrentMatch(ctx)
 	const appEvent = AppEvents.create<AppEvents.TeamChangeForced>({
-		type: 'TEAM_CHANGE_FORCED',
+		type: 'SLM_TEAM_CHANGE_FORCED',
 		actor,
 		serverId: ctx.serverId,
 		matchId: currentMatch?.historyEntryId ?? null,
@@ -498,7 +498,7 @@ export async function forceTeamChangeAppEvent(
 }
 
 // arms attribution for the PLAYER_CHANGED_TEAM events a forced switch produces, against an app event that already
-// records that switch. A queue execution logs itself as a TEAMSWAPS_UPDATED, so a TEAM_CHANGE_FORCED alongside it
+// records that switch. A queue execution logs itself as a SLM_TEAMSWAPS_UPDATED, so a SLM_TEAM_CHANGE_FORCED alongside it
 // would say the same thing twice.
 export async function armTeamChangeAttribution(
 	ctx: SQS.Ctx & C.Db & CS.AbortSignal,
@@ -528,7 +528,7 @@ export async function killPlayersAppEvent(
 	if (targets.length === 0) return
 	const currentMatch = await MatchHistory.getCurrentMatch(ctx)
 	const appEvent = AppEvents.create<AppEvents.PlayerKilled>({
-		type: 'PLAYER_KILLED',
+		type: 'SLM_PLAYER_KILLED',
 		actor,
 		serverId: ctx.serverId,
 		matchId: currentMatch?.historyEntryId ?? null,
@@ -572,7 +572,7 @@ export async function renameSquadAction(
 	const renameTeams = SquadServer.getCurrTeams(ctx)
 	const squad = renameTeams && SM.findSquadForPlayer(renameTeams.squads, { squadId, teamId })
 	const appEvent = AppEvents.create<AppEvents.SquadRenamed>({
-		type: 'SQUAD_RENAMED',
+		type: 'SLM_SQUAD_RENAMED',
 		actor,
 		serverId: ctx.serverId,
 		matchId: currentMatch?.historyEntryId ?? null,
@@ -599,7 +599,7 @@ export async function demoteCommanderAction(
 ) {
 	const currentMatch = await MatchHistory.getCurrentMatch(ctx)
 	const appEvent = AppEvents.create<AppEvents.CommanderDemoted>({
-		type: 'COMMANDER_DEMOTED',
+		type: 'SLM_COMMANDER_DEMOTED',
 		actor,
 		serverId: ctx.serverId,
 		matchId: currentMatch?.historyEntryId ?? null,

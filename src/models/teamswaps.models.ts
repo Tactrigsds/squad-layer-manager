@@ -311,7 +311,7 @@ export type Rejection = OpError | { code: 'noop' }
 //  - 'user-edit': an admin saved, queued, or cleared swaps (gui or chat command)
 //  - 'executed': the saved queue was executed and drained (map roll, or a manual execute)
 //  - 'swapped-now': a player was swapped immediately, which drops them from the queue if they were in it. the
-//    swap itself is the action here, not the queue change, and it's already recorded as a TEAM_CHANGE_FORCED
+//    swap itself is the action here, not the queue change, and it's already recorded as a SLM_TEAM_CHANGE_FORCED
 //  - 'roster-change': a queued player left or changed teams on their own, so their swap no longer applies
 //  - 'counterbalance': roster changes left the saved swaps uneven, so the server re-picked the counterbalance swaps
 export const SaveTriggerSchema = z.enum(['user-edit', 'executed', 'swapped-now', 'roster-change', 'counterbalance'])
@@ -375,7 +375,7 @@ export const reducer: ODSM.Reducer<Op, State, SideEffect> = (oldState, ops, _pre
 	// for the whole batch loses nothing.
 	let skipNotifyUpcoming = false
 	let saveSource: USR.GuiOrChatUserId | undefined
-	// what drove the change to savedSwaps, for the TEAMSWAPS_UPDATED app event. set by every op that mutates
+	// what drove the change to savedSwaps, for the SLM_TEAMSWAPS_UPDATED app event. set by every op that mutates
 	// it; a batch only ever mixes ops of one kind (a roster event, or one user action)
 	let saveTrigger: SaveTrigger | undefined
 	for (const op of ops) {

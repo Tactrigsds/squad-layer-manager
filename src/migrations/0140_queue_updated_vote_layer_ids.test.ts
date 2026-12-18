@@ -46,6 +46,7 @@ function makeDb() {
 	return db
 }
 
+// rows are written under the unprefixed type names 0140 ran against, and read back under today's
 function insert(db: InstanceType<typeof DatabaseConstructor>, event: AppEvents.AppEvent) {
 	const row = AppEvents.toRow(event, (_path, value) => value)
 	db.prepare(
@@ -53,7 +54,7 @@ function insert(db: InstanceType<typeof DatabaseConstructor>, event: AppEvents.A
 		VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1, ?)`,
 	).run(
 		row.id,
-		row.type,
+		row.type.slice('SLM_'.length),
 		row.time.getTime(),
 		row.actorType,
 		row.actorUserId?.toString() ?? null,
@@ -67,6 +68,7 @@ function read(db: InstanceType<typeof DatabaseConstructor>, id: string) {
 	const row = db.prepare(`SELECT * FROM appEvents WHERE id = ?`).get(id) as Record<string, any>
 	const event = AppEvents.fromRow({
 		...row,
+		type: `SLM_${row.type}`,
 		time: new Date(row.time),
 		actorUserId: row.actorUserId === null ? null : BigInt(row.actorUserId),
 		data: JSON.parse(row.data),
@@ -76,7 +78,7 @@ function read(db: InstanceType<typeof DatabaseConstructor>, id: string) {
 
 function queueUpdated(prevList: LL.List, list: LL.List) {
 	return AppEvents.create<AppEvents.QueueUpdated>({
-		type: 'QUEUE_UPDATED',
+		type: 'SLM_QUEUE_UPDATED',
 		actor: { type: 'slm-user', userId: 5n },
 		serverId: 'server-1',
 		matchId: 1,
@@ -95,7 +97,7 @@ describe('0140_queue_updated_vote_layer_ids', () => {
 		const broken = queueUpdated([voteItem(SECOND)], [voteItem(SECOND, true)])
 		const decided = queueUpdated([voteItem(FIRST)], [voteItem(SECOND, true)])
 		const other = AppEvents.create<AppEvents.MatchEnded>({
-			type: 'MATCH_ENDED',
+			type: 'SLM_MATCH_ENDED',
 			actor: { type: 'system' },
 			serverId: 'server-1',
 			matchId: 1,

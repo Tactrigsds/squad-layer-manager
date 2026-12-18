@@ -37,7 +37,7 @@ export type Attribution = {
 	layerId: L.LayerId
 	time: number
 	// when set, the resulting MAP_SET links to this app event instead of the bespoke layer-queue source. it's whichever
-	// app event renders in the feed (a QUEUE_UPDATED, or a MAP_SET for an override), so the server event collapses into it
+	// app event renders in the feed (a SLM_QUEUE_UPDATED, or a SLM_MAP_SET for an override), so the server event collapses into it
 	appEventId?: string
 }
 

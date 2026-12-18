@@ -230,7 +230,7 @@ describe('packaged plugins', () => {
 		})
 		expect(row).toMatchObject({ text: 'hello', serverId: app.serverId })
 		// AppEvents.emit resolved through slm/systems/app-events inside the bundle
-		expect(readRows(`SELECT 1 FROM appEvents WHERE type = 'PLUGIN_EVENT' AND actorPluginId = 'hello'`)).toHaveLength(1)
+		expect(readRows(`SELECT 1 FROM appEvents WHERE type = 'SLM_PLUGIN_EVENT' AND actorPluginId = 'hello'`)).toHaveLength(1)
 	})
 
 	it('serves its rpc, its client bundle and the api shims, but not its server bundle', async () => {
@@ -280,7 +280,7 @@ describe('packaged plugins', () => {
 	})
 
 	// Filters are core state a plugin shares with every admin, so the interesting part is not that the row
-	// appears: it is that the write went through the host's own path. The FILTER_CHANGED rows are what
+	// appears: it is that the write went through the host's own path. The SLM_FILTER_CHANGED rows are what
 	// prove it, since only that path writes them, and they name the plugin rather than a person.
 	it('creates, updates and deletes filters, recorded against the plugin', async () => {
 		const filterRow = () =>
@@ -326,7 +326,7 @@ describe('packaged plugins', () => {
 		expect(
 			readRows<{ action: string; filterId: string }>(
 				`SELECT json_extract(data, '$.json.action') AS action, json_extract(data, '$.json.filterId') AS filterId FROM appEvents
-				 WHERE type = 'FILTER_CONTRIBUTOR_CHANGED' AND actorPluginId = 'hello' ORDER BY rowid`,
+				 WHERE type = 'SLM_FILTER_CONTRIBUTOR_CHANGED' AND actorPluginId = 'hello' ORDER BY rowid`,
 			),
 		).toEqual([
 			{ action: 'added', filterId: 'hello-pool' },
@@ -343,7 +343,7 @@ describe('packaged plugins', () => {
 		expect(
 			readRows<{ action: string }>(
 				`SELECT json_extract(data, '$.json.action') AS action FROM appEvents
-				 WHERE type = 'FILTER_CHANGED' AND actorPluginId = 'hello' ORDER BY rowid`,
+				 WHERE type = 'SLM_FILTER_CHANGED' AND actorPluginId = 'hello' ORDER BY rowid`,
 			).map((r) => r.action),
 		).toEqual(['created', 'updated', 'created', 'deleted', 'deleted'])
 	})
@@ -380,7 +380,7 @@ describe('packaged plugins', () => {
 
 	// Rotations follow the filters' ownership rules. A rotation the plugin makes names no person, so only blanket
 	// write access reaches it by hand, and one the plugin hands to an admin gives that admin the owner's role. The
-	// ROTATION_CHANGED rows prove the writes went through the host's path, and the stored items prove the host
+	// SLM_ROTATION_CHANGED rows prove the writes went through the host's path, and the stored items prove the host
 	// stripped who wrote them.
 	it('creates, clones, updates and deletes rotations, owned by the plugin unless it names an admin', async () => {
 		const outsiderClient = await createOrpcClient(app, OUTSIDER)
@@ -460,7 +460,7 @@ describe('packaged plugins', () => {
 		expect(
 			readRows<{ action: string; contributor: string }>(
 				`SELECT json_extract(data, '$.json.action') AS action, json_extract(data, '$.json.contributor.type') AS contributor FROM appEvents
-				 WHERE type = 'ROTATION_CONTRIBUTOR_CHANGED' AND actorPluginId = 'hello' ORDER BY rowid`,
+				 WHERE type = 'SLM_ROTATION_CONTRIBUTOR_CHANGED' AND actorPluginId = 'hello' ORDER BY rowid`,
 			),
 		).toEqual([
 			{ action: 'added', contributor: 'user' },
@@ -484,7 +484,7 @@ describe('packaged plugins', () => {
 		expect(
 			readRows<{ action: string; rotationId: string }>(
 				`SELECT json_extract(data, '$.json.action') AS action, json_extract(data, '$.json.rotationId') AS rotationId FROM appEvents
-				 WHERE type = 'ROTATION_CHANGED' AND actorPluginId = 'hello' ORDER BY rowid`,
+				 WHERE type = 'SLM_ROTATION_CHANGED' AND actorPluginId = 'hello' ORDER BY rowid`,
 			),
 		).toEqual([
 			{ action: 'created', rotationId: 'hello-rot' },
@@ -667,7 +667,7 @@ describe('packaged plugins', () => {
 		// and the audit log names the plugin too, rather than falling back to 'system' because no user issued it
 		expect(
 			readRows<{ actorType: string; actor: string }>(
-				`SELECT actorType, actorPluginId AS actor FROM appEvents WHERE type = 'QUEUE_UPDATED' ORDER BY rowid DESC LIMIT 1`,
+				`SELECT actorType, actorPluginId AS actor FROM appEvents WHERE type = 'SLM_QUEUE_UPDATED' ORDER BY rowid DESC LIMIT 1`,
 			)[0],
 		).toMatchObject({ actorType: 'plugin', actor: 'hello' })
 		// everything that was there is still there, with the same item ids: passing an entry through keeps it
@@ -734,7 +734,7 @@ describe('packaged plugins', () => {
 
 		await app.waitFor(async () => (await runs()).includes('heartbeat:scheduled:false') || null, { label: 'the hourly job ran on start' })
 		// it asked for its successes to be recorded; it is not tied to a server
-		expect(jobEvents('SCHEDULED_JOB_SUCCESS')).toContainEqual(
+		expect(jobEvents('SLM_SCHEDULED_JOB_SUCCESS')).toContainEqual(
 			expect.objectContaining({ jobId: 'heartbeat', manual: 0, actorType: 'plugin', serverId: null }),
 		)
 
@@ -743,7 +743,7 @@ describe('packaged plugins', () => {
 			label: 'the one-off run came due',
 		})
 		// an automatic success of a job that did not ask for it leaves no event
-		expect(jobEvents('SCHEDULED_JOB_SUCCESS').filter((e) => e.jobId === 'greet')).toEqual([])
+		expect(jobEvents('SLM_SCHEDULED_JOB_SUCCESS').filter((e) => e.jobId === 'greet')).toEqual([])
 
 		// scheduling under a key again replaces the run, payload included
 		expect(await call('scheduleGreet', { name: 'later', inMs: 3_600_000, key: 'later' })).toMatchObject({ code: 'ok', key: 'later' })
@@ -757,10 +757,10 @@ describe('packaged plugins', () => {
 			code: 'ok',
 		})
 		await app.waitFor(async () => (await runs()).includes('greet:later:moved:true') || null, { label: 'the pending run ran by hand' })
-		await app.waitFor(() => jobEvents('SCHEDULED_JOB_SUCCESS').find((e) => e.jobId === 'greet' && e.key === 'later') ?? null, {
+		await app.waitFor(() => jobEvents('SLM_SCHEDULED_JOB_SUCCESS').find((e) => e.jobId === 'greet' && e.key === 'later') ?? null, {
 			label: 'the run by hand was recorded',
 		})
-		expect(jobEvents('SCHEDULED_JOB_SUCCESS').find((e) => e.key === 'later')).toMatchObject({
+		expect(jobEvents('SLM_SCHEDULED_JOB_SUCCESS').find((e) => e.key === 'later')).toMatchObject({
 			manual: 1,
 			actorType: 'slm-user',
 			serverId: app.serverId,
@@ -833,7 +833,7 @@ describe('packaged plugins', () => {
 
 		// a run still blocked when its window ends fails with the reason it was waiting on
 		expect(await call('scheduleGated', { mode: 'forever', inMs: -58_000, key: 'expired' })).toMatchObject({ code: 'ok' })
-		const expired = await app.waitFor(() => jobEvents('SCHEDULED_JOB_FAILED').find((e) => e.key === 'expired') ?? null, {
+		const expired = await app.waitFor(() => jobEvents('SLM_SCHEDULED_JOB_FAILED').find((e) => e.key === 'expired') ?? null, {
 			label: 'the run blocked past its window failed',
 			timeoutMs: 15_000,
 		})
@@ -861,7 +861,7 @@ describe('packaged plugins', () => {
 		expect(
 			await client.plugins.cancelJobRun({ pluginId: 'hello', jobId: 'stoppable', serverId: app.serverId, key: 'throws' }),
 		).toMatchObject({ code: 'ok', stopping: true })
-		const cancelled = await app.waitFor(() => jobEvents('SCHEDULED_JOB_CANCELLED').find((e) => e.key === 'throws') ?? null, {
+		const cancelled = await app.waitFor(() => jobEvents('SLM_SCHEDULED_JOB_CANCELLED').find((e) => e.key === 'throws') ?? null, {
 			label: 'the cancelled run was recorded',
 		})
 		expect(cancelled).toMatchObject({ jobId: 'stoppable', manual: 1, actorType: 'slm-user', serverId: app.serverId })
@@ -873,23 +873,23 @@ describe('packaged plugins', () => {
 		await app.waitFor(() => (runRow('stoppable', 'finishes')?.state === 'succeeded' ? true : null), {
 			label: 'the run that finished anyway succeeded',
 		})
-		expect(jobEvents('SCHEDULED_JOB_CANCELLED').find((e) => e.key === 'finishes')).toBeUndefined()
+		expect(jobEvents('SLM_SCHEDULED_JOB_CANCELLED').find((e) => e.key === 'finishes')).toBeUndefined()
 
 		// a run that ignores the abort is abandoned once the grace period passes, and fails rather than being cancelled
 		await startStoppable('ignores', 'ignores')
 		expect(
 			await client.plugins.cancelJobRun({ pluginId: 'hello', jobId: 'stoppable', serverId: app.serverId, key: 'ignores' }),
 		).toMatchObject({ code: 'ok', stopping: true })
-		const abandoned = await app.waitFor(() => jobEvents('SCHEDULED_JOB_FAILED').find((e) => e.key === 'ignores') ?? null, {
+		const abandoned = await app.waitFor(() => jobEvents('SLM_SCHEDULED_JOB_FAILED').find((e) => e.key === 'ignores') ?? null, {
 			label: 'the run that ignored its abort was abandoned',
 			timeoutMs: 30_000,
 		})
 		expect(abandoned).toMatchObject({ jobId: 'stoppable', error: 'it did not stop within 10s of being cancelled' })
-		expect(jobEvents('SCHEDULED_JOB_CANCELLED').find((e) => e.key === 'ignores')).toBeUndefined()
+		expect(jobEvents('SLM_SCHEDULED_JOB_CANCELLED').find((e) => e.key === 'ignores')).toBeUndefined()
 
 		// a run that outlasts its timeout has its signal aborted, and fails with the timeout once its window is spent
 		expect(await call('scheduleTimed', { key: 'slow' })).toMatchObject({ code: 'ok' })
-		const timedOut = await app.waitFor(() => jobEvents('SCHEDULED_JOB_FAILED').find((e) => e.jobId === 'timed') ?? null, {
+		const timedOut = await app.waitFor(() => jobEvents('SLM_SCHEDULED_JOB_FAILED').find((e) => e.jobId === 'timed') ?? null, {
 			label: 'the run past its timeout failed',
 		})
 		expect(timedOut).toMatchObject({ key: 'slow', error: 'it ran longer than its timeout of 300 ms' })
@@ -904,7 +904,7 @@ describe('packaged plugins', () => {
 
 		// a run that throws, with no time left in its window to retry, fails and is recorded against the plugin
 		expect(await call('scheduleGreet', { name: 'fail', inMs: 0, key: 'doomed' })).toMatchObject({ code: 'ok' })
-		const failed = await app.waitFor(() => jobEvents('SCHEDULED_JOB_FAILED').find((e) => e.key === 'doomed') ?? null, {
+		const failed = await app.waitFor(() => jobEvents('SLM_SCHEDULED_JOB_FAILED').find((e) => e.key === 'doomed') ?? null, {
 			label: 'the failing run was recorded',
 		})
 		expect(failed).toMatchObject({ jobId: 'greet', manual: 0, actorType: 'plugin', error: 'asked to fail' })
@@ -919,7 +919,7 @@ describe('packaged plugins', () => {
 		expect(await call('serverRulesetId', {})).toBe('hello-rules')
 		expect(
 			readRows<{ actorType: string; actor: string }>(
-				`SELECT actorType, actorPluginId AS actor FROM appEvents WHERE type = 'SETTINGS_UPDATED' AND serverId IS NOT NULL ORDER BY rowid DESC LIMIT 1`,
+				`SELECT actorType, actorPluginId AS actor FROM appEvents WHERE type = 'SLM_SETTINGS_UPDATED' AND serverId IS NOT NULL ORDER BY rowid DESC LIMIT 1`,
 			)[0],
 		).toMatchObject({ actorType: 'plugin', actor: 'hello' })
 		expect(await call('dropRuleset', { id: 'hello-rules' })).toMatchObject({ code: 'err:repeat-ruleset-in-use' })
@@ -941,7 +941,7 @@ describe('packaged plugins', () => {
 		expect(before.missingServer).toBeNull()
 		const lastSettingsUpdate = () =>
 			readRows<{ actor: string; serverId: string | null }>(
-				`SELECT actorPluginId AS actor, serverId FROM appEvents WHERE type = 'SETTINGS_UPDATED' ORDER BY rowid DESC LIMIT 1`,
+				`SELECT actorPluginId AS actor, serverId FROM appEvents WHERE type = 'SLM_SETTINGS_UPDATED' ORDER BY rowid DESC LIMIT 1`,
 			)[0]
 
 		const mods = [...before.installedMods, 'SuperMod']
@@ -990,8 +990,8 @@ describe('packaged plugins', () => {
 		expect(await call<{ type: string } | null>('takeEvent', { type: 'CHAT_MESSAGE' })).toMatchObject({ type: 'CHAT_MESSAGE' })
 	})
 
-	// endMatch is host-owned precisely so the round end is attributed. A plugin cannot emit MATCH_ENDED
-	// itself -- slm/systems/app-events only writes PLUGIN_EVENT -- so the actorPluginId on the row is the
+	// endMatch is host-owned precisely so the round end is attributed. A plugin cannot emit SLM_MATCH_ENDED
+	// itself -- slm/systems/app-events only writes SLM_PLUGIN_EVENT -- so the actorPluginId on the row is the
 	// whole point of the function existing.
 	it('ends a match, attributed to the plugin, and has its reminder warned to admins after the roll', async () => {
 		const admin = app.emu.world.connectPlayer(makePlayer({ name: ' plugin_reminder_admin', steam: ADMIN_STEAM_ID, teamId: 1 }))
@@ -1001,7 +1001,7 @@ describe('packaged plugins', () => {
 		expect(await call('endMatch', {})).toMatchObject({ code: 'ok' })
 		expect(
 			readRows<{ actor: string }>(
-				`SELECT actorPluginId AS actor FROM appEvents WHERE type = 'MATCH_ENDED' ORDER BY rowid DESC LIMIT 1`,
+				`SELECT actorPluginId AS actor FROM appEvents WHERE type = 'SLM_MATCH_ENDED' ORDER BY rowid DESC LIMIT 1`,
 			)[0],
 		).toMatchObject({ actor: 'hello' })
 

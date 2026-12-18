@@ -421,7 +421,7 @@ async function unswappedPlayers(
 // even when a delete matched nothing), which is not an update anyone needs to see.
 async function emitTeamswapsUpdated(ctx: SQS.Ctx & C.Db & CS.AbortSignal, se: Extract<TSW.SideEffect, { code: 'save' }>, matchId: number) {
 	const appEvent = AppEvents.create<AppEvents.TeamswapsUpdated>({
-		type: 'TEAMSWAPS_UPDATED',
+		type: 'SLM_TEAMSWAPS_UPDATED',
 		actor: SquadServer.actorFromUser(ctx, se.source),
 		serverId: ctx.serverId,
 		matchId,
@@ -632,7 +632,7 @@ const dispatchOp = Instr.spanOp(
 
 		const nextOps: TSW.Op[] = []
 		// draining the queue and forcing the swaps are the same action, so an execution logs one event for both: the
-		// save's TEAMSWAPS_UPDATED, created before the swaps are issued so their PLAYER_CHANGED_TEAM events can
+		// save's SLM_TEAMSWAPS_UPDATED, created before the swaps are issued so their PLAYER_CHANGED_TEAM events can
 		// attribute to it. Emitted below by 'execute-teamswaps', which is why 'save' has to know it already happened.
 		const executedSave = applied.sideEffects.find(
 			(se): se is Extract<TSW.SideEffect, { code: 'save' }> => se.code === 'save' && se.trigger === 'executed',
@@ -777,7 +777,7 @@ const dispatchOp = Instr.spanOp(
 							SquadServer.updateServerState(ctx, { teamswaps: saved }, { type: 'system', event: 'teamswaps-saved' })
 						})
 
-						// an immediate swap is already recorded as a TEAM_CHANGE_FORCED; the queue losing that player is
+						// an immediate swap is already recorded as a SLM_TEAM_CHANGE_FORCED; the queue losing that player is
 						// a consequence of it, not a second action to log. an execution emitted this event above,
 						// before the swaps it drained went out
 						if (se.trigger !== 'swapped-now' && !executedAppEvent) {

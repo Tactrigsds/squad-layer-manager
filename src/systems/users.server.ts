@@ -231,7 +231,7 @@ export function recordUserAccount(
 	AppEventsSys.persistAppEvent(
 		ctx,
 		AppEvents.create<AppEvents.UserAccountChanged>({
-			type: 'USER_ACCOUNT_CHANGED',
+			type: 'SLM_USER_ACCOUNT_CHANGED',
 			action,
 			...details,
 			actor: { type: 'slm-user', userId },

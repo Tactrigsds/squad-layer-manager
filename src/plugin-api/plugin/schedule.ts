@@ -24,7 +24,7 @@ import * as SchedJobs from '@/systems/scheduled-jobs.server'
  *
  * A run that throws is tried again, backing off, until `catchUp` after its time. A run missed while SLM was down is
  * caught up within that window too, and only the latest one of a recurring job; beyond it, it is dropped. A run that
- * finally fails is recorded as SCHEDULED_JOB_FAILED. A successful run is recorded as SCHEDULED_JOB_SUCCESS when an
+ * finally fails is recorded as SLM_SCHEDULED_JOB_FAILED. A successful run is recorded as SLM_SCHEDULED_JOB_SUCCESS when an
  * admin ran it by hand, or always with `logSuccess`. Admins see every job and its pending runs under the plugin in
  * settings, where they can run or cancel one.
  *
@@ -36,7 +36,7 @@ import * as SchedJobs from '@/systems/scheduled-jobs.server'
  *
  * A run's signal, on both `run.signal` and its ctx, aborts when the run is cancelled, when it outlasts the job's
  * `timeout`, and when its plugin or server stops. Pass the signal on and throw its abort: a cancelled run is recorded as
- * SCHEDULED_JOB_CANCELLED only when it stops by throwing that abort, and is recorded as whatever else it ended in
+ * SLM_SCHEDULED_JOB_CANCELLED only when it stops by throwing that abort, and is recorded as whatever else it ended in
  * otherwise. A timed-out run that throws the abort fails and is retried. A run still going 10 seconds after its signal
  * aborted is abandoned: it fails, and its job can run again.
  *
@@ -100,7 +100,7 @@ export type CancelResult = SchedJobs.CancelResult
 
 /**
  * Cancels the run of `job` under `key`. A run that has not started is removed. A running run has its signal aborted,
- * and `stopping` is true: it is recorded as SCHEDULED_JOB_CANCELLED once it stops by throwing that abort.
+ * and `stopping` is true: it is recorded as SLM_SCHEDULED_JOB_CANCELLED once it stops by throwing that abort.
  */
 export async function cancel(ctx: PluginsSys.Ctx<any>, job: Job<any>, key: string): Promise<CancelResult> {
 	return SchedJobs.cancel(ctx.plugin.id, serverIdOf(ctx, job), job.id, key, null)

@@ -900,13 +900,13 @@ async function record(runCtx: RunCtx | null, host: Host, row: Row, attempt: numb
 	let event: AppEvents.ScheduledJobSuccess | AppEvents.ScheduledJobFailed | AppEvents.ScheduledJobCancelled
 	switch (recorded.code) {
 		case 'succeeded':
-			event = AppEvents.create<AppEvents.ScheduledJobSuccess>({ ...base, type: 'SCHEDULED_JOB_SUCCESS' })
+			event = AppEvents.create<AppEvents.ScheduledJobSuccess>({ ...base, type: 'SLM_SCHEDULED_JOB_SUCCESS' })
 			break
 		case 'failed':
-			event = AppEvents.create<AppEvents.ScheduledJobFailed>({ ...base, type: 'SCHEDULED_JOB_FAILED', error: recorded.error })
+			event = AppEvents.create<AppEvents.ScheduledJobFailed>({ ...base, type: 'SLM_SCHEDULED_JOB_FAILED', error: recorded.error })
 			break
 		case 'cancelled':
-			event = AppEvents.create<AppEvents.ScheduledJobCancelled>({ ...base, type: 'SCHEDULED_JOB_CANCELLED' })
+			event = AppEvents.create<AppEvents.ScheduledJobCancelled>({ ...base, type: 'SLM_SCHEDULED_JOB_CANCELLED' })
 			break
 		default:
 			assertNever(recorded)
@@ -1246,7 +1246,7 @@ export function purge(ctx: C.Db, pluginId: string) {
 export function setup() {
 	log = module.getLogger()
 	// A run going when SLM stopped is a failed attempt, retried from now while its window lasts; the tick sorts out
-	// which windows have closed. One being cancelled is closed instead, without a SCHEDULED_JOB_CANCELLED: it never
+	// which windows have closed. One being cancelled is closed instead, without a SLM_SCHEDULED_JOB_CANCELLED: it never
 	// threw its abort.
 	const ctx = db()
 	const now = new Date()

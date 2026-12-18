@@ -1,7 +1,7 @@
 /**
  * SLM's settings: the global settings and each server's settings. The readers return live objects: read them, do not
  * mutate them. Change them through the update functions, which validate a write as the settings pages do and record
- * it as a SETTINGS_UPDATED naming the plugin.
+ * it as a SLM_SETTINGS_UPDATED naming the plugin.
  *
  * A server's settings here are what every signed-in client sees of them, without the connection details.
  */

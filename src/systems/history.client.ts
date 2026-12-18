@@ -192,7 +192,7 @@ export function loadRecents(): Recent[] {
 		for (const entry of parsed) {
 			const stored = entry?.query
 			const legacyAll = current === null && stored && (stored.type ?? 'events') === 'events' && stored.feed === undefined
-			const query = HQ.QuerySchema.safeParse(legacyAll ? { ...stored, feed: 'ALL' } : stored)
+			const query = HQ.QuerySchema.safeParse(HQ.withPrefixedAppEventTypes(legacyAll ? { ...stored, feed: 'ALL' } : stored))
 			if (query.success && typeof entry.at === 'number') recents.push({ query: query.data, at: entry.at })
 		}
 		return recents

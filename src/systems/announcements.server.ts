@@ -42,7 +42,7 @@ export async function announce(ctx: C.Db & CS.Log & CS.AbortSignal, message: str
 	AppEventsSys.persistAppEvent(
 		ctx,
 		AppEvents.create<AppEvents.AnnouncementSent>({
-			type: 'ANNOUNCEMENT_SENT',
+			type: 'SLM_ANNOUNCEMENT_SENT',
 			actor: { type: 'system' },
 			serverId: null,
 			matchId: null,

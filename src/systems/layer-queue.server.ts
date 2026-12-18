@@ -362,7 +362,7 @@ export const setupInstance = Instr.spanOp(
 							AppEventsSys.persistAppEvent(
 								ctx,
 								AppEvents.create<AppEvents.SettingsUpdated>({
-									type: 'SETTINGS_UPDATED',
+									type: 'SLM_SETTINGS_UPDATED',
 									actor: { type: 'system' },
 									serverId: ctx.serverId,
 									matchId: event.matchId,
@@ -421,7 +421,7 @@ export const setupInstance = Instr.spanOp(
 							AppEventsSys.persistAppEvent(
 								ctxWithSignal,
 								AppEvents.create<AppEvents.SettingsUpdated>({
-									type: 'SETTINGS_UPDATED',
+									type: 'SLM_SETTINGS_UPDATED',
 									actor: { type: 'system' },
 									serverId: ctxWithSignal.serverId,
 									matchId: (await MatchHistory.getCurrentMatch(ctxWithSignal))?.historyEntryId ?? null,
@@ -604,7 +604,7 @@ export type QueueEntry = {
  * While the queue waits on a generated layer, the edit waits for it to land and then applies.
  *
  * `source` is where the new items come from, and who the edit is attributed to. A manual source also names
- * the person on the ops themselves, which is what drives presence and the QUEUE_UPDATED actor; anything else
+ * the person on the ops themselves, which is what drives presence and the SLM_QUEUE_UPDATED actor; anything else
  * issues them with no user, since there is no person to name.
  */
 export async function editSaved(
@@ -745,7 +745,7 @@ export async function saveQueueAndUpdateServer(
 	// the list this save replaces. Every next-layer change reaches the server through here -- an SLM edit, a roll, or
 	// adopting a layer someone set outside SLM -- so comparing the two heads is what tells admins the layer moved.
 	prevList: LL.List,
-	// the QUEUE_UPDATED for this save; the resulting MAP_SET app event (if the next layer changed) links back to it
+	// the SLM_QUEUE_UPDATED for this save; the resulting SLM_MAP_SET app event (if the next layer changed) links back to it
 	queueUpdatedId?: string,
 ) {
 	await Vote.syncVoteStateWithQueueState(ctx, list)
@@ -851,7 +851,7 @@ async function reportGeneratorFailed(ctx: SideEffectCtx, item: LL.Item, failure:
 	await SquadServerActions.emitAppEvent(
 		ctx,
 		AppEvents.create<AppEvents.LayerGeneratorFailed>({
-			type: 'LAYER_GENERATOR_FAILED',
+			type: 'SLM_LAYER_GENERATOR_FAILED',
 			actor: { type: 'system' },
 			serverId: ctx.serverId,
 			matchId: (await MatchHistory.getCurrentMatch(ctx))?.historyEntryId ?? null,
@@ -886,7 +886,7 @@ async function reportGeneratedWithoutFilters(ctx: SideEffectCtx, item: LL.Item, 
 	await SquadServerActions.emitAppEvent(
 		ctx,
 		AppEvents.create<AppEvents.LayerGeneratedWithoutFilters>({
-			type: 'LAYER_GENERATED_WITHOUT_FILTERS',
+			type: 'SLM_LAYER_GENERATED_WITHOUT_FILTERS',
 			actor: { type: 'system' },
 			serverId: ctx.serverId,
 			matchId: (await MatchHistory.getCurrentMatch(ctx))?.historyEntryId ?? null,
@@ -1029,8 +1029,8 @@ export const syncNextLayerToServer = Instr.spanOp(
 		settings: SETTINGS.ServerSettings,
 		nextQueuedLayerId: L.LayerId,
 		itemId: string,
-		// why SLM is setting the layer. queue-driven sets fold into their QUEUE_UPDATED (audit-only MAP_SET); override sets
-		// react to a non-SLM set and get a feed entry. absent -> no MAP_SET app event (still attributes the server event).
+		// why SLM is setting the layer. queue-driven sets fold into their SLM_QUEUE_UPDATED (audit-only SLM_MAP_SET); override sets
+		// react to a non-SLM set and get a feed entry. absent -> no SLM_MAP_SET app event (still attributes the server event).
 		mapSetCause?:
 			| { reason: 'queue-updated'; causeId: string }
 			| { reason: 'override'; overrode?: AppEvents.MapSet['overrode']; overrodeEventId?: number },
@@ -1056,7 +1056,7 @@ export const syncNextLayerToServer = Instr.spanOp(
 		// legitimately disagree until setNextLayer returns. Clients spin on this rather than calling it out of sync.
 		syncState$.next({ code: 'syncing' })
 		// Queued ahead of the command, so it is in place before the MAP_SET the command logs is processed. Only an
-		// attribution whose app event is already written can go first: an override's MAP_SET app event is written
+		// attribution whose app event is already written can go first: an override's SLM_MAP_SET app event is written
 		// once the set has succeeded, and the server event that links to it must not land before it.
 		const attributeAhead = mapSetCause?.reason !== 'override'
 		const logAttributionError = (err: unknown) => {
@@ -1095,12 +1095,12 @@ export const syncNextLayerToServer = Instr.spanOp(
 				break
 			case 'ok': {
 				syncState$.next({ code: 'synced' })
-				// SLM actually set the layer -> record a MAP_SET app event (SLM-originated only), and link the resulting
+				// SLM actually set the layer -> record a SLM_MAP_SET app event (SLM-originated only), and link the resulting
 				// MAP_SET server event to it via the attribution
 				let mapSetAppEventId: string | undefined
 				if (mapSetCause) {
 					const mapSet = AppEvents.create<AppEvents.MapSet>({
-						type: 'MAP_SET',
+						type: 'SLM_MAP_SET',
 						layerId: nextQueuedLayerId,
 						reason: mapSetCause.reason,
 						overrode: mapSetCause.reason === 'override' ? mapSetCause.overrode : undefined,
@@ -1115,8 +1115,8 @@ export const syncNextLayerToServer = Instr.spanOp(
 					if (AppEvents.isFeedVisible(mapSet)) await SquadServerActions.emitAppEvent(ctx, mapSet)
 					else AppEventsSys.persistAppEvent(ctx, mapSet)
 					// attribute to whichever app event reaches the feed, since that's what the server event collapses into:
-					// the QUEUE_UPDATED for a queue-driven set (its MAP_SET is audit-only), the MAP_SET itself for an override.
-					// the audit-only MAP_SET stays reachable from the QUEUE_UPDATED via its causeId.
+					// the SLM_QUEUE_UPDATED for a queue-driven set (its SLM_MAP_SET is audit-only), the SLM_MAP_SET itself for an override.
+					// the audit-only SLM_MAP_SET stays reachable from the SLM_QUEUE_UPDATED via its causeId.
 					mapSetAppEventId = mapSetCause.reason === 'queue-updated' ? mapSetCause.causeId : mapSet.id
 				}
 				if (!attributeAhead) {
@@ -1918,7 +1918,7 @@ const handleSideEffect = Instr.spanOp(
 						await SquadServerActions.emitAppEvent(
 							ctx,
 							AppEvents.create<AppEvents.LayerRequestConsumed>({
-								type: 'LAYER_REQUEST_CONSUMED',
+								type: 'SLM_LAYER_REQUEST_CONSUMED',
 								actor: { type: 'system' },
 								serverId: ctx.serverId,
 								matchId,
@@ -1945,7 +1945,7 @@ const handleSideEffect = Instr.spanOp(
 					await SquadServerActions.emitAppEvent(
 						ctx,
 						AppEvents.create<AppEvents.LayerRequestAdded>({
-							type: 'LAYER_REQUEST_ADDED',
+							type: 'SLM_LAYER_REQUEST_ADDED',
 							actor: SquadServer.actorFromUser(ctx, item.source),
 							serverId: ctx.serverId,
 							matchId,
@@ -1959,7 +1959,7 @@ const handleSideEffect = Instr.spanOp(
 					await SquadServerActions.emitAppEvent(
 						ctx,
 						AppEvents.create<AppEvents.LayerRequestRemoved>({
-							type: 'LAYER_REQUEST_REMOVED',
+							type: 'SLM_LAYER_REQUEST_REMOVED',
 							actor: SquadServer.actorFromUser(ctx, se.source),
 							serverId: ctx.serverId,
 							matchId,
@@ -2006,7 +2006,7 @@ const handleSideEffect = Instr.spanOp(
 							}
 						: undefined
 				const queueUpdated = AppEvents.create<AppEvents.QueueUpdated>({
-					type: 'QUEUE_UPDATED',
+					type: 'SLM_QUEUE_UPDATED',
 					actor,
 					serverId: ctx.serverId,
 					// no current match yet on a freshly-registered server (first sync hasn't run)

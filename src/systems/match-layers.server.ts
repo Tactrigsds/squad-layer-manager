@@ -189,7 +189,7 @@ export const reconcileMatchLayers = Instr.spanOp('reconcileMatchLayers', { modul
 		AppEventsSys.persistAppEvent(
 			ctx,
 			AppEvents.create<AppEvents.MatchLayersReconciled>({
-				type: 'MATCH_LAYERS_RECONCILED',
+				type: 'SLM_MATCH_LAYERS_RECONCILED',
 				actor: { type: 'system' },
 				serverId: null,
 				matchId: null,

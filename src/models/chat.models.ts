@@ -208,8 +208,7 @@ export namespace InterpolableState {
 	}
 }
 
-// an app (audit) event wrapped for the feed. wrapped so its inner type (e.g. PLAYER_WARNED, which collides
-// with the server event of the same name) doesn't clash with the SE.Event `type` discriminant.
+// an app (audit) event wrapped for the feed, so its inner type stays out of the SE.Event `type` discriminant.
 export type AppFeedEvent = { type: 'APP_EVENT'; appEvent: AppEvents.AppEvent }
 
 export type Event = SE.Event | AppFeedEvent
@@ -372,8 +371,8 @@ const RENDERS_IN_FEED = {
 	PLAYER_BANNED: () => true,
 	PLAYER_WARNED: () => true,
 	BURST: () => true,
-	// an audit-only MAP_SET repeats the layer its QUEUE_UPDATED already named
-	APP_EVENT: (event) => !(event.appEvent.type === 'MAP_SET' && event.appEvent.reason === 'queue-updated'),
+	// an audit-only MAP_SET repeats the layer its SLM_QUEUE_UPDATED already named
+	APP_EVENT: (event) => !(event.appEvent.type === 'SLM_MAP_SET' && event.appEvent.reason === 'queue-updated'),
 	NEW_GAME: () => true,
 	// reseeds the roster for a boundary NEW_GAME has already announced
 	RESET: () => false,
@@ -919,7 +918,7 @@ function enrichAppEvent(state: InterpolableState, appEvent: AppEvents.AppEvent):
 	const targetSquadIds = new Set<number>()
 	// squad-typed actions name an in-game squad + team directly; resolve to the live instance (it still exists when the
 	// action is recorded, as the resulting server events arrive afterwards)
-	if (appEvent.type === 'SQUAD_DISBANDED' || appEvent.type === 'SQUAD_RENAMED') {
+	if (appEvent.type === 'SLM_SQUAD_DISBANDED' || appEvent.type === 'SLM_SQUAD_RENAMED') {
 		const squad = SM.findSquadForPlayer(state.squads, { squadId: appEvent.squadId, teamId: appEvent.teamId })
 		if (squad) targetSquadIds.add(squad.uniqueId)
 	}
@@ -936,7 +935,7 @@ function enrichAppEvent(state: InterpolableState, appEvent: AppEvents.AppEvent):
 		appEvent,
 		targetPlayers,
 		actorPlayer,
-		warnSummary: appEvent.type === 'PLAYER_WARNED' ? summarizeWarnTargets(state, targetPlayers) : { type: 'players' },
+		warnSummary: appEvent.type === 'SLM_PLAYER_WARNED' ? summarizeWarnTargets(state, targetPlayers) : { type: 'players' },
 		collapsed: [],
 		targetSquadIds: [...targetSquadIds],
 	}
@@ -1382,16 +1381,16 @@ export function isPinnedSystemEvent(event: EventEnriched): boolean {
 }
 
 // broadcasts show whoever sent them: an in-game admin, an external rcon tool, or SLM itself (which arrives as the
-// BROADCAST_SENT app event, with the raw server event collapsed under it)
+// SLM_BROADCAST_SENT app event, with the raw server event collapsed under it)
 function isBroadcastEvent(event: EventEnriched): boolean {
 	if (event.type === 'ADMIN_BROADCAST') return true
-	return event.type === 'APP_EVENT' && event.appEvent.type === 'BROADCAST_SENT'
+	return event.type === 'APP_EVENT' && event.appEvent.type === 'SLM_BROADCAST_SENT'
 }
 
 // in-game and SLM-initiated alike: raw warns and the app events they collapse under
 function isWarnEvent(event: EventEnriched): boolean {
 	if (event.type === 'PLAYER_WARNED') return true
-	return event.type === 'APP_EVENT' && event.appEvent.type === 'PLAYER_WARNED'
+	return event.type === 'APP_EVENT' && event.appEvent.type === 'SLM_PLAYER_WARNED'
 }
 
 function isKillfeedEvent(event: EventEnriched): event is SE.PlayerDied<SM.Player> | SE.PlayerWounded<SM.Player> {

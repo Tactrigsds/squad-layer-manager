@@ -37,7 +37,7 @@ export type IngameVoteStarted = {
 export const INGAME_VOTE_STARTED_META = meta<IngameVoteStarted>()
 
 // True when SLM itself caused this map set: a queue save (`layer-queue`), an app-event-attributed
-// set-next (`event`, e.g. a QUEUE_UPDATED), or another internal set-next (`system`). Everything SLM did not
+// set-next (`event`, e.g. a SLM_QUEUE_UPDATED), or another internal set-next (`system`). Everything SLM did not
 // set returns false -- an in-game admin (`player`), an external RCON tool (`rcon`), a layer SLM merely read off
 // the server on connect (`observed`), or an unattributed one (undefined). Used to avoid reacting to our own layer
 // changes (e.g. unshifting a duplicate queue item); an `observed` layer still has to be reconciled against.

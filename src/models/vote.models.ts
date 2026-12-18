@@ -275,7 +275,7 @@ export function tallyVotes(currentVote: { choiceIds: string[]; votes: { choice: 
 	for (const [choice, votes] of tally.entries()) {
 		percentages.set(choice, (totalVotes > 0 ? votes / totalVotes : 0) * 100)
 	}
-	// a server reporting no players would otherwise make this Infinity, which VOTE_ENDED cannot be read back with
+	// a server reporting no players would otherwise make this Infinity, which SLM_VOTE_ENDED cannot be read back with
 	const turnoutPercentage = numPlayers > 0 ? (totalVotes / numPlayers) * 100 : 0
 	return {
 		totals: tally,
@@ -468,7 +468,7 @@ export namespace SimpleVote {
 		// written only through vote.server's setters, which keep two votes from running at once (see runningVote)
 		readonly state: State | null
 		endTask: Rx.Subscription | null
-		// the VOTE_STARTED of the simple vote in progress, which its reminder broadcasts are attributed to
+		// the SLM_VOTE_STARTED of the simple vote in progress, which its reminder broadcasts are attributed to
 		startedEventId: string | null
 		update$: Rx.Subject<Update>
 	}
@@ -581,7 +581,7 @@ export namespace Ctx {
 		mtx: MutexInterface
 		// written only through vote.server's setters, which keep two votes from running at once (see runningVote)
 		readonly state: VoteState | null
-		// the VOTE_STARTED of the vote in progress, which its reminder broadcasts are attributed to
+		// the SLM_VOTE_STARTED of the vote in progress, which its reminder broadcasts are attributed to
 		startedEventId: string | null
 		update$: Rx.Subject<VoteStateUpdate>
 		simple: SimpleVote.Payload

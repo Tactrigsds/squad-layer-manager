@@ -260,13 +260,13 @@ function describeActor(actor: AppEvents.Actor, names: ActorNames): AINC.Incident
 
 function reasonOf(event: AppEvents.AppEvent): string | null {
 	switch (event.type) {
-		case 'PLAYER_WARNED':
-		case 'PLAYER_KILLED':
+		case 'SLM_PLAYER_WARNED':
+		case 'SLM_PLAYER_KILLED':
 			return event.reasonLabel ?? null
-		case 'PLAYER_KICKED':
-		case 'PLAYER_TIMED_OUT':
-		case 'PLAYER_REMOVED_FROM_SQUAD':
-		case 'COMMANDER_DEMOTED':
+		case 'SLM_PLAYER_KICKED':
+		case 'SLM_PLAYER_TIMED_OUT':
+		case 'SLM_PLAYER_REMOVED_FROM_SQUAD':
+		case 'SLM_COMMANDER_DEMOTED':
 			return event.reason?.label ?? null
 		default:
 			return null
@@ -275,14 +275,14 @@ function reasonOf(event: AppEvents.AppEvent): string | null {
 
 function shownText(event: AppEvents.AppEvent): string | null {
 	switch (event.type) {
-		case 'PLAYER_WARNED':
+		case 'SLM_PLAYER_WARNED':
 			return event.message
-		case 'PLAYER_KILLED':
+		case 'SLM_PLAYER_KILLED':
 			return event.reason ?? null
-		case 'PLAYER_KICKED':
-		case 'PLAYER_TIMED_OUT':
-		case 'PLAYER_REMOVED_FROM_SQUAD':
-		case 'COMMANDER_DEMOTED':
+		case 'SLM_PLAYER_KICKED':
+		case 'SLM_PLAYER_TIMED_OUT':
+		case 'SLM_PLAYER_REMOVED_FROM_SQUAD':
+		case 'SLM_COMMANDER_DEMOTED':
 			return event.reason ? AMS.renderAppliedReason(event.reason) : null
 		default:
 			return null

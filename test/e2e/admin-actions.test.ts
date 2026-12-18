@@ -428,7 +428,7 @@ test.describe('admin actions from the teams panel', () => {
 		// an ended vote stays for a while, collapsed out of the way
 		await box.getByRole('button', { name: 'Collapse the vote' }).click()
 		await expect(box.getByText('2. Hold the line')).toBeHidden()
-		expect(appEventTypes(app)).toEqual(expect.arrayContaining(['VOTE_STARTED', 'VOTE_ENDED']))
+		expect(appEventTypes(app)).toEqual(expect.arrayContaining(['SLM_VOTE_STARTED', 'SLM_VOTE_ENDED']))
 	})
 
 	test('a required reason holds the kick dialog shut until one is picked, and a kick can be left uncounted', async ({ page }) => {

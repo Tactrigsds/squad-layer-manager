@@ -10,7 +10,7 @@ import * as SLL from '@/models/shared-layer-list.models'
 describe('app-events persistence', () => {
 	it('round-trips an event through toRow -> fromRow (incl. bigint actor)', () => {
 		const e = AppEvents.create<AppEvents.PlayerWarned>({
-			type: 'PLAYER_WARNED',
+			type: 'SLM_PLAYER_WARNED',
 			actor: { type: 'slm-user', userId: 42n },
 			serverId: 's1',
 			matchId: 3,
@@ -25,7 +25,7 @@ describe('app-events persistence', () => {
 
 	it('reconstructs a system-actor / ingame-user actor from columns', () => {
 		const e = AppEvents.create<AppEvents.MapSet>({
-			type: 'MAP_SET',
+			type: 'SLM_MAP_SET',
 			actor: { type: 'system' },
 			serverId: 's1',
 			matchId: 1,
@@ -45,7 +45,7 @@ describe('app-events persistence', () => {
 		const layerId = L.fromLayerText('Gorodok_RAAS_v1:USA+CombinedArms:RGF+CombinedArms')!
 		expect(typeof layerId).toBe('number')
 		const e = AppEvents.create<AppEvents.PluginEvent>({
-			type: 'PLUGIN_EVENT',
+			type: 'SLM_PLUGIN_EVENT',
 			actor: { type: 'plugin', pluginId: 'p1' },
 			serverId: 's1',
 			matchId: 1,
@@ -62,7 +62,7 @@ describe('app-events persistence', () => {
 
 	it('reads a vote event recorded before simple votes as a layer vote', () => {
 		const e = AppEvents.create<AppEvents.VoteEnded>({
-			type: 'VOTE_ENDED',
+			type: 'SLM_VOTE_ENDED',
 			actor: { type: 'system' },
 			serverId: 's1',
 			matchId: 1,
@@ -96,7 +96,7 @@ describe('app-events persistence', () => {
 
 	it('returns null when the persisted payload fails validation', () => {
 		const e = AppEvents.create<AppEvents.VoteStarted>({
-			type: 'VOTE_STARTED',
+			type: 'SLM_VOTE_STARTED',
 			actor: { type: 'system' },
 			serverId: 's1',
 			matchId: 1,
@@ -112,13 +112,13 @@ describe('app-events persistence', () => {
 		const warn = vi.fn()
 		expect(AppEvents.fromRows({ log: { warn } } as any, [row], 'the audit list')).toEqual([])
 		expect(warn.mock.calls[0][0]).toEqual({
-			dropped: [{ id: e.id, type: 'VOTE_STARTED', error: expect.stringContaining('choiceCount') }],
+			dropped: [{ id: e.id, type: 'SLM_VOTE_STARTED', error: expect.stringContaining('choiceCount') }],
 		})
 	})
 
 	it('returns null when a required payload field is missing', () => {
 		const e = AppEvents.create<AppEvents.PlayerWarned>({
-			type: 'PLAYER_WARNED',
+			type: 'SLM_PLAYER_WARNED',
 			actor: { type: 'slm-user', userId: 1n },
 			serverId: 's1',
 			matchId: 1,
@@ -135,7 +135,7 @@ describe('app-events persistence', () => {
 
 	it('reads a backup row from before pre-migration backups existed as a periodic one', () => {
 		const e = AppEvents.create<AppEvents.BackupCreated>({
-			type: 'BACKUP_CREATED',
+			type: 'SLM_BACKUP_CREATED',
 			actor: { type: 'system' },
 			serverId: null,
 			matchId: null,
@@ -154,7 +154,7 @@ describe('app-events persistence', () => {
 
 	it('round-trips a settings diff, including a path that had no previous value', () => {
 		const e = AppEvents.create<AppEvents.SettingsUpdated>({
-			type: 'SETTINGS_UPDATED',
+			type: 'SLM_SETTINGS_UPDATED',
 			actor: { type: 'slm-user', userId: 7n },
 			serverId: null,
 			matchId: null,
@@ -173,7 +173,7 @@ describe('app-events persistence', () => {
 
 	it('redacts connection credentials on the way to the database, even if the caller did not', () => {
 		const e = AppEvents.create<AppEvents.SettingsUpdated>({
-			type: 'SETTINGS_UPDATED',
+			type: 'SLM_SETTINGS_UPDATED',
 			actor: { type: 'slm-user', userId: 7n },
 			serverId: 's1',
 			matchId: null,
@@ -213,9 +213,9 @@ describe('app-events persistence', () => {
 		}
 	})
 
-	it('parses an old QUEUE_UPDATED row that predates the save metadata', () => {
+	it('parses an old SLM_QUEUE_UPDATED row that predates the save metadata', () => {
 		const e = AppEvents.create<AppEvents.QueueUpdated>({
-			type: 'QUEUE_UPDATED',
+			type: 'SLM_QUEUE_UPDATED',
 			actor: { type: 'slm-user', userId: 1n },
 			serverId: 's1',
 			matchId: 1,
@@ -250,7 +250,7 @@ describe('summarizeQueueChanges', () => {
 
 	const event = (fields: Partial<AppEvents.QueueUpdated>) =>
 		AppEvents.create<AppEvents.QueueUpdated>({
-			type: 'QUEUE_UPDATED',
+			type: 'SLM_QUEUE_UPDATED',
 			actor: { type: 'slm-user', userId: ALICE },
 			serverId: 's1',
 			matchId: 1,

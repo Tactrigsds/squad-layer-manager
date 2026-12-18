@@ -157,7 +157,7 @@ await Instr.spanOp('main', { module }, async () => {
 	Config.setup()
 	FilterEntity.setupProblemIndex()
 	await ServerAgent.setup()
-	// detect (before this instance's APP_STARTED is persisted) whether we came up via a restart-slm command, so the
+	// detect (before this instance's SLM_APP_STARTED is persisted) whether we came up via a restart-slm command, so the
 	// per-server "SLM started/restarted" admin warn (sent during SquadServerLifecycle.setup) can name who restarted it
 	AppEventsSys.detectRestartAtBoot(DB.withDb({ ...CS.init(), signal: CleanupSys.shutdownSignal }))
 	// migration 0109's other half: sql cannot evaluate the extractors the index is built from
@@ -209,7 +209,7 @@ await Instr.spanOp('main', { module }, async () => {
 	AppEventsSys.persistAppEvent(
 		DB.withDb({ ...CS.init(), signal: CleanupSys.shutdownSignal }),
 		AppEvents.create<AppEvents.AppStarted>({
-			type: 'APP_STARTED',
+			type: 'SLM_APP_STARTED',
 			actor: { type: 'system' },
 			serverId: null,
 			matchId: null,

@@ -35,7 +35,7 @@ type Built = {
 
 // whether this row has to keep a react component of its own
 function pluginRendered(event: CHAT.EventEnriched): AppEvent | null {
-	if (event.type !== 'APP_EVENT' || event.appEvent.type !== 'PLUGIN_EVENT') return null
+	if (event.type !== 'APP_EVENT' || event.appEvent.type !== 'SLM_PLUGIN_EVENT') return null
 	const appEvent = event.appEvent
 	const rendering = PluginsClient.getEventRendering(appEvent.pluginId, {
 		name: appEvent.name,

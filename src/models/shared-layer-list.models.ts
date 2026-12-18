@@ -132,7 +132,7 @@ function buildOperationSchema<
 			layerId: L.LayerIdSchema,
 			itemSource: LL.SourceSchema,
 			itemId: LL.ItemIdSchema,
-			// the external actor whose layer change triggered this reconciliation (used to attribute the QUEUE_UPDATED);
+			// the external actor whose layer change triggered this reconciliation (used to attribute the SLM_QUEUE_UPDATED);
 			// 'unknown' is a change SLM found rather than watched happen, absent for internal sources
 			externalSource: z
 				.discriminatedUnion('type', [
@@ -247,7 +247,7 @@ function buildOperationSchema<
 			// uses "source" to determine what user finished editing
 			op: z.literal('save'),
 			// the user saved while others were still editing, bypassing the usual "last editor out saves" rule.
-			// carried so the QUEUE_UPDATED app event can record who was overridden.
+			// carried so the SLM_QUEUE_UPDATED app event can record who was overridden.
 			force: z.boolean().optional(),
 		}),
 		z.object({
@@ -369,7 +369,7 @@ export type SideEffect =
 			// saved list has changed, and needs to be written to the database and/or published to the squad server
 			code: 'request-list-save'
 			list: LL.List
-			// the saved list before this save -- diffed against `list` for the QUEUE_UPDATED app event
+			// the saved list before this save -- diffed against `list` for the SLM_QUEUE_UPDATED app event
 			prevList: LL.List
 			opId: string
 			lastSaveOpId: null | string
@@ -704,7 +704,7 @@ export function applyOperation(session: State, newOp: Operation, onSideEffect?: 
 			break
 
 		case 'save': {
-			// a save with no net changes shouldn't request a DB write or emit a QUEUE_UPDATED, but it still closes
+			// a save with no net changes shouldn't request a DB write or emit a SLM_QUEUE_UPDATED, but it still closes
 			// the edit window: mutations that cancelled each other out (moved back, edited back) would otherwise
 			// outlive the save that acknowledged them, and nothing else clears them -- a deliberate finish-editing
 			// suppresses the abandoned-draft discard. this guard lives here (not in saveList) because in-place
@@ -722,7 +722,7 @@ export function applyOperation(session: State, newOp: Operation, onSideEffect?: 
 
 		case 'save-completed': {
 			session.saving = false
-			// advance the save cursor so the next QUEUE_UPDATED spans only the ops after this save
+			// advance the save cursor so the next SLM_QUEUE_UPDATED spans only the ops after this save
 			session.lastSaveOpId = newOp.opId
 			break
 		}
@@ -896,7 +896,7 @@ function consumeBackburnerItems(
 	})
 }
 
-// prevList is the saved list before this save, for the QUEUE_UPDATED app event to diff against. it defaults to the
+// prevList is the saved list before this save, for the SLM_QUEUE_UPDATED app event to diff against. it defaults to the
 // current savedList (correct for the `save` op, where savedList is still the last-saved list), but in-place system
 // ops mutate savedList before calling saveList, so they pass a snapshot taken before their mutation.
 function saveList(

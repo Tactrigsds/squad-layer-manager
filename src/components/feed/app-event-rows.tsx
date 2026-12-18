@@ -573,7 +573,7 @@ export function AppEventRow(props: { ctx: RC.RenderCtx; event: AppEventEntry }):
 			</div>
 		) : null
 
-	if (appEvent.type === 'SQUAD_DISBANDED') {
+	if (appEvent.type === 'SLM_SQUAD_DISBANDED') {
 		const n = appEvent.members.length
 		return (
 			<details className={DETAILS_CLASS}>
@@ -590,14 +590,14 @@ export function AppEventRow(props: { ctx: RC.RenderCtx; event: AppEventEntry }):
 	}
 
 	// pure-audit / single-line entries with no target-count summary
-	if (appEvent.type === 'SQUAD_RENAMED') {
+	if (appEvent.type === 'SLM_SQUAD_RENAMED') {
 		return (
 			<Atoms.EventLine time={event.time} icon={<EventIcon name="PencilLine" className="text-info" />}>
 				{tr.richText(AppEvents_Msgs.squadRenamed(actorLabel, appEvent.squadName, appEvent.teamId))}
 			</Atoms.EventLine>
 		)
 	}
-	if (appEvent.type === 'COMMANDER_DEMOTED') {
+	if (appEvent.type === 'SLM_COMMANDER_DEMOTED') {
 		const target = event.targetPlayers[0]
 		return (
 			<Atoms.EventLine time={event.time} icon={<EventIcon name="ShieldOff" className="text-warn" />}>
@@ -615,14 +615,14 @@ export function AppEventRow(props: { ctx: RC.RenderCtx; event: AppEventEntry }):
 			</Atoms.EventLine>
 		)
 	}
-	if (appEvent.type === 'FOG_OF_WAR_TOGGLED') {
+	if (appEvent.type === 'SLM_FOG_OF_WAR_TOGGLED') {
 		return (
 			<Atoms.EventLine time={event.time} icon={<EventIcon name="CloudFog" className="text-text-3" />}>
 				{tr.richText(AppEvents_Msgs.fogOfWarToggled(actorLabel, appEvent.enabled))}
 			</Atoms.EventLine>
 		)
 	}
-	if (appEvent.type === 'RCON_COMMAND_RUN') {
+	if (appEvent.type === 'SLM_RCON_COMMAND_RUN') {
 		return (
 			<Atoms.EventLine
 				time={event.time}
@@ -634,14 +634,14 @@ export function AppEventRow(props: { ctx: RC.RenderCtx; event: AppEventEntry }):
 	}
 	// the ADMIN_BROADCAST server event this produced is attributed to it and collapses under this entry, so the
 	// broadcast is shown once, with its sender
-	if (appEvent.type === 'BROADCAST_SENT') {
+	if (appEvent.type === 'SLM_BROADCAST_SENT') {
 		return (
 			<Atoms.EventLine time={event.time} icon={<EventIcon name="Megaphone" className="text-warn" />}>
 				{tr.richText(AppEvents_Msgs.broadcastSent(actorLabel, appEvent.message))}
 			</Atoms.EventLine>
 		)
 	}
-	if (appEvent.type === 'PLAYER_TIMED_OUT') {
+	if (appEvent.type === 'SLM_PLAYER_TIMED_OUT') {
 		const target = event.targetPlayers[0]
 		return (
 			<Atoms.EventLine time={event.time} icon={<EventIcon name="UserX" className="text-danger" />}>
@@ -660,7 +660,7 @@ export function AppEventRow(props: { ctx: RC.RenderCtx; event: AppEventEntry }):
 			</Atoms.EventLine>
 		)
 	}
-	if (appEvent.type === 'TIMEOUT_CANCELLED') {
+	if (appEvent.type === 'SLM_TIMEOUT_CANCELLED') {
 		const target = event.targetPlayers[0]
 		return (
 			<Atoms.EventLine time={event.time} icon={<EventIcon name="UserCheck" className="text-ok" />}>
@@ -677,22 +677,22 @@ export function AppEventRow(props: { ctx: RC.RenderCtx; event: AppEventEntry }):
 			</Atoms.EventLine>
 		)
 	}
-	if (appEvent.type === 'MATCH_ENDED') {
+	if (appEvent.type === 'SLM_MATCH_ENDED') {
 		return (
 			<Atoms.EventLine time={event.time} icon={<EventIcon name="Flag" className="text-danger" />}>
 				{tr.richText(AppEvents_Msgs.matchEnded(actorLabel))}
 			</Atoms.EventLine>
 		)
 	}
-	if (appEvent.type === 'VOTE_STARTED' || appEvent.type === 'VOTE_ABORTED') {
+	if (appEvent.type === 'SLM_VOTE_STARTED' || appEvent.type === 'SLM_VOTE_ABORTED') {
 		const icon =
-			appEvent.type === 'VOTE_STARTED' ? (
+			appEvent.type === 'SLM_VOTE_STARTED' ? (
 				<EventIcon name="Vote" className="text-info" />
 			) : (
 				<EventIcon name="Ban" className="text-danger" />
 			)
 		const line =
-			appEvent.type === 'VOTE_ABORTED'
+			appEvent.type === 'SLM_VOTE_ABORTED'
 				? tr.richText(AppEvents_Msgs.voteAborted(actorLabel))
 				: appEvent.vote.kind === 'simple'
 					? tr.richText(AppEvents_Msgs.simpleVoteStarted(actorLabel, appEvent.vote.choices))
@@ -718,7 +718,7 @@ export function AppEventRow(props: { ctx: RC.RenderCtx; event: AppEventEntry }):
 			</details>
 		)
 	}
-	if (appEvent.type === 'VOTE_ENDED') {
+	if (appEvent.type === 'SLM_VOTE_ENDED') {
 		const broadcasts = sentBroadcasts(event)
 		return (
 			<Atoms.EventLine time={event.time} icon={<EventIcon name="ListChecks" className="text-ok" />}>
@@ -736,14 +736,14 @@ export function AppEventRow(props: { ctx: RC.RenderCtx; event: AppEventEntry }):
 			</Atoms.EventLine>
 		)
 	}
-	if (appEvent.type === 'QUEUE_UPDATED') {
+	if (appEvent.type === 'SLM_QUEUE_UPDATED') {
 		return <QueueUpdatedRow ctx={ctx} event={event} appEvent={appEvent} actorLabel={actorLabel} />
 	}
-	if (appEvent.type === 'TEAMSWAPS_UPDATED') {
+	if (appEvent.type === 'SLM_TEAMSWAPS_UPDATED') {
 		return <TeamswapsUpdatedRow ctx={ctx} event={event} appEvent={appEvent} actorLabel={actorLabel} />
 	}
-	if (appEvent.type === 'MAP_SET') {
-		// audit-only (see AppEvents.isFeedVisible): its QUEUE_UPDATED already names the layer, so drawing this too
+	if (appEvent.type === 'SLM_MAP_SET') {
+		// audit-only (see AppEvents.isFeedVisible): its SLM_QUEUE_UPDATED already names the layer, so drawing this too
 		// would just repeat it. Only override sets are worth a line of their own.
 		if (appEvent.reason === 'queue-updated') return null
 		const icon = <EventIcon name="RefreshCw" className="text-warn" />
@@ -791,7 +791,7 @@ export function AppEventRow(props: { ctx: RC.RenderCtx; event: AppEventEntry }):
 		)
 	}
 	// recorded with its requests, a consumption lists who asked for what
-	if (appEvent.type === 'LAYER_REQUEST_CONSUMED' && appEvent.requests) {
+	if (appEvent.type === 'SLM_LAYER_REQUEST_CONSUMED' && appEvent.requests) {
 		const requests = appEvent.requests
 		// in the history of the item that fulfilled them, the requests are why the item exists, so they start out shown
 		return (
@@ -821,7 +821,7 @@ export function AppEventRow(props: { ctx: RC.RenderCtx; event: AppEventEntry }):
 			</details>
 		)
 	}
-	if (appEvent.type === 'LAYER_GENERATED_WITHOUT_FILTERS') {
+	if (appEvent.type === 'SLM_LAYER_GENERATED_WITHOUT_FILTERS') {
 		return (
 			<details className={DETAILS_CLASS} open={ctx.focusItemId !== undefined && ctx.focusItemId === appEvent.queueItemId}>
 				<summary className={SUMMARY_CLASS}>
@@ -846,18 +846,22 @@ export function AppEventRow(props: { ctx: RC.RenderCtx; event: AppEventEntry }):
 			</details>
 		)
 	}
-	if (appEvent.type === 'LAYER_GENERATOR_FAILED') {
+	if (appEvent.type === 'SLM_LAYER_GENERATOR_FAILED') {
 		return (
 			<Atoms.EventLine time={event.time} icon={<EventIcon name="AlertTriangle" className="text-warn" />}>
 				{tr.richText(AppEvents_Msgs.genericLine(actorLabel, AppEvents_Msgs.describeAppEvent(appEvent)))}
 			</Atoms.EventLine>
 		)
 	}
-	if (appEvent.type === 'LAYER_REQUEST_ADDED' || appEvent.type === 'LAYER_REQUEST_REMOVED' || appEvent.type === 'LAYER_REQUEST_CONSUMED') {
+	if (
+		appEvent.type === 'SLM_LAYER_REQUEST_ADDED' ||
+		appEvent.type === 'SLM_LAYER_REQUEST_REMOVED' ||
+		appEvent.type === 'SLM_LAYER_REQUEST_CONSUMED'
+	) {
 		const icon =
-			appEvent.type === 'LAYER_REQUEST_CONSUMED' ? (
+			appEvent.type === 'SLM_LAYER_REQUEST_CONSUMED' ? (
 				<EventIcon name="CheckCircle2" className="text-ok" />
-			) : appEvent.type === 'LAYER_REQUEST_ADDED' ? (
+			) : appEvent.type === 'SLM_LAYER_REQUEST_ADDED' ? (
 				<EventIcon name="ListPlus" className="text-info" />
 			) : (
 				<EventIcon name="ListX" className="text-warn" />
@@ -871,7 +875,7 @@ export function AppEventRow(props: { ctx: RC.RenderCtx; event: AppEventEntry }):
 	// A plugin's own event, as the `message` it recorded. A plugin that registered a renderer for this event name
 	// replaces this row in the activity feed; everywhere else (and for every plugin that registered nothing) this
 	// generic line is the row, which is also what the audit log shows.
-	if (appEvent.type === 'PLUGIN_EVENT') {
+	if (appEvent.type === 'SLM_PLUGIN_EVENT') {
 		return (
 			<Atoms.EventLine time={event.time} icon={<EventIcon name="Puzzle" className="text-text-3" />}>
 				{tr.richText(AppEvents_Msgs.genericLine(actorLabel, AppEvents_Msgs.describeAppEvent(appEvent)))}
@@ -879,11 +883,11 @@ export function AppEventRow(props: { ctx: RC.RenderCtx; event: AppEventEntry }):
 		)
 	}
 	if (
-		appEvent.type === 'SCHEDULED_JOB_SUCCESS' ||
-		appEvent.type === 'SCHEDULED_JOB_FAILED' ||
-		appEvent.type === 'SCHEDULED_JOB_CANCELLED'
+		appEvent.type === 'SLM_SCHEDULED_JOB_SUCCESS' ||
+		appEvent.type === 'SLM_SCHEDULED_JOB_FAILED' ||
+		appEvent.type === 'SLM_SCHEDULED_JOB_CANCELLED'
 	) {
-		const failed = appEvent.type === 'SCHEDULED_JOB_FAILED'
+		const failed = appEvent.type === 'SLM_SCHEDULED_JOB_FAILED'
 		return (
 			<Atoms.EventLine time={event.time} icon={<EventIcon name="Clock" className={failed ? 'text-destructive' : 'text-text-3'} />}>
 				{tr.richText(AppEvents_Msgs.genericLine(actorLabel, AppEvents_Msgs.describeAppEvent(appEvent)))}
@@ -891,24 +895,24 @@ export function AppEventRow(props: { ctx: RC.RenderCtx; event: AppEventEntry }):
 		)
 	}
 	if (
-		appEvent.type === 'SETTINGS_UPDATED' ||
-		appEvent.type === 'SERVER_REGISTRY_CHANGED' ||
-		appEvent.type === 'FILTER_CHANGED' ||
-		appEvent.type === 'FILTER_BROKEN' ||
-		appEvent.type === 'FILTER_CONTRIBUTOR_CHANGED' ||
-		appEvent.type === 'ROTATION_CHANGED' ||
-		appEvent.type === 'ROTATION_CONTRIBUTOR_CHANGED' ||
-		appEvent.type === 'USER_ACCOUNT_CHANGED' ||
-		appEvent.type === 'PLAYER_FLAGS_UPDATED' ||
-		appEvent.type === 'PLAYER_NOTE_ADDED' ||
-		appEvent.type === 'APP_STARTED' ||
-		appEvent.type === 'APP_RESTARTED' ||
-		appEvent.type === 'ANNOUNCEMENT_SENT' ||
-		appEvent.type === 'PERMISSION_DENIED' ||
-		appEvent.type === 'BACKUP_CREATED' ||
-		appEvent.type === 'PLUGIN_DATA_PURGED' ||
-		appEvent.type === 'PLUGIN_SETTINGS_UPDATED' ||
-		appEvent.type === 'MATCH_LAYERS_RECONCILED'
+		appEvent.type === 'SLM_SETTINGS_UPDATED' ||
+		appEvent.type === 'SLM_SERVER_REGISTRY_CHANGED' ||
+		appEvent.type === 'SLM_FILTER_CHANGED' ||
+		appEvent.type === 'SLM_FILTER_BROKEN' ||
+		appEvent.type === 'SLM_FILTER_CONTRIBUTOR_CHANGED' ||
+		appEvent.type === 'SLM_ROTATION_CHANGED' ||
+		appEvent.type === 'SLM_ROTATION_CONTRIBUTOR_CHANGED' ||
+		appEvent.type === 'SLM_USER_ACCOUNT_CHANGED' ||
+		appEvent.type === 'SLM_PLAYER_FLAGS_UPDATED' ||
+		appEvent.type === 'SLM_PLAYER_NOTE_ADDED' ||
+		appEvent.type === 'SLM_APP_STARTED' ||
+		appEvent.type === 'SLM_APP_RESTARTED' ||
+		appEvent.type === 'SLM_ANNOUNCEMENT_SENT' ||
+		appEvent.type === 'SLM_PERMISSION_DENIED' ||
+		appEvent.type === 'SLM_BACKUP_CREATED' ||
+		appEvent.type === 'SLM_PLUGIN_DATA_PURGED' ||
+		appEvent.type === 'SLM_PLUGIN_SETTINGS_UPDATED' ||
+		appEvent.type === 'SLM_MATCH_LAYERS_RECONCILED'
 	) {
 		// global/audit-only types -- they never reach a server activity feed (matchId null), but the union needs a
 		// branch. rendered generically via describeAppEvent (the audit log is where these actually show up).
@@ -923,7 +927,7 @@ export function AppEventRow(props: { ctx: RC.RenderCtx; event: AppEventEntry }):
 	// both ends of the warn ("(X warned Y): ...") rather than a chat scope. The verb stays inside the channel because
 	// the warn body may itself carry an admin's name (the warn box's optional username prefix), and a bare sender
 	// prefix would make the attribution indistinguishable from that.
-	if (appEvent.type === 'PLAYER_WARNED') {
+	if (appEvent.type === 'SLM_PLAYER_WARNED') {
 		const warnCount = appEvent.targets.length
 		const summary = event.warnSummary
 		// one resolved target is always named, even when the grouping classifier would rather call them
@@ -983,25 +987,25 @@ export function AppEventRow(props: { ctx: RC.RenderCtx; event: AppEventEntry }):
 		)
 	}
 
-	// PLAYER_REMOVED_FROM_SQUAD / TEAM_CHANGE_FORCED / SWITCH_REQUESTS_FULFILLED / PLAYER_KILLED / PLAYER_KICKED:
+	// SLM_PLAYER_REMOVED_FROM_SQUAD / SLM_TEAM_CHANGE_FORCED / SLM_SWITCH_REQUESTS_FULFILLED / SLM_PLAYER_KILLED / SLM_PLAYER_KICKED:
 	// "{actor} {verb} {targets}{suffix}"
 	const count = appEvent.targets.length
 	let verb: AppEvents_Msgs.TargetVerb
 	let icon: React.ReactNode
 	let suffix: React.ReactNode
-	if (appEvent.type === 'PLAYER_REMOVED_FROM_SQUAD') {
+	if (appEvent.type === 'SLM_PLAYER_REMOVED_FROM_SQUAD') {
 		verb = 'removed'
 		icon = <EventIcon name="UserMinus" className="text-warn" />
 		suffix = tr.text(AppEvents_Msgs.removedFromSquadSuffix(appEvent.reason?.label))
-	} else if (appEvent.type === 'PLAYER_KICKED') {
+	} else if (appEvent.type === 'SLM_PLAYER_KICKED') {
 		verb = 'kicked'
 		icon = <EventIcon name="UserX" className="text-danger" />
 		suffix = appEvent.reason?.label ? tr.text(AppEvents_Msgs.forReasonSuffix(appEvent.reason.label)) : null
-	} else if (appEvent.type === 'PLAYER_KILLED') {
+	} else if (appEvent.type === 'SLM_PLAYER_KILLED') {
 		verb = 'killed'
 		icon = <EventIcon name="Skull" className="text-danger" />
 		suffix = appEvent.reason ? tr.text(AppEvents_Msgs.killReasonSuffix(appEvent.reason)) : null
-	} else if (appEvent.type === 'SWITCH_REQUESTS_FULFILLED') {
+	} else if (appEvent.type === 'SLM_SWITCH_REQUESTS_FULFILLED') {
 		verb = 'swapped'
 		icon = <EventIcon name="ArrowLeftRight" className="text-warn" />
 		suffix = tr.text(AppEvents_Msgs.switchRequestFulfilledSuffix())

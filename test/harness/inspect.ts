@@ -211,11 +211,11 @@ export function savedServerRepeatRuleset(app: AppFixture): SavedRepeatRuleset | 
 	return (savedGlobalSettings(app).repeatRulesets as SavedRepeatRuleset[] | undefined)?.find((r) => r.id === id)
 }
 
-// every SETTINGS_UPDATED event's payload as persisted, serialized, for asserting what the audit log never holds
+// every SLM_SETTINGS_UPDATED event's payload as persisted, serialized, for asserting what the audit log never holds
 export function settingsUpdatedBlobs(app: AppFixture): string[] {
 	const db = app.readDb()
 	try {
-		const rows = db.prepare(`SELECT data FROM appEvents WHERE type = 'SETTINGS_UPDATED'`).all() as { data: string }[]
+		const rows = db.prepare(`SELECT data FROM appEvents WHERE type = 'SLM_SETTINGS_UPDATED'`).all() as { data: string }[]
 		return rows.map((r) => r.data)
 	} finally {
 		db.close()
@@ -284,7 +284,9 @@ export function latestTickets(app: AppFixture, matchId: number): [number, number
 export function refusals(app: AppFixture, userId: bigint): { procedure: string; failures: string[] }[] {
 	const db = app.readDb()
 	try {
-		const rows = db.prepare(`SELECT data FROM appEvents WHERE type = 'PERMISSION_DENIED' AND actorUserId = ?`).all(userId.toString()) as {
+		const rows = db
+			.prepare(`SELECT data FROM appEvents WHERE type = 'SLM_PERMISSION_DENIED' AND actorUserId = ?`)
+			.all(userId.toString()) as {
 			data: string
 		}[]
 		return rows.map((row) => {

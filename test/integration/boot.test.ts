@@ -60,18 +60,18 @@ describe('app boot against emulator', () => {
 		await app.emu.expectCommand(/^ListSquads$/, { timeoutMs: 20_000 })
 	})
 
-	it('persists APP_STARTED to the db', async () => {
+	it('persists SLM_APP_STARTED to the db', async () => {
 		await app.waitFor(
 			() => {
 				const db = app.readDb()
 				try {
-					const row = db.prepare(`SELECT count(*) as n FROM appEvents WHERE type = 'APP_STARTED'`).get() as { n: number }
+					const row = db.prepare(`SELECT count(*) as n FROM appEvents WHERE type = 'SLM_APP_STARTED'`).get() as { n: number }
 					return row.n > 0
 				} finally {
 					db.close()
 				}
 			},
-			{ label: 'APP_STARTED app event' },
+			{ label: 'SLM_APP_STARTED app event' },
 		)
 	})
 

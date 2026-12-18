@@ -174,7 +174,7 @@ describe('generation on roll', () => {
 		expect(generated.source).toMatchObject({ type: 'layer-request', requesters: [{ steamId: ADMIN_STEAM_ID }] })
 
 		await app.waitFor(() => savedBackburner(app).length === 0 || null, { label: 'the request being consumed', timeoutMs: 20_000 })
-		expect(appEventTypes(app)).toContain('LAYER_REQUEST_CONSUMED')
+		expect(appEventTypes(app)).toContain('SLM_LAYER_REQUEST_CONSUMED')
 	})
 
 	it('never generates a map the repeat rule excludes', async () => {
@@ -277,14 +277,14 @@ describe('filters that cannot be applied', () => {
 			},
 		})
 		type GeneratedWithout = { queueItemId: string; layerIds: string[]; skipped: { filterId?: string }[] }
-		const recordedBefore = appEventData<GeneratedWithout>(app, 'LAYER_GENERATED_WITHOUT_FILTERS').length
+		const recordedBefore = appEventData<GeneratedWithout>(app, 'SLM_LAYER_GENERATED_WITHOUT_FILTERS').length
 		await app.waitForNextLayerSync()
 		app.emu.rcon.commandLog.length = 0
 		app.emu.world.endMatch()
 		app.emu.world.startNewGame()
 
 		const recorded = await app.waitFor(
-			() => appEventData<GeneratedWithout>(app, 'LAYER_GENERATED_WITHOUT_FILTERS')[recordedBefore] ?? null,
+			() => appEventData<GeneratedWithout>(app, 'SLM_LAYER_GENERATED_WITHOUT_FILTERS')[recordedBefore] ?? null,
 			{ label: 'the generation recorded without the filter', timeoutMs: 30_000 },
 		)
 		expect(recorded.skipped.map((s) => s.filterId)).toEqual([BROKEN.filterId])

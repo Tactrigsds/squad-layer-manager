@@ -167,7 +167,7 @@ async function recordDenial(ctx: C.OrpcBase, procedurePath: string, denial: RBAC
 	AppEventsSys.persistAppEvent(
 		ctx,
 		AppEvents.create<AppEvents.PermissionDenied>({
-			type: 'PERMISSION_DENIED',
+			type: 'SLM_PERMISSION_DENIED',
 			actor: { type: 'slm-user', userId: ctx.user.discordId },
 			serverId: null,
 			matchId: null,

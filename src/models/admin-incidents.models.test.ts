@@ -11,7 +11,7 @@ let nextId = 0
 function warn(fields: Partial<AppEvents.PlayerWarned> & { time: number }): AppEvents.PlayerWarned {
 	return {
 		id: `e${nextId++}`,
-		type: 'PLAYER_WARNED',
+		type: 'SLM_PLAYER_WARNED',
 		actor: GREY,
 		serverId: 'main',
 		matchId: 1,

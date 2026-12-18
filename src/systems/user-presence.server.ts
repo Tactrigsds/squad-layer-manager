@@ -232,7 +232,7 @@ function markReclaimed(clientId: string): string {
 }
 
 // the users currently editing the given server's layer queue, minus `exclude` (typically the user whose save is
-// being processed). Snapshotted when a force save lands, so the QUEUE_UPDATED can name who it overrode.
+// being processed). Snapshotted when a force save lands, so the SLM_QUEUE_UPDATED can name who it overrode.
 export function getQueueEditors(serverId: string, exclude?: USR.UserId): USR.UserId[] {
 	const editors = new Set<USR.UserId>()
 	for (const client of globalUserPresence.session.state.presence.values()) {

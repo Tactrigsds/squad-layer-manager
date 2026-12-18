@@ -3,9 +3,9 @@
  * kicking players.
  *
  * `endMatch` and `kickPlayers` are here rather than on slm/systems/squad-rcon because a bare rcon end or
- * kick is unattributed. The host emits the MATCH_ENDED or PLAYER_KICKED app event and arms the expectation
+ * kick is unattributed. The host emits the SLM_MATCH_ENDED or SLM_PLAYER_KICKED app event and arms the expectation
  * for the server event it produces, which is also why a plugin cannot assemble this itself:
- * slm/systems/app-events only writes PLUGIN_EVENT.
+ * slm/systems/app-events only writes SLM_PLUGIN_EVENT.
  */
 import * as Rx from '@/lib/rxjs'
 import * as AMS from '@/models/admin-message-shorthands.models'
@@ -32,14 +32,14 @@ export type KickOptions = {
 	reason?: string
 }
 
-/** Kicks players, attributed to the calling plugin, under one PLAYER_KICKED app event. */
+/** Kicks players, attributed to the calling plugin, under one SLM_PLAYER_KICKED app event. */
 export async function kickPlayers(ctx: PluginsSys.ServerCtx<any>, targets: SM.PlayerId[], opts: KickOptions) {
 	await tryKickPlayers(ctx, targets, opts)
 }
 
 /**
  * `kickPlayers`, returning the players that are gone from the server afterwards. The server refuses to kick some
- * players, such as Squad's developers, and the PLAYER_KICKED app event lists only the players it kicked.
+ * players, such as Squad's developers, and the SLM_PLAYER_KICKED app event lists only the players it kicked.
  */
 export async function tryKickPlayers(ctx: PluginsSys.ServerCtx<any>, targets: SM.PlayerId[], opts: KickOptions) {
 	const applied = opts.reason === undefined ? undefined : AMS.applyCustomReason(opts.reason, {})

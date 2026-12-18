@@ -194,7 +194,7 @@ function recordChange(
 	AppEventsSys.persistAppEvent(
 		ctx,
 		AppEvents.create<AppEvents.RotationChanged>({
-			type: 'ROTATION_CHANGED',
+			type: 'SLM_ROTATION_CHANGED',
 			action,
 			rotationId: rotation.id,
 			rotationName: rotation.name,
@@ -219,7 +219,7 @@ function recordContributor(
 	AppEventsSys.persistAppEvent(
 		ctx,
 		AppEvents.create<AppEvents.RotationContributorChanged>({
-			type: 'ROTATION_CONTRIBUTOR_CHANGED',
+			type: 'SLM_ROTATION_CONTRIBUTOR_CHANGED',
 			action,
 			rotationId,
 			rotationName: row?.name,

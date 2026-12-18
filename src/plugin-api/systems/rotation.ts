@@ -14,7 +14,7 @@ import * as Settings from '@/systems/settings.server'
 
 /**
  * The rotations admins see on the rotations page, and the same writes the web client makes. A write here lands the
- * way an admin's does: every open page updates, and ROTATION_CHANGED records it against the plugin rather than a
+ * way an admin's does: every open page updates, and SLM_ROTATION_CHANGED records it against the plugin rather than a
  * person. Items are stored anonymized (see slm/models/rotation).
  *
  * A rotation `create` or `clone` makes is owned by the calling plugin, unless it names an admin as the owner. Only
