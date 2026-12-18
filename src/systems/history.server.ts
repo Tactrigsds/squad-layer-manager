@@ -325,6 +325,7 @@ async function playersPage(ctx: QueryCtx, resolved: Resolved, query: HQ.Query, p
 		group: HQ.groupPlayerRefs(query),
 		displayGrouping: query.grouping,
 		minMatches: query.minMatches,
+		totals: HQ.playerTotalBounds(query),
 		incidents: HQ.incidentFilter(query),
 		minIncidents: query.minIncidents,
 		sort: HQ.playerSort(query),

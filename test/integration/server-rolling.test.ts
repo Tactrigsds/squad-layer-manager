@@ -139,6 +139,17 @@ describe('server rolling: the roster across the roll', () => {
 		// the peak rather than the mean: a 6h bucket is a minute of wall clock, so it can also hold the samples of this
 		// file's earlier, smaller matches, depending on where the minute boundary falls
 		expect(Math.max(...range.buckets.max)).toBeGreaterThanOrEqual(2)
+
+		// on the players result, a player's own kills pick rows where the match's kills cannot: both played the
+		// match with three kills, but only the shooter made two of them
+		const listed = async (bounds: { killsMin?: number; playerKillsMin?: number; playerKillsMax?: number }) => {
+			const res = await client.history.query({ query: { type: 'players', players: [shooter.eos, target.eos], ...bounds } })
+			if (res.code !== 'ok' || res.type !== 'players') throw new Error(`expected a players page, got ${res.code}`)
+			return [shooter, target].filter((p) => res.rowsHtml.some((html) => html.includes(`player:${p.eos}`))).map((p) => p.eos)
+		}
+		expect(await listed({ killsMin: 3 })).toEqual([shooter.eos, target.eos])
+		expect(await listed({ playerKillsMin: 2 })).toEqual([shooter.eos])
+		expect(await listed({ playerKillsMax: 1 })).toEqual([target.eos])
 	})
 })
 
