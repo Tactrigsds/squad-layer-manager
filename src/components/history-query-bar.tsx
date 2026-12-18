@@ -456,6 +456,7 @@ function PlayerPicker(props: { values: string[]; onSelect: (values: string[]) =>
 			searchPlaceholder={tr.text(HistoryMsgs.playerSearchHint())}
 			className="w-full"
 			chipDisplay
+			singleByDefault
 			inputValue={needle}
 			setInputValue={setNeedle}
 			values={props.values}
@@ -483,6 +484,7 @@ function UserPicker(props: { values: string[]; onSelect: (values: string[]) => v
 			emptyLabel={tr.text(HistoryMsgs.userSearchPlaceholder())}
 			className="w-full"
 			chipDisplay
+			singleByDefault
 			values={props.values}
 			options={users.isLoading ? LOADING : options}
 			onSelect={(update) => props.onSelect(typeof update === 'function' ? update(props.values) : update)}
@@ -575,6 +577,7 @@ function FieldControl(props: { field: QF.FieldDef; draft: HQ.Query; set: Set }) 
 					emptyLabel={tr.text(HistoryMsgs.anyOption())}
 					className="w-full"
 					chipDisplay
+					singleByDefault
 					values={draft.types ?? []}
 					options={ETO.EVENT_TYPE_OPTIONS}
 					groupings={ETO.eventTypeGroupings()}
