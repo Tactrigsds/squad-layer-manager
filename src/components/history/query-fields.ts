@@ -37,6 +37,9 @@ export type FieldKey =
 	| 'faction'
 	| 'layer'
 	| 'minMatches'
+	| 'playerKills'
+	| 'playerDeaths'
+	| 'playerTeamkills'
 	| 'groups'
 	| 'bmFlags'
 	| 'voteKind'
@@ -68,6 +71,12 @@ export type RangeBoundKey =
 	| 'killDiffMax'
 	| 'incidentsMin'
 	| 'incidentsMax'
+	| 'playerKillsMin'
+	| 'playerKillsMax'
+	| 'playerDeathsMin'
+	| 'playerDeathsMax'
+	| 'playerTeamkillsMin'
+	| 'playerTeamkillsMax'
 
 // how the chip edits: which control opens in its popover
 export type FieldControl =
@@ -150,6 +159,24 @@ export const FIELD_DEFS: Record<FieldKey, FieldDef> = {
 	groups: { key: 'groups', group: 'players', control: { kind: 'player-groups' }, currentFacts: true },
 	bmFlags: { key: 'bmFlags', group: 'players', control: { kind: 'bm-flags' }, needsBattlemetrics: true, currentFacts: true },
 	minMatches: { key: 'minMatches', group: 'players', control: { kind: 'number', field: 'minMatches', min: 1 }, onlyFor: ['players'] },
+	playerKills: {
+		key: 'playerKills',
+		group: 'players',
+		control: { kind: 'number-range', min: 'playerKillsMin', max: 'playerKillsMax' },
+		onlyFor: ['players'],
+	},
+	playerDeaths: {
+		key: 'playerDeaths',
+		group: 'players',
+		control: { kind: 'number-range', min: 'playerDeathsMin', max: 'playerDeathsMax' },
+		onlyFor: ['players'],
+	},
+	playerTeamkills: {
+		key: 'playerTeamkills',
+		group: 'players',
+		control: { kind: 'number-range', min: 'playerTeamkillsMin', max: 'playerTeamkillsMax' },
+		onlyFor: ['players'],
+	},
 	voteKind: { key: 'voteKind', group: 'vote', control: { kind: 'enum', options: V.VOTE_KINDS } },
 	voteOutcome: { key: 'voteOutcome', group: 'vote', control: { kind: 'enum', options: V.VOTE_OUTCOMES } },
 	voteVoters: { key: 'voteVoters', group: 'vote', control: { kind: 'enum', options: V.VOTER_TYPE.options } },

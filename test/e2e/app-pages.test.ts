@@ -948,7 +948,7 @@ test.describe('history page', () => {
 		await expect(page).not.toHaveURL(/matchId=|chat=/)
 
 		await gotoReady(page, historyUrl(app, 'type=matches&killsMin=3&killsMax=9'))
-		const kills = page.getByRole('group', { name: 'Kills', exact: true })
+		const kills = page.getByRole('group', { name: 'Match kills', exact: true })
 		await expect(kills.getByRole('spinbutton', { name: 'Min' })).toHaveValue('3')
 		await kills.getByRole('button', { name: 'Clear' }).click()
 		await expect(kills.getByRole('spinbutton', { name: 'Min' })).toHaveValue('')

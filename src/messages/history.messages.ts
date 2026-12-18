@@ -91,13 +91,19 @@ export const matchIdNoun = def('match ID')
 export const fieldTicketDiff = def('Ticket difference')
 export const fieldDuration = def('Match length')
 
-export const fieldKills = def('Kills')
+export const fieldKills = def('Match kills')
 
-export const fieldWounds = def('Wounds')
+export const fieldWounds = def('Match wounds')
 
-export const fieldDeaths = def('Deaths')
+export const fieldDeaths = def('Match deaths')
 
-export const fieldKillDiff = def('Kill difference')
+export const fieldKillDiff = def('Match kill difference')
+
+export const fieldPlayerKills = def('Player kills')
+
+export const fieldPlayerDeaths = def('Player deaths')
+
+export const fieldPlayerTeamkills = def('Player teamkills')
 export const fieldTime = def('Time')
 export const fieldUser = def('SLM user')
 
@@ -291,10 +297,10 @@ export const columnNames: Record<HQ.ColumnKey, TString> = {
 	'match.setByPlayer': t('Layer set by player'),
 	'match.ticketDiff': t('Ticket difference'),
 	'match.duration': t('Match length'),
-	'match.kills': t('Kills'),
-	'match.wounds': t('Wounds'),
-	'match.deaths': t('Deaths'),
-	'match.killDiff': t('Kill difference'),
+	'match.kills': t('Match kills'),
+	'match.wounds': t('Match wounds'),
+	'match.deaths': t('Match deaths'),
+	'match.killDiff': t('Match kill difference'),
 	'layer.layer': t('Layer'),
 	'layer.map': t('Map'),
 	'layer.gamemode': t('Gamemode'),

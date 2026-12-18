@@ -286,6 +286,7 @@ export async function queryPlayerRows(
 		rowFlags?: string[]
 		displayGrouping?: string
 		minMatches?: number
+		totals: HQ.PlayerTotalBounds
 		incidents: ResolvedIncidentFilter
 		minIncidents?: number
 		sort: { column: HQ.PlayerSortColumn; dir: 'asc' | 'desc' }
@@ -373,6 +374,10 @@ export async function queryPlayerRows(
 	const incidentsOf = (kinds?: readonly AINC.IncidentKind[]) => incidentsOfPlayer(both.playerId, opts.bounds, opts.incidents, kinds)
 	const having = E.and(
 		opts.minMatches ? sql`${aggregates.matches} >= ${opts.minMatches}` : undefined,
+		...Object.entries(opts.totals).flatMap(([total, { min, max }]) => {
+			const value = aggregates[total as HQ.PlayerTotal]
+			return [min === undefined ? undefined : sql`${value} >= ${min}`, max === undefined ? undefined : sql`${value} <= ${max}`]
+		}),
 		opts.minIncidents ? sql`${incidentsOf()} >= ${opts.minIncidents}` : undefined,
 	)
 	const sortExprs: Record<HQ.PlayerSortColumn, E.SQL> = {
@@ -662,6 +667,7 @@ export type EngineRequest =
 			// the grouping whose group each row is labelled with
 			displayGrouping?: string
 			minMatches?: number
+			totals: HQ.PlayerTotalBounds
 			incidents: HQ.IncidentFilter
 			minIncidents?: number
 			sort: { column: HQ.PlayerSortColumn; dir: 'asc' | 'desc' }
@@ -741,6 +747,7 @@ export async function runEngineRequest(ctx: C.Db & CS.Log & CS.AbortSignal, req:
 				rowFlags: req.group.bmFlags,
 				displayGrouping: req.displayGrouping,
 				minMatches: req.minMatches,
+				totals: req.totals,
 				incidents: {
 					reasons: req.incidents.reasons,
 					reasonKind: req.incidents.reasonKind,

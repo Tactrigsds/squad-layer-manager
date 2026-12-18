@@ -501,6 +501,13 @@ const QueryFieldsSchema = z.object({
 	// a layer queue item's id, as the layer history window links to it (see the 'queue.item' column)
 	item: z.string().optional(),
 	minMatches: z.number().int().positive().optional(),
+	// players result type: bounds on the player's own totals over the matching events, as against the match totals above
+	playerKillsMin: z.number().int().nonnegative().optional(),
+	playerKillsMax: z.number().int().nonnegative().optional(),
+	playerDeathsMin: z.number().int().nonnegative().optional(),
+	playerDeathsMax: z.number().int().nonnegative().optional(),
+	playerTeamkillsMin: z.number().int().nonnegative().optional(),
+	playerTeamkillsMax: z.number().int().nonnegative().optional(),
 	// the vote.* columns, one value each: what kind of vote, how it finished, who voted, and text in a choice or the
 	// winner
 	voteKind: z.enum(V.VOTE_KINDS).optional(),
@@ -1065,6 +1072,12 @@ export function eventsForPlayer(query: Query, playerId: string): Query {
 		playerRole: undefined,
 		name: undefined,
 		minMatches: undefined,
+		playerKillsMin: undefined,
+		playerKillsMax: undefined,
+		playerDeathsMin: undefined,
+		playerDeathsMax: undefined,
+		playerTeamkillsMin: undefined,
+		playerTeamkillsMax: undefined,
 		grouping: undefined,
 		groups: undefined,
 		bmFlags: undefined,
@@ -1086,6 +1099,23 @@ export function eventsForRow(query: Query, rowKey: string): Query | undefined {
 	if (kind === 'player') return eventsForPlayer(query, id)
 	if (kind === 'match') return eventsForMatch(query, Number(id))
 	return undefined
+}
+
+export const PLAYER_TOTALS = ['kills', 'deaths', 'teamkills'] as const
+export type PlayerTotal = (typeof PLAYER_TOTALS)[number]
+export type PlayerTotalBounds = Partial<Record<PlayerTotal, { min?: number; max?: number }>>
+
+// the players result type's bounds on each row's own totals
+export function playerTotalBounds(query: Query): PlayerTotalBounds {
+	if (query.type !== 'players') return {}
+	const bounds: PlayerTotalBounds = {}
+	const set = (total: PlayerTotal, min: number | undefined, max: number | undefined) => {
+		if (min !== undefined || max !== undefined) bounds[total] = { min, max }
+	}
+	set('kills', query.playerKillsMin, query.playerKillsMax)
+	set('deaths', query.playerDeathsMin, query.playerDeathsMax)
+	set('teamkills', query.playerTeamkillsMin, query.playerTeamkillsMax)
+	return bounds
 }
 
 export type PlayerRowFilter = {

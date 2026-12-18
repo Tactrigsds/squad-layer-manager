@@ -893,6 +893,12 @@ function fieldLabel(key: QF.FieldKey): string {
 			return tr.text(HistoryMsgs.fieldItem())
 		case 'minMatches':
 			return tr.text(HistoryMsgs.fieldMinMatches())
+		case 'playerKills':
+			return tr.text(HistoryMsgs.fieldPlayerKills())
+		case 'playerDeaths':
+			return tr.text(HistoryMsgs.fieldPlayerDeaths())
+		case 'playerTeamkills':
+			return tr.text(HistoryMsgs.fieldPlayerTeamkills())
 		case 'groups':
 			return tr.text(HistoryMsgs.fieldGroups())
 		case 'bmFlags':
