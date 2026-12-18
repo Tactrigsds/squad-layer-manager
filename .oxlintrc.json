@@ -62,9 +62,9 @@
 		// constructs React Compiler itself has not implemented, so the bailout is upstream and not ours to fix.
 		// 10 sites: getters in object literals, `try`/`finally` without `catch`, and spread in a hook argument.
 		"react/todo": "off",
-		// fires on @tanstack/react-table's `useReactTable`, which hands back functions the compiler will not memoize.
-		// The two table components it covers stay uncompiled either way, so the rule reports a fact about the library
-		// rather than anything the code can act on.
+		// fires on @tanstack/react-virtual's `useVirtualizer`, which hands back functions the compiler will not memoize.
+		// The component it covers stays uncompiled either way, so the rule reports a fact about the library rather than
+		// anything the code can act on.
 		"react/incompatible-library": "off",
 		// contradicts react-hooks/exhaustive-deps above, which it would replace: it counts a ref in a dep array as
 		// extra where the older rule counts it as missing. It also rejects a dep listed purely to re-run an effect,

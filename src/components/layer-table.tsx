@@ -1,21 +1,20 @@
-import type { Column, ColumnDef, Row } from '@tanstack/react-table'
-import { createColumnHelper, flexRender, getCoreRowModel, useReactTable } from '@tanstack/react-table'
-import type { Table as CoreTable } from '@tanstack/table-core'
 import * as Icons from 'lucide-react'
 import { ArrowDown, ArrowUp, ArrowUpDown, Dices } from 'lucide-react'
 import React from 'react'
 import { flushSync } from 'react-dom'
 
 import ComboBoxMulti from '@/components/combo-box/combo-box-multi'
+import { DomTableBody, RowCheckbox } from '@/components/dom-table-body'
 import { PermissionDeniedTooltip } from '@/components/permission-denied-tooltip'
 import * as Typo from '@/components/typography'
 import { Button } from '@/components/ui/button'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuShortcut, ContextMenuTrigger } from '@/components/ui/context-menu'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { Table, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Toggle } from '@/components/ui/toggle'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import * as LayerTablePrt from '@/frame-partials/layer-table.partial'
 import type * as ListHostPrt from '@/frame-partials/list-host.partial'
+import * as DomTable from '@/lib/dom-table'
 import type { Focusable } from '@/lib/react'
 import { assertNever } from '@/lib/type-guards'
 import { useDebouncedState } from '@/lib/use-debounce'
@@ -50,12 +49,18 @@ import { Switch } from './ui/switch'
 export type { PostProcessedLayer } from '@/systems/layer-queries.shared'
 import type { CheckedState } from '@radix-ui/react-checkbox'
 
-import { orUndef } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import * as LC_Msgs from '@/messages/layer-columns.messages'
 import { tr } from '@/systems/messages.client'
 
-const columnHelper = createColumnHelper<LayerQueriesClient.RowData>()
+// `hideable` columns are the ones the column picker offers
+type LayerColumn = {
+	id: string
+	size: number
+	hideable: boolean
+	Header: React.ComponentType
+	Cell: React.ComponentType<{ row: LayerQueriesClient.RowData }>
+}
 
 // table-level display state shared by every cell. these values are identical across the whole
 // table, so cells read them from context instead of each holding its own store subscriptions
@@ -67,12 +72,12 @@ function useTableFrame<O>(stores: LayerTablePrt.KeyProp, selector: (table: Layer
 	return Zus.useStore(stores.layerTable, (s) => selector(s.layerTable))
 }
 
-function buildColumn(colDef: LC.ColumnDef, isNumeric: boolean, stores: LayerTablePrt.KeyProp) {
-	return columnHelper.accessor(colDef.name, {
-		enableHiding: true,
-		enableSorting: false, // Disable default sorting, we'll handle it manually
+function buildColumn(colDef: LC.ColumnDef, isNumeric: boolean, stores: LayerTablePrt.KeyProp): LayerColumn {
+	return {
+		id: colDef.name,
+		hideable: true,
 		size: LayerTablePrt.getColumnSize(colDef.name, isNumeric),
-		header: function ValueColHeader() {
+		Header: function ValueColHeader() {
 			const sortingState = useTableFrame(stores, (table) => table.sort)
 			const sort = sortingState?.type === 'column' && sortingState.sortBy === colDef.name ? sortingState : null
 
@@ -143,14 +148,14 @@ function buildColumn(colDef: LC.ColumnDef, isNumeric: boolean, stores: LayerTabl
 				</Tooltip>
 			)
 		},
-		cell: function ValueColCell(info) {
+		Cell: function ValueColCell({ row }) {
 			const { teamParity, displayLayersNormalized } = React.useContext(LayerTableCellCtx)
-			const matchDescriptors = info.row.original.matchDescriptors
+			const matchDescriptors = row.matchDescriptors
 			if (colDef.name === 'Layer') {
 				return (
-					<div className="truncate px-2 font-mono" title={L.toLayer(info.row.original.id).Layer}>
+					<div className="truncate px-2 font-mono" title={L.toLayer(row.id).Layer}>
 						<MapLayerDisplay
-							layer={L.toLayer(info.row.original.id).Layer}
+							layer={L.toLayer(row.id).Layer}
 							extraLayerStyles={{
 								Map: DH.getColumnExtraStyles('Map', teamParity, displayLayersNormalized, matchDescriptors),
 								Layer: DH.getColumnExtraStyles('Layer', teamParity, displayLayersNormalized, matchDescriptors),
@@ -186,7 +191,7 @@ function buildColumn(colDef: LC.ColumnDef, isNumeric: boolean, stores: LayerTabl
 					{value}
 				</div>
 			)
-			const value = info.getValue()
+			const value = row[colDef.name]
 			if (value === null || value === undefined) return emptyElt
 			let elt: React.ReactNode
 			switch (colDef.type) {
@@ -212,17 +217,18 @@ function buildColumn(colDef: LC.ColumnDef, isNumeric: boolean, stores: LayerTabl
 
 			return elt
 		},
-	})
+	}
 }
 
 function buildColDefs(cfg: LQY.EffectiveColumnAndTableConfig, stores: LayerTablePrt.KeyProp) {
 	const getTableFrame = () => Zus.getState(stores.layerTable).layerTable
 
-	const tableColDefs: ColumnDef<LayerQueriesClient.RowData>[] = [
+	const tableColDefs: LayerColumn[] = [
 		{
 			id: 'select',
 			size: LayerTablePrt.SELECT_COLUMN_SIZE,
-			header: function SelectHeader() {
+			hideable: false,
+			Header: function SelectHeader() {
 				const { selectState, disabled } = Zus.useStore(
 					stores.layerTable,
 					UsersClient.loggedInUserQueryOptions,
@@ -260,37 +266,37 @@ function buildColDefs(cfg: LQY.EffectiveColumnAndTableConfig, stores: LayerTable
 					</div>
 				)
 			},
-			cell: function SelectCell({ row }) {
-				const { isUnselectable, isSelected, blockedByPool, blockedByMods } = Zus.useStore(
+			Cell: function SelectCell({ row }) {
+				const { isUnselectable, blockedByPool, blockedByMods } = Zus.useStore(
 					stores.layerTable,
 					UsersClient.loggedInUserQueryOptions,
 					RbacClient.RbacStore,
-					LayerTablePrt.Sel.rowSelectionStatus(row.original.id),
+					LayerTablePrt.Sel.rowLockStatus(row.id),
 				)
+				// the row reads this to grey itself out and to ignore clicks
+				const markRow = (el: HTMLElement | null) => {
+					el?.closest('tr')?.toggleAttribute('data-unselectable', isUnselectable)
+				}
 
 				if (blockedByMods) {
 					return (
-						<span className="fd-cbx text-text-3 opacity-45" title={tr.text(F_Msgs.unsupportedModDescription())}>
+						<span ref={markRow} className="fd-cbx text-text-3 opacity-45" title={tr.text(F_Msgs.unsupportedModDescription())}>
 							<Icons.PackageX />
 						</span>
 					)
 				}
 
 				return blockedByPool ? (
-					<span className="fd-cbx text-text-3 opacity-45" title={tr.text(SM_Msgs.selectRow())}>
+					<span ref={markRow} className="fd-cbx text-text-3 opacity-45" title={tr.text(SM_Msgs.selectRow())}>
 						<Icons.Ban />
 					</span>
 				) : (
-					<Checkbox
-						checked={isSelected}
-						disabled={isUnselectable}
-						// no handler here because we're already handling onClick on the row
-						aria-label={tr.text(SM_Msgs.selectRow())}
-					/>
+					// no handler here because the body handles clicks on the row
+					<span ref={markRow} className="contents">
+						<RowCheckbox disabled={isUnselectable} aria-label={tr.text(SM_Msgs.selectRow())} />
+					</span>
 				)
 			},
-			enableSorting: false,
-			enableHiding: false,
 		},
 	]
 
@@ -323,15 +329,16 @@ function buildColDefs(cfg: LQY.EffectiveColumnAndTableConfig, stores: LayerTable
 	}
 
 	// Always include constraints column
-	const constraintsCol = columnHelper.accessor('constraints', {
-		header: () => (
+	const constraintsCol: LayerColumn = {
+		id: 'constraints',
+		hideable: false,
+		Header: () => (
 			<span className="flex justify-center" title={tr.text(L_Msgs.layerIndicatorsColumn())}>
 				<Icons.Flag className="size-3" />
 			</span>
 		),
-		enableHiding: false,
 		size: LayerTablePrt.CONSTRAINTS_COLUMN_SIZE,
-		cell: function FlagColCell({ row }) {
+		Cell: function FlagColCell({ row }) {
 			const { teamParity } = React.useContext(LayerTableCellCtx)
 			return (
 				<span
@@ -342,17 +349,17 @@ function buildColDefs(cfg: LQY.EffectiveColumnAndTableConfig, stores: LayerTable
 				>
 					<ConstraintEvalTooltip
 						padEmpty
-						layerId={row.original.id}
+						layerId={row.id}
 						itemParity={teamParity}
-						matchDescriptors={row.original.constraints.matchDescriptors}
-						queriedConstraints={row.original.constraints.queriedConstraints}
+						matchDescriptors={row.constraints.matchDescriptors}
+						queriedConstraints={row.constraints.queriedConstraints}
 						height={22}
 					/>
 				</span>
 			)
 		},
-	})
-	tableColDefs.push(constraintsCol as any)
+	}
+	tableColDefs.push(constraintsCol)
 
 	return tableColDefs
 }
@@ -391,13 +398,6 @@ export default function LayerTable(props: {
 		[props.autoCompact, layerTableKey],
 	)
 
-	// eslint-disable-next-line react-hooks/exhaustive-deps
-	const onColumnVisibilityChange = React.useCallback(LayerTablePrt.Actions.onColumnVisibilityChange(props.stores), [props.stores])
-	// eslint-disable-next-line react-hooks/exhaustive-deps
-	const onPaginationChange = React.useCallback(LayerTablePrt.Actions.onPaginationChange(props.stores), [props.stores])
-
-	const page = useTableFrame(props.stores, (table) => table.pageData)
-
 	// shared display state for all cells -- see LayerTableCellCtx
 	const displayLayersNormalized = Zus.useStore(ClientOnlySettings.GlobalSettingsStore, (state) => state.displayTeamsNormalized)
 	const teamParity = Zus.useStore(props.stores.layerTable, props.stores.listHost ?? null, LayerTablePrt.Sel.teamParity)
@@ -406,199 +406,158 @@ export default function LayerTable(props: {
 		[teamParity, displayLayersNormalized],
 	)
 
-	const table = useReactTable({
-		data: page?.layers ?? [],
-		columns: React.useMemo(() => buildColDefs(frameState.colConfig, props.stores), [frameState.colConfig, props.stores]),
-		// every column sets its own size. tanstack's default minSize would clamp the narrow ones
-		defaultColumn: { minSize: 0 },
-		pageCount: page?.pageCount ?? -1,
-		state: {
-			// sorting: tanstackState.tanstackSortingState,
-			columnVisibility,
-			pagination: {
-				pageIndex: frameState.pageIndex,
-				pageSize: frameState.pageSize,
-			},
-		},
-		getRowId: (row) => String(row.id),
-		onColumnVisibilityChange,
-		onPaginationChange,
-		getCoreRowModel: getCoreRowModel(),
-		// getSortedRowModel: getSortedRowModel(),
-		manualPagination: true,
-	})
-	const rowElts: React.ReactNode[] = []
-	const rows = table.getRowModel().rows
-	const columns = table.getVisibleFlatColumns()
-	const placeholderBase = React.useMemo(
-		() => (
-			<TableRow className="pointer-events-none">
-				{columns.map((column) => (
-					<TableCell key={column.id} />
-				))}
-			</TableRow>
-		),
-		[columns],
-	)
+	const allColumns = React.useMemo(() => buildColDefs(frameState.colConfig, props.stores), [frameState.colConfig, props.stores])
+	const columns = allColumns.filter((column) => !column.hideable || isColumnVisible(columnVisibility, column.id))
+	const stores = props.stores
 
-	for (let i = 0; i < frameState.pageSize; i++) {
-		if (rows[i]) {
-			rowElts.push(<LayerTableRow key={rows[i].id} row={rows[i]} stores={props.stores} visibleColumns={columns} />)
-		} else {
-			rowElts.push(<React.Fragment key={`placeholder-${i}`}>{placeholderBase}</React.Fragment>)
-		}
+	const [body] = React.useState(
+		() =>
+			new DomTable.Body<LayerTablePrt.RowItem>({
+				key: (row) => row.key,
+				decorate: decorateLayerRow,
+				flags: { selected: DomTable.writeSelected },
+			}),
+	)
+	Zus.useWatch(Zus.selection(stores.layerTable, LayerTablePrt.Sel.pageRows), (rows) => body.setRows(rows))
+	Zus.useWatch(Zus.selection(stores.layerTable, LayerTablePrt.Sel.selectedSet), (selected) =>
+		body.setFlag('selected', (key) => selected.has(key)),
+	)
+	const renderRow = (row: LayerTablePrt.RowItem) =>
+		row.kind === 'layer'
+			? columns.map((column) => (
+					<TableCell className={column.id === 'select' ? 'px-2!' : undefined} key={column.id}>
+						<column.Cell row={row.layer} />
+					</TableCell>
+				))
+			: columns.map((column) => <TableCell key={column.id} />)
+
+	// the row a drag started on, and whether the drag selects or deselects
+	const dragRef = React.useRef<{ index: number; select: boolean } | null>(null)
+	const [menuLayer, setMenuLayer] = React.useState<L.LayerId | null>(null)
+	const menuAnchorRef = React.useRef<HTMLSpanElement | null>(null)
+	const canFocusLayers = Zus.useStore(stores.layerTable, (s) => !!s.onLayerFocused)
+
+	const layerRowAt = (target: EventTarget): { tr: HTMLTableRowElement; layer: LayerQueriesClient.RowData; index: number } | null => {
+		const key = DomTable.rowKeyOf(target)
+		if (key === null) return null
+		const index = body.indexOf(key)
+		const row = body.rows()[index]
+		if (row?.kind !== 'layer') return null
+		return { tr: (target as Element).closest('tr')!, layer: row.layer, index }
+	}
+	const toggleRow = (id: L.LayerId) =>
+		LayerTablePrt.Actions.setSelected(stores, (selected) =>
+			selected.includes(id) ? selected.filter((s) => s !== id) : [...selected, id],
+		)
+
+	// Clicks, drag-to-select and the context menu are delegated to the body, so no row holds a handler.
+	const bodyHandlers: React.HTMLAttributes<HTMLTableSectionElement> = {
+		onClick: (e) => {
+			const hit = layerRowAt(e.target)
+			if (!hit || hit.tr.hasAttribute('data-unselectable')) return
+			if (e.ctrlKey && e.button === 0) {
+				Zus.getState(stores.layerTable).onLayerFocused?.(hit.layer.id)
+				return
+			}
+			toggleRow(hit.layer.id)
+		},
+		onMouseDown: (e) => {
+			if (e.ctrlKey || e.button !== 0) return
+			const hit = layerRowAt(e.target)
+			if (!hit) return
+			dragRef.current = { index: hit.index, select: !Zus.getState(stores.layerTable).layerTable.selected.includes(hit.layer.id) }
+		},
+		onMouseUp: () => {
+			dragRef.current = null
+		},
+		onMouseOver: (e) => {
+			const drag = dragRef.current
+			if (!drag) return
+			const table = Zus.getState(stores.layerTable).layerTable
+			if (table.showSelectedLayers) return
+			const hit = layerRowAt(e.target)
+			if (!hit || hit.index === drag.index) return
+			const rows = body.rows()
+			const ids = new Set(table.selected)
+			for (let i = Math.min(drag.index, hit.index); i <= Math.max(drag.index, hit.index); i++) {
+				const row = rows[i]
+				if (row?.kind !== 'layer') continue
+				if (drag.select) ids.add(row.layer.id)
+				else ids.delete(row.layer.id)
+			}
+			LayerTablePrt.Actions.setSelected(stores, Array.from(ids))
+			drag.index = hit.index
+		},
+		onContextMenu: (e) => {
+			const hit = layerRowAt(e.target)
+			if (!hit) return
+			e.preventDefault()
+			setMenuLayer(hit.layer.id)
+			// radix's trigger places, opens and dismisses the menu, and all it reads off the event is the point
+			menuAnchorRef.current?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: e.clientX, clientY: e.clientY }))
+		},
 	}
 
 	return (
 		<LayerTableCellCtx.Provider value={cellDisplayCtx}>
 			<div className="flex flex-col gap-1.5 min-w-0">
-				<LayerTableControlPanel {...props} table={table} />
+				<LayerTableControlPanel {...props} columns={allColumns} columnVisibility={columnVisibility} />
 				{/*--------- table ---------*/}
 				{frameState.view === 'summary' && <LayerTableSummaryView stores={props.stores} />}
 				<div ref={wellRef} hidden={frameState.view === 'summary'} className="fd-well overflow-x-auto overflow-y-hidden">
 					<Table
 						className="table-fixed [&_th]:overflow-hidden [&_th]:px-0 [&_td]:overflow-hidden [&_td]:px-0"
-						style={{ minWidth: columns.reduce((width, column) => width + column.getSize(), 0) }}
+						style={{ minWidth: columns.reduce((width, column) => width + column.size, 0) }}
 					>
 						<colgroup>
 							{columns.map((column) => (
-								<col key={column.id} style={column.id === 'Layer' ? undefined : { width: column.getSize() }} />
+								<col key={column.id} style={column.id === 'Layer' ? undefined : { width: column.size }} />
 							))}
 						</colgroup>
 						<TableHeader>
-							{table.getHeaderGroups().map((headerGroup) => (
-								<TableRow data-tour="table-sort" key={headerGroup.id}>
-									{headerGroup.headers.map((header) => (
-										<TableHead className="group/th" key={header.id}>
-											{header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext())}
-										</TableHead>
-									))}
-								</TableRow>
-							))}
+							<TableRow data-tour="table-sort">
+								{columns.map((column) => (
+									<TableHead className="group/th" key={column.id}>
+										<column.Header />
+									</TableHead>
+								))}
+							</TableRow>
 						</TableHeader>
-						<TableBody>{rowElts}</TableBody>
+						<DomTableBody body={body} renderRow={renderRow} {...bodyHandlers} />
 					</Table>
 				</div>
-				<LayerTablePaginationControls stores={props.stores} table={table} />
+				{/* outside the body, so the re-fired event does not bubble back into its handlers */}
+				<ContextMenu>
+					<ContextMenuTrigger ref={menuAnchorRef} aria-hidden style={MENU_ANCHOR_STYLE} />
+					<ContextMenuContent>
+						{menuLayer !== null && <LayerTableContextMenuItems layerId={menuLayer} stores={stores} />}
+						{menuLayer !== null && canFocusLayers && (
+							<ContextMenuItem onClick={() => Zus.getState(stores.layerTable).onLayerFocused?.(menuLayer)}>
+								<span>{tr.text(L_Msgs.focusLayer())}</span>
+								<ContextMenuShortcut>{tr.text(L_Msgs.focusLayerShortcut())}</ContextMenuShortcut>
+							</ContextMenuItem>
+						)}
+					</ContextMenuContent>
+				</ContextMenu>
+				<LayerTablePaginationControls stores={props.stores} />
 			</div>
 		</LayerTableCellCtx.Provider>
 	)
 }
 
-// Why? this seems to niche and thrashy to go on the frame idk
-const MouseDownRowIndexStoreMap = new WeakMap<LayerTablePrt.Key, Zus.StoreApi<{ index: number; originalSelected: boolean } | null>>()
-function getMouseDownRowIndexStore(layerTableKey: LayerTablePrt.Key) {
-	if (!MouseDownRowIndexStoreMap.has(layerTableKey)) {
-		MouseDownRowIndexStoreMap.set(
-			layerTableKey,
-			Zus.createStore<{ index: number; originalSelected: boolean } | null>(() => null),
-		)
-	}
-	return MouseDownRowIndexStoreMap.get(layerTableKey)!
+function isColumnVisible(visibility: LQY.ColumnVisibility, id: string) {
+	return !(id in visibility) || visibility[id]
 }
 
-const LayerTableRow = React.memo(function LayerTableRow(props: {
-	stores: LayerTablePrt.KeyProp
-	row: Row<LayerQueriesClient.RowData>
-	// row identity is stable across column visibility changes, so visibility has to flow in as a
-	// prop: it busts this React.memo, and cells must derive from it below — row.getVisibleCells()
-	// reads mutable table state the react compiler can't track and would serve stale cells
-	visibleColumns: Column<LayerQueriesClient.RowData, unknown>[]
-}) {
-	const { row } = props
-	const allCells = row.getAllCells()
-	const visibleCells = props.visibleColumns.map((column) => allCells.find((cell) => cell.column.id === column.id)!)
-	const id = row.original.id
-	const getStore = () => Zus.getState(props.stores.layerTable)
-	const getTableFrame = () => Zus.getState(props.stores.layerTable).layerTable
-	const canFocusLayers = Zus.useStore(props.stores.layerTable, (s) => !!s.onLayerFocused)
+// off the page and out of the way of the pointer; radix places the menu from the point on the re-fired event
+const MENU_ANCHOR_STYLE: React.CSSProperties = { position: 'fixed', left: 0, top: 0, width: 0, height: 0, pointerEvents: 'none' }
 
-	const { isUnselectable, isSelected } = Zus.useStore(
-		props.stores.layerTable,
-		UsersClient.loggedInUserQueryOptions,
-		RbacClient.RbacStore,
-		LayerTablePrt.Sel.rowSelectionStatus(row.original.id),
-	)
-	function toggleRow() {
-		if (isUnselectable) return
+const LAYER_ROW_CLASS =
+	'select-none data-unselectable:not-data-[state=selected]:text-text-3 data-unselectable:not-data-[state=selected]:[&_td]:bg-transparent!'
 
-		LayerTablePrt.Actions.setSelected(props.stores, (selected) => {
-			if (selected.includes(id)) {
-				return selected.filter((s) => s !== id)
-			} else {
-				return [...selected, id]
-			}
-		})
-	}
-	function setAllRowsSinceMouseDown() {
-		if (getTableFrame().showSelectedLayers) return
-		const rows = getTableFrame().pageData?.layers
-		if (!rows) return
-		const mouseDownStore = getMouseDownRowIndexStore(props.stores.layerTable)
-		const mouseDownIndex = mouseDownStore.getState()?.index
-		const originalState = mouseDownStore.getState()?.originalSelected
-		if (mouseDownIndex === undefined || originalState === undefined) return
-		const [lowIdx, highIdx] = [Math.min(mouseDownIndex, row.index), Math.max(mouseDownIndex, row.index)]
-		const allIds = new Set(getTableFrame().selected)
-		for (let i = lowIdx; i <= highIdx; i++) {
-			if (originalState) {
-				allIds.add(rows[i].id)
-			} else {
-				allIds.delete(rows[i].id)
-			}
-		}
-		LayerTablePrt.Actions.setSelected(props.stores, Array.from(allIds))
-		// update this a little so we're not n+1 :shrug:
-		mouseDownStore.setState({ index: row.index, originalSelected: originalState })
-	}
-
-	return (
-		<ContextMenu key={row.id}>
-			<ContextMenuTrigger asChild>
-				<TableRow
-					key={row.id}
-					className="select-none data-disabled:text-text-3 data-disabled:[&_td]:bg-transparent!"
-					data-state={isSelected ? 'selected' : undefined}
-					data-disabled={orUndef(isUnselectable && !isSelected)}
-					onClick={(e) => {
-						if (isUnselectable) return
-						if (e.ctrlKey && e.button === 0) {
-							getStore().onLayerFocused?.(id)
-							return
-						}
-						toggleRow()
-					}}
-					onMouseDown={(e) => {
-						if (e.ctrlKey || e.button !== 0) return
-						const originalSelected = !getTableFrame().selected.includes(row.original.id)
-						getMouseDownRowIndexStore(props.stores.layerTable).setState({ index: row.index, originalSelected })
-					}}
-					onMouseUp={() => {
-						getMouseDownRowIndexStore(props.stores.layerTable).setState(null)
-					}}
-					onMouseEnter={() => {
-						setAllRowsSinceMouseDown()
-					}}
-				>
-					{visibleCells.map((cell) => (
-						<TableCell className={cell.column.id === 'select' ? 'px-2!' : undefined} key={cell.id}>
-							{flexRender(cell.column.columnDef.cell, cell.getContext())}
-						</TableCell>
-					))}
-				</TableRow>
-			</ContextMenuTrigger>
-			<ContextMenuContent>
-				<LayerTableContextMenuItems layerId={row.original.id} stores={props.stores} />
-				{canFocusLayers && (
-					<ContextMenuItem onClick={() => getStore().onLayerFocused?.(row.original.id)}>
-						<span>{tr.text(L_Msgs.focusLayer())}</span>
-						<ContextMenuShortcut>{tr.text(L_Msgs.focusLayerShortcut())}</ContextMenuShortcut>
-					</ContextMenuItem>
-				)}
-			</ContextMenuContent>
-		</ContextMenu>
-	)
-})
+function decorateLayerRow(tr: HTMLTableRowElement, row: LayerTablePrt.RowItem) {
+	tr.className = row.kind === 'layer' ? LAYER_ROW_CLASS : 'pointer-events-none'
+}
 
 export function LayerTableContextMenuItems(props: { layerId: L.LayerId; stores: LayerTablePrt.KeyProp }) {
 	const selectedForCopy = useTableFrame(
@@ -618,7 +577,8 @@ export function LayerTableContextMenuItems(props: { layerId: L.LayerId; stores: 
 export function LayerTableControlPanel(props: {
 	stores: LayerTablePrt.KeyProp & Partial<ListHostPrt.KeyProp>
 	canToggleColumns?: boolean
-	table: CoreTable<LayerQueriesClient.RowData>
+	columns: LayerColumn[]
+	columnVisibility: LQY.ColumnVisibility
 	enableForceSelect?: boolean
 	extraPanelItems?: React.ReactNode
 	compact?: boolean
@@ -647,7 +607,10 @@ export function LayerTableControlPanel(props: {
 	const canToggleColumns = (props.canToggleColumns ?? true) && !props.compact
 	const defaultVisibleColumns = Zus.useStore(props.stores.layerTable, LayerTablePrt.Sel.defaultVisibleColumns)
 
-	const table = props.table
+	const hideableColumns = props.columns.filter((column) => column.hideable)
+	const visibleColumnIds = hideableColumns
+		.filter((column) => isColumnVisible(props.columnVisibility, column.id))
+		.map((column) => column.id)
 
 	const toggleRandomizeId = React.useId()
 	const randomized = frameState.sort?.type === 'random'
@@ -679,27 +642,14 @@ export function LayerTableControlPanel(props: {
 					{canToggleColumns && (
 						<ComboBoxMulti
 							title={tr.text(L_Msgs.columnPicker())}
-							values={table
-								.getAllLeafColumns()
-								.filter((col) => col.getIsVisible())
-								.map((col) => col.id)}
-							options={table.getAllLeafColumns().map((col) => ({
-								value: col.id,
-								label: col.id,
-							}))}
+							values={visibleColumnIds}
+							options={hideableColumns.map((col) => ({ value: col.id, label: col.id }))}
 							onSelect={(updater) => {
-								const newSelectedIds =
-									typeof updater === 'function'
-										? updater(
-												table
-													.getAllLeafColumns()
-													.filter((col) => col.getIsVisible())
-													.map((col) => col.id),
-											)
-										: updater
-								table.getAllLeafColumns().forEach((column) => {
-									column.toggleVisibility(newSelectedIds.includes(column.id))
-								})
+								const newSelectedIds = typeof updater === 'function' ? updater(visibleColumnIds) : updater
+								LayerTablePrt.Actions.setColumnVisibility(props.stores, (old) => ({
+									...old,
+									...Object.fromEntries(hideableColumns.map((col) => [col.id, newSelectedIds.includes(col.id)])),
+								}))
 							}}
 							restrictValueSize={false}
 							reset={defaultVisibleColumns}
@@ -932,7 +882,7 @@ function LayerTableProblemsLabel(props: { stores: LayerTablePrt.KeyProp }) {
 	return <SkippedFiltersLabel lines={lines} count={count} className="min-w-0" />
 }
 
-function LayerTablePaginationControls(props: { stores: LayerTablePrt.KeyProp; table: CoreTable<LayerQueriesClient.RowData> }) {
+function LayerTablePaginationControls(props: { stores: LayerTablePrt.KeyProp }) {
 	const initStatus = Zus.useStore(
 		LayerQueriesClient.Store,
 		Zus.useShallow((s) => ({ status: s.status, errorMessage: s.errorMessage })),
@@ -990,9 +940,7 @@ function LayerTablePaginationControls(props: { stores: LayerTablePrt.KeyProp; ta
 				<TablePagination
 					pageIndex={frameState.pageIndex}
 					pageCount={frameState?.totalPageCount ?? 0}
-					onPageChange={(newPageIndex) => {
-						props.table.setPageIndex(newPageIndex)
-					}}
+					onPageChange={(newPageIndex) => LayerTablePrt.Actions.setPageIndex(props.stores, newPageIndex)}
 					disabled={frameState.isFetching}
 				/>
 			)}

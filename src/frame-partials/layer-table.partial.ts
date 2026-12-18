@@ -1,4 +1,3 @@
-import type { OnChangeFn, PaginationState, VisibilityState } from '@tanstack/react-table'
 import type * as Im from 'immer'
 import React from 'react'
 
@@ -116,7 +115,7 @@ export type LayerTable = {
 
 	showSelectedLayers: boolean
 
-	columnVisibility: VisibilityState
+	columnVisibility: LQY.ColumnVisibility
 	// measured content width of the table's container, when the table auto-compacts
 	availableWidth: number | null
 
@@ -367,7 +366,7 @@ export function getColumnSize(name: string, isNumeric: boolean): number {
 export const COMPACT_VISIBLE_COLUMNS: string[] = ['Layer', 'Faction_1', 'Faction_2', 'Unit_1', 'Unit_2']
 
 // minimum width the table needs to render the given columns without scrolling
-export function getFullTableWidth(cfg: LQY.EffectiveColumnAndTableConfig, columnVisibility: VisibilityState): number {
+export function getFullTableWidth(cfg: LQY.EffectiveColumnAndTableConfig, columnVisibility: LQY.ColumnVisibility): number {
 	const ctx: LC.Ctx = { ...CS.init(), effectiveColsConfig: cfg }
 	let width = SELECT_COLUMN_SIZE + CONSTRAINTS_COLUMN_SIZE
 	for (const name of Object.keys(cfg.defs)) {
@@ -375,6 +374,14 @@ export function getFullTableWidth(cfg: LQY.EffectiveColumnAndTableConfig, column
 		width += getColumnSize(name, LC.isNumericColumn(name, ctx))
 	}
 	return width
+}
+
+export type RowItem = { kind: 'layer'; key: string; layer: LayerQueriesClient.RowData } | { kind: 'empty'; key: string }
+
+const toLayerRow = RSel.memoizeEach((layer: LayerQueriesClient.RowData): RowItem => ({ kind: 'layer', key: String(layer.id), layer }))
+const emptyRows: RowItem[] = []
+function emptyRow(i: number): RowItem {
+	return (emptyRows[i] ??= { kind: 'empty', key: `empty:${i}` })
 }
 
 export namespace Sel {
@@ -434,6 +441,30 @@ export namespace Sel {
 		ROW_SELECTORS_MAX,
 	)
 
+	// what the select cell shows; selection itself is written onto the row by DomTable
+	export const rowLockStatus = RSel.memoizeFactoryLru(
+		(rowId: L.LayerId) =>
+			RSel.createDeepSelector([rowSelectionStatus(rowId)], ({ isUnselectable, blockedByPool, blockedByMods }) => ({
+				isUnselectable,
+				blockedByPool,
+				blockedByMods,
+			})),
+		ROW_SELECTORS_MAX,
+	)
+
+	export const selected = (store: Store) => store.layerTable.selected
+	export const selectedSet = RSel.createSelector([selected], (ids) => new Set<string>(ids.map(String)))
+
+	// the page's rows, padded to the page size with empty rows so the table keeps its height
+	export const pageRows = RSel.createSelector(
+		[(store: Store) => store.layerTable.pageData, (store: Store) => store.layerTable.pageSize],
+		(pageData, pageSize): RowItem[] => {
+			const rows: RowItem[] = pageData ? pageData.layers.map(toLayerRow) : []
+			for (let i = rows.length; i < pageSize; i++) rows.push(emptyRow(i))
+			return rows
+		},
+	)
+
 	export const selectAllStatus = RSel.createDeepSelector(
 		[
 			(...[store]: PoolArgs) => store.layerTable.pageData,
@@ -477,7 +508,7 @@ export namespace Sel {
 	export const columnVisibility = RSel.memoizeFactory((compact: boolean) =>
 		RSel.createSelector([(store: Store) => store.layerTable.columnVisibility], (visibility) => {
 			if (!compact) return visibility
-			const compacted: VisibilityState = { ...visibility }
+			const compacted: LQY.ColumnVisibility = { ...visibility }
 			for (const name of Object.keys(compacted)) {
 				if (!COMPACT_VISIBLE_COLUMNS.includes(name)) compacted[name] = false
 			}
@@ -652,36 +683,20 @@ export namespace Actions {
 		table.setState({ selected: reset, showSelectedLayers: reset.length > 0, pageIndex: 0 })
 	}
 
-	export const onPaginationChange =
-		(stores: KeyProp): OnChangeFn<PaginationState> =>
-		(update) => {
-			const table = slice(stores)
-			let newState: PaginationState
-			const { pageIndex, pageSize } = table.getState()
-			if (typeof update === 'function') {
-				newState = update({ pageIndex, pageSize })
-			} else {
-				newState = update
-			}
-			table.setState({
-				pageIndex: newState.pageIndex,
-				pageSize: newState.pageSize,
-			})
+	export function setColumnVisibility(
+		stores: KeyProp,
+		update: LQY.ColumnVisibility | ((old: LQY.ColumnVisibility) => LQY.ColumnVisibility),
+	) {
+		const table = slice(stores)
+		const updated = typeof update === 'function' ? update(table.getState().columnVisibility) : update
+		let { sort, pageIndex } = table.getState()
+		if (sort?.type === 'column' && !updated[sort.sortBy]) {
+			pageIndex = 0
+			sort = null
 		}
 
-	export const onColumnVisibilityChange =
-		(stores: KeyProp): OnChangeFn<VisibilityState> =>
-		(update) => {
-			const table = slice(stores)
-			const updated = typeof update === 'function' ? update(table.getState().columnVisibility) : update
-			let { sort, pageIndex } = table.getState()
-			if (sort?.type === 'column' && !updated[sort.sortBy]) {
-				pageIndex = 0
-				sort = null
-			}
-
-			table.setState({ columnVisibility: updated, sort, pageIndex })
-		}
+		table.setState({ columnVisibility: updated, sort, pageIndex })
+	}
 
 	export function setView(stores: KeyProp, view: View) {
 		slice(stores).setState({ view })

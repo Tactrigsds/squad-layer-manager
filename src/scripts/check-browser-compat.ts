@@ -86,6 +86,7 @@ const ALLOWED: Record<string, string> = {
 	'css:property:mask-position': 'as mask-image',
 	'css:property:mask-repeat': 'as mask-image',
 	'css:property:mask-size': 'as mask-image',
+	'css:property:mask': "RowCheckbox's check mark declares -webkit-mask beside it for chrome before 120",
 	'css:property:content-visibility': 'a rendering hint; without it the rows render in full',
 	'css:property:contain-intrinsic-size': 'sizes the rows that content-visibility skips, so it means nothing without it',
 	'css:property:scrollbar-width': 'cosmetic; the fallback is the platform scrollbar',

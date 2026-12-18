@@ -158,6 +158,14 @@ function flushMeasures() {
 	}
 }
 
+const jobs = new WeakMap<HTMLTableElement, MeasureJob>()
+
+// measures a table useFittedColumns fits again, for content that changed without a render
+export function remeasure(table: HTMLTableElement | null) {
+	const job = table && jobs.get(table)
+	if (job) scheduleMeasure(table, job)
+}
+
 /**
  * Fits the columns of `tableRef`'s table. Its `<col>` elements must carry `data-col-id`, in the same order as the
  * header row's cells. One of `contentKeys` must change whenever anything that could change a natural width does.
@@ -172,7 +180,9 @@ export function useFittedColumns(
 	React.useLayoutEffect(() => {
 		const table = tableRef.current
 		if (!spec || !table) return
-		scheduleMeasure(table, { spec, measurement: measurementRef })
+		const job = { spec, measurement: measurementRef }
+		jobs.set(table, job)
+		scheduleMeasure(table, job)
 		// oxlint-disable-next-line react-hooks/exhaustive-deps
 	}, [tableRef, spec, ...contentKeys])
 
