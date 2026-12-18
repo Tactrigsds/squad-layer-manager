@@ -104,7 +104,7 @@ describe('plugin host', () => {
 		expect(audited[2].changes).toEqual([{ path: 'config.template', from: 'ALPHA {{attacker}} / {{weapon}}', to: 'BRAVO {{attacker}}' }])
 	})
 
-	it('afk-kicker warns and then kicks the squadless player a full server needs gone, and leaves an unkickable one', async () => {
+	it('afk-kicker warns through the grace window and then kicks the squadless player a full server needs gone, and leaves an unkickable one', async () => {
 		const world = app.emu.world
 		const idler = world.connectPlayer(makePlayer({ name: ' afk_idler', teamId: 1 }))
 		const developer = world.connectPlayer(makePlayer({ name: ' afk_developer', teamId: 2 }))
@@ -121,13 +121,30 @@ describe('plugin host', () => {
 		const squadded = world.playerList().filter((p) => p !== idler && p !== developer)
 
 		await client.plugins.setEnabled({ pluginId: 'afk-kicker', enabled: true })
-		await client.plugins.updateSettings({
-			pluginId: 'afk-kicker',
-			config: { enabledServers: [app.serverId], squadlessWindow: '2s', warnInterval: '1h', warning: 'PERIODIC', finalWarning: 'FINAL' },
-		})
+		const config = {
+			enabledServers: [app.serverId],
+			squadlessWindow: '2s',
+			connectGrace: '0s',
+			graceWindow: '1h',
+			graceWarnInterval: '1s',
+			graceWarning: 'GRACE {{time}}',
+			warnInterval: '1s',
+			warning: 'PERIODIC',
+			finalWarning: 'FINAL',
+		}
+		await client.plugins.updateSettings({ pluginId: 'afk-kicker', config })
 		try {
-			// full with nobody waiting: warned, not kicked
+			// in the grace window: warned, and not kicked even with players waiting, since one round both warns and selects
 			world.maxPlayers = world.players.size
+			world.publicQueue = 2
+			const grace = await app.waitFor(() => warnsTo(app, idler).find((w) => w.includes('GRACE')), { label: 'the grace warning' })
+			expect(grace).toMatch(/GRACE (1h|59m \d+s)$/)
+			expect(world.players.has(idler.eos)).toBe(true)
+			expect(warnsTo(app, idler).some((w) => w.includes('FINAL'))).toBe(false)
+
+			// full with nobody waiting: warned, not kicked
+			world.publicQueue = 0
+			await client.plugins.updateSettings({ pluginId: 'afk-kicker', config: { ...config, graceWindow: '0s' } })
 			await app.waitFor(() => warnsTo(app, idler).find((w) => w.includes('PERIODIC')), { label: 'the periodic AFK warning' })
 			expect(world.players.has(idler.eos)).toBe(true)
 

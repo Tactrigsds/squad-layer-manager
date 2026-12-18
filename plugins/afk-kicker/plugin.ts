@@ -7,7 +7,7 @@ import { Fields } from 'slm/plugin/fields'
 export default definePlugin({
 	id: 'afk-kicker',
 	name: 'AFK Kicker',
-	version: '1.1.0',
+	version: '1.2.0',
 	apiVersion: '^4.0',
 	description: 'Kicks AFK players when people are waiting in the queue, longest AFK first.',
 	configSchema: z.object({
@@ -27,7 +27,19 @@ export default definePlugin({
 			.array(z.string())
 			.prefault(['Seed', 'Training'])
 			.describe('Gamemodes where players count as AFK for being idle rather than for being out of a squad'),
-		warnInterval: ZU.HumanTime.prefault('1m').describe('How often AFK players are warned while the server is full'),
+		connectGrace: ZU.HumanTime.prefault('2m').describe(
+			'Extra time a player who has just connected gets before they count as AFK and are first warned',
+		),
+		graceWindow: ZU.HumanTime.prefault('5m').describe('How long an AFK player is warned before they can be kicked'),
+		graceWarnInterval: ZU.HumanTime.prefault('30s').describe(
+			'How often a player is warned during the grace window while the server is full',
+		),
+		graceWarning: Fields.multilineText()
+			.prefault('You may be kicked to make room for other players if {{condition}} in {{time}}.')
+			.describe('Warned to AFK players during the grace window while the server is full. Variables: {{condition}}, {{time}}'),
+		warnInterval: ZU.HumanTime.prefault('1m').describe(
+			'How often AFK players are warned after the grace window while the server is full',
+		),
 		warning: Fields.multilineText()
 			.prefault('You are AFK because {{reason}}. You will be kicked if players are waiting to join.')
 			.describe('Warned to AFK players while the server is full. Variables: {{reason}}'),

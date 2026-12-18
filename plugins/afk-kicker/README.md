@@ -17,6 +17,13 @@ On every other gamemode, a player is AFK when they have been out of a squad for 
 A player who has just joined counts as active. So does everyone on the server when a new match starts, or when SLM
 starts.
 
+A player who has just connected gets **Connect grace** (2 minutes by default) on top of those windows before they
+count as AFK.
+
+An AFK player cannot be kicked until they have been AFK for a further **Grace window** (5 minutes by default). A
+player who connects and never joins a squad is first warned after 7 minutes, and can be kicked after 12 minutes at the
+earliest.
+
 ## When it kicks
 
 Every five seconds it works out how many players have to go. It does nothing between the end of a match and the start
@@ -37,8 +44,9 @@ until they leave the server, and does not warn them again.
 
 ## Warnings
 
-While the server is full, every AFK player is warned once per **Warn interval**. A player about to be kicked gets
-the final warning five seconds beforehand. If they stop being AFK in that time, they stay.
+While the server is full, every AFK player in their grace window is warned once per **Grace warn interval** (30
+seconds by default). The warning says how long remains until they may be kicked. After the grace window, the warning
+repeats once per **Warn interval**. A player about to be kicked gets the final warning five seconds beforehand. If they stop being AFK in that time, they stay.
 
 Kicks appear in the server's event feed, attributed to the plugin.
 

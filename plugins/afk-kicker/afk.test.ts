@@ -6,8 +6,8 @@ import type * as SM from 'slm/models/squad'
 import * as Afk from './afk.ts'
 
 const MIN = 60_000
-const SQUADLESS: Afk.Rule = { kind: 'squadless', window: 5 * MIN }
-const IDLE: Afk.Rule = { kind: 'idle', window: 15 * MIN }
+const SQUADLESS: Afk.Rule = { kind: 'squadless', window: 5 * MIN, grace: 5 * MIN, connectGrace: 2 * MIN }
+const IDLE: Afk.Rule = { kind: 'idle', window: 15 * MIN, grace: 5 * MIN, connectGrace: 2 * MIN }
 
 function player(id: string, squadId: number | null): SM.Player {
 	return { ids: { eos: id, username: id }, teamId: 1, squadId, isLeader: false, isAdmin: false, role: '' } as SM.Player
@@ -56,7 +56,9 @@ describe('afkPlayers', () => {
 			{ id: 'a', player: player('a', 1), lastActive: 2 * MIN },
 			{ id: 'b', player: player('b', null), lastActive: 0 },
 		]
-		expect(Afk.afkPlayers(t, r, IDLE, 20 * MIN, idle)).toEqual([{ id: 'a', player: idle[0].player, since: 2 * MIN, reason: 'idle' }])
+		expect(Afk.afkPlayers(t, r, IDLE, 20 * MIN, idle)).toEqual([
+			{ id: 'a', player: idle[0].player, since: 2 * MIN, kickableAt: 22 * MIN, reason: 'idle' },
+		])
 	})
 
 	it('judges only by squad on a squad gamemode', () => {
@@ -74,6 +76,21 @@ describe('afkPlayers', () => {
 		Afk.observe(t, r, 14 * MIN)
 		expect(Afk.afkPlayers(t, r, SQUADLESS, 18 * MIN, [])).toEqual([])
 		expect(Afk.afkPlayers(t, r, SQUADLESS, 19 * MIN, []).map((a) => a.reason)).toEqual(['squadless'])
+	})
+
+	it('counts a recent connect as AFK later, but not a player who connected long ago', () => {
+		const t = Afk.init()
+		const r = roster(player('fresh', null), player('old', null))
+		Afk.note(t, { type: 'PLAYER_CONNECTED', time: 0, player: player('fresh', null) } as SE.Event)
+		Afk.note(t, { type: 'PLAYER_CONNECTED', time: 0, player: player('old', 1) } as SE.Event)
+		Afk.observe(t, roster(player('fresh', null), player('old', 1)), 0)
+		Afk.observe(t, r, 10 * MIN)
+		expect(Afk.afkPlayers(t, r, SQUADLESS, 7 * MIN - 1, [])).toEqual([])
+		expect(Afk.afkPlayers(t, r, SQUADLESS, 7 * MIN, [])).toMatchObject([{ id: 'fresh', kickableAt: 12 * MIN }])
+		expect(Afk.afkPlayers(t, r, SQUADLESS, 15 * MIN, [])).toMatchObject([
+			{ id: 'fresh', kickableAt: 12 * MIN },
+			{ id: 'old', kickableAt: 20 * MIN },
+		])
 	})
 
 	it('orders longest AFK first', () => {
