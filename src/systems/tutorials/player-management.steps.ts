@@ -346,7 +346,7 @@ function closeWindows(type: string) {
 async function simKick(ctx: Tour.SimulateCtx) {
 	const playerId = playerIdNamed(Zus.getState(ctx.run.squadServer), TARGETS.kick)
 	if (!playerId) return
-	await RPC.orpc.squadServer.kickPlayers.call({ serverId: ctx.run.serverId, playerIds: [playerId], reason: 'Tutorial' })
+	await RPC.orpc.squadServer.kickPlayers.call({ serverId: ctx.run.serverId, playerIds: [playerId], reason: 'Tutorial', counted: false })
 	await Tour.awaitSelector(ctx.run, kicked, ctx.signal, READY_TIMEOUT_MS)
 }
 
@@ -373,6 +373,7 @@ async function simTimeout(ctx: Tour.SimulateCtx) {
 		playerId,
 		durationMs: TIMEOUT_DURATION_MS,
 		reason: 'Tutorial',
+		counted: false,
 	})
 	await Tour.awaitSelector(ctx.run, timedOut, ctx.signal, READY_TIMEOUT_MS)
 }

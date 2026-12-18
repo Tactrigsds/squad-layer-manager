@@ -4,7 +4,7 @@ import * as HQ from '@/models/history.models'
 import { type AppFixture, createAppFixture } from '../harness/app-fixture'
 import { LAYERS, queue } from '../harness/arrange'
 import * as Dash from '../harness/dashboard'
-import { appEventTypes } from '../harness/inspect'
+import { appEventTypes, incidentsOf } from '../harness/inspect'
 import { createOrpcClient, type TestOrpcClient } from '../harness/orpc-client'
 import { expect, test } from './fixtures'
 
@@ -426,7 +426,7 @@ test.describe('admin actions from the teams panel', () => {
 		expect(appEventTypes(app)).toEqual(expect.arrayContaining(['VOTE_STARTED', 'VOTE_ENDED']))
 	})
 
-	test('a required reason holds the kick dialog shut until one is picked', async ({ page }) => {
+	test('a required reason holds the kick dialog shut until one is picked, and a kick can be left uncounted', async ({ page }) => {
 		const panel = Dash.teamsSection(page)
 
 		const row = panel.getByRole('row', { name: /loner/ })
@@ -439,10 +439,17 @@ test.describe('admin actions from the teams panel', () => {
 		await expect(confirm).toBeDisabled()
 		await page.getByRole('option', { name: 'Toxicity', exact: true }).click()
 		await expect(confirm).toBeEnabled()
+		await dialog.getByRole('checkbox', { name: 'Counts toward admin actions' }).click()
 		await confirm.click()
 
 		const kick = await app.emu.expectCommand(new RegExp(`^AdminKick "${loner.eos}"`), { timeoutMs: 20_000 })
 		expect(kick.body).toContain('Kicked for toxicity')
+		// the app event is written once the roster confirms the kick
+		// the loner was killed earlier in this file
+		const kickIncident = await app.waitFor(() => incidentsOf(app, loner.eos).find((i) => i.kind === 'kick'), {
+			label: "the kick's incident",
+		})
+		expect(kickIncident.counted).toBe(false)
 	})
 
 	test('disbanding a squad', async ({ page }) => {

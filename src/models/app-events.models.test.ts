@@ -17,6 +17,7 @@ describe('app-events persistence', () => {
 			causeId: null,
 			message: 'stop',
 			targets: ['eos-1', 'eos-2'],
+			counted: true,
 		})
 		const back = AppEvents.fromRow(AppEvents.toRow(e, SETTINGS.redactSettingValue) as any)
 		expect(back).toEqual(e)
@@ -124,6 +125,7 @@ describe('app-events persistence', () => {
 			causeId: null,
 			message: 'stop',
 			targets: ['eos-1'],
+			counted: true,
 		})
 		const row = AppEvents.toRow(e, SETTINGS.redactSettingValue) as any
 		// an old row from before `targets` existed

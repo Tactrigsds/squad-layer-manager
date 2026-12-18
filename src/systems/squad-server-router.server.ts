@@ -312,19 +312,13 @@ export const orpcRouter = {
 				)
 				adminNotifyDescription = `warned ${squadLabel}: ${tagged}`
 			}
-			await SquadServerActions.warnPlayers(
-				ctx,
-				input.playerIds,
-				message,
-				{ type: 'slm-user', userId: ctx.user.discordId },
-				{
-					reasonLabel: reasonRes.applied.label,
-					notifyAdmins: input.notifyAdmins,
-					adminNotifyDescription,
-					adminNotifyMessage: tagged,
-					audience: input.taggedSquad ? { type: 'squad', squad: input.taggedSquad } : undefined,
-				},
-			)
+			await SquadServerActions.warnPlayers(ctx, input.playerIds, message, { type: 'slm-user', userId: ctx.user.discordId }, true, {
+				reasonLabel: reasonRes.applied.label,
+				notifyAdmins: input.notifyAdmins,
+				adminNotifyDescription,
+				adminNotifyMessage: tagged,
+				audience: input.taggedSquad ? { type: 'squad', squad: input.taggedSquad } : undefined,
+			})
 			return { code: 'ok' as const }
 		}),
 
@@ -345,13 +339,10 @@ export const orpcRouter = {
 				.map((p) => SM.PlayerIds.getPlayerId(p.ids))
 			if (admins.length === 0) return { code: 'err:no-admins-online' as const }
 			// the warn already reaches every admin, so skip the meta-notification
-			await SquadServerActions.warnPlayers(
-				ctx,
-				admins,
-				input.message,
-				{ type: 'slm-user', userId: ctx.user.discordId },
-				{ notifyAdmins: false, audience: { type: 'admins' } },
-			)
+			await SquadServerActions.warnPlayers(ctx, admins, input.message, { type: 'slm-user', userId: ctx.user.discordId }, true, {
+				notifyAdmins: false,
+				audience: { type: 'admins' },
+			})
 			return { code: 'ok' as const }
 		}),
 
@@ -400,6 +391,7 @@ export const orpcRouter = {
 				ctx,
 				input.playerId,
 				{ type: 'slm-user', userId: ctx.user.discordId },
+				true,
 				reasonRes.applied,
 			)
 			return { code: 'ok' as const }
@@ -446,6 +438,7 @@ export const orpcRouter = {
 				ctx,
 				[input.playerId],
 				{ type: 'slm-user', userId: ctx.user.discordId },
+				true,
 				reasonRes.applied,
 			)
 			return { code: 'ok' as const }
@@ -470,6 +463,7 @@ export const orpcRouter = {
 				ctx,
 				input.playerIds,
 				{ type: 'slm-user', userId: ctx.user.discordId },
+				true,
 				reasonRes.applied,
 			)
 			return { code: 'ok' as const }
@@ -503,6 +497,7 @@ export const orpcRouter = {
 				ctx,
 				input.playerIds,
 				{ type: 'slm-user', userId: ctx.user.discordId },
+				true,
 				reason,
 				reasonRes.applied?.label,
 			)
@@ -520,6 +515,8 @@ export const orpcRouter = {
 				presetReasonLabel: z.string().min(1).optional(),
 				// set when the targets are a whole squad; exposed to reason templates as {{squadName}}
 				squadName: z.string().min(1).optional(),
+				// false leaves the kick out of the players' admin action counts
+				counted: z.boolean(),
 			}),
 		)
 		.handler(async ({ context: _ctx, input }) => {
@@ -536,6 +533,7 @@ export const orpcRouter = {
 				ctx,
 				input.playerIds,
 				{ type: 'slm-user', userId: ctx.user.discordId },
+				input.counted,
 				reasonRes.applied,
 			)
 			return { code: 'ok' as const }

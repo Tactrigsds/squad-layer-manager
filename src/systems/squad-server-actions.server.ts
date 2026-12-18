@@ -141,6 +141,8 @@ export async function kickPlayersAction(
 	ctx: SQS.Ctx & SR.Ctx.Rcon & C.Db & MH.Ctx & CS.AbortSignal & Msgs.Ctx,
 	targets: SM.PlayerId[],
 	actor: AppEvents.Actor,
+	// whether the kick counts against the players (see admin-incidents.models.ts)
+	counted: boolean,
 	reason?: AMS.AppliedReason,
 ): Promise<SM.PlayerId[]> {
 	if (targets.length === 0) return []
@@ -161,6 +163,7 @@ export async function kickPlayersAction(
 			causeId: null,
 			targets: kicked,
 			reason,
+			counted,
 		})
 		await emitAppEvent(ctx, appEvent)
 		for (const target of kicked) {
@@ -284,6 +287,7 @@ export async function warnPlayers(
 	targets: SM.PlayerId[],
 	reason: string,
 	actor: AppEvents.Actor,
+	counted: boolean,
 	// notifyAdmins: forces the meta-notification on or off; left undefined it follows the admin-target rule below.
 	// adminNotifyDescription: override the admin-notification phrasing (squad warns name the squad + faction)
 	// adminNotifyMessage: the text the notification quotes, when that should differ from what was delivered (the
@@ -309,6 +313,7 @@ export async function warnPlayers(
 		targets,
 		reasonLabel: opts?.reasonLabel,
 		scope: warnScope(ctx, opts?.audience),
+		counted,
 	})
 	await emitAppEvent(ctx, appEvent)
 	const source = { type: 'event' as const, id: appEvent.id }
@@ -440,6 +445,7 @@ export async function removePlayersFromSquad(
 	ctx: SQS.Ctx & SR.Ctx.Rcon & C.Db & MH.Ctx & CS.AbortSignal & Msgs.Ctx,
 	targets: SM.PlayerId[],
 	actor: AppEvents.Actor,
+	counted: boolean,
 	reason?: AMS.AppliedReason,
 ) {
 	if (targets.length === 0) return
@@ -452,6 +458,7 @@ export async function removePlayersFromSquad(
 		causeId: null,
 		targets,
 		reason,
+		counted,
 	})
 	await emitAppEvent(ctx, appEvent)
 	const source = { type: 'event' as const, id: appEvent.id }
@@ -514,6 +521,7 @@ export async function killPlayersAppEvent(
 	ctx: SQS.Ctx & C.Db & MH.Ctx & CS.AbortSignal,
 	targets: SM.PlayerId[],
 	actor: AppEvents.Actor,
+	counted: boolean,
 	reason?: string,
 	reasonLabel?: string,
 ): Promise<AppEvents.PlayerKilled | undefined> {
@@ -528,6 +536,7 @@ export async function killPlayersAppEvent(
 		targets,
 		reason,
 		reasonLabel,
+		counted,
 	})
 	await emitAppEvent(ctx, appEvent)
 	const source = { type: 'event' as const, id: appEvent.id }
@@ -543,11 +552,12 @@ export async function killPlayersAction(
 	ctx: SQS.Ctx & SR.Ctx.Rcon & C.Db & MH.Ctx & SETTINGS.Ctx & CS.AbortSignal & Msgs.Ctx,
 	targets: SM.PlayerId[],
 	actor: AppEvents.Actor,
+	counted: boolean,
 	reason?: string,
 	reasonLabel?: string,
 ) {
 	if (targets.length === 0) return
-	const appEvent = await killPlayersAppEvent(ctx, targets, actor, reason, reasonLabel)
+	const appEvent = await killPlayersAppEvent(ctx, targets, actor, counted, reason, reasonLabel)
 	await SquadRcon.killPlayers(ctx, targets, reason)
 	if (appEvent) await notifyAdminsOfWebAction(ctx, appEvent)
 }
@@ -584,6 +594,7 @@ export async function demoteCommanderAction(
 	ctx: SQS.Ctx & SR.Ctx.Rcon & C.Db & MH.Ctx & CS.AbortSignal & Msgs.Ctx,
 	playerId: SM.PlayerId,
 	actor: AppEvents.Actor,
+	counted: boolean,
 	reason?: AMS.AppliedReason,
 ) {
 	const currentMatch = await MatchHistory.getCurrentMatch(ctx)
@@ -595,6 +606,7 @@ export async function demoteCommanderAction(
 		causeId: null,
 		target: playerId,
 		reason,
+		counted,
 	})
 	await emitAppEvent(ctx, appEvent)
 	await SquadRcon.demoteCommander(ctx, playerId)

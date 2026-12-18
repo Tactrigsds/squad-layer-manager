@@ -50,6 +50,7 @@ describe('buildExamples', () => {
 			{ command: `${P}timeout Alice 2h`, note: 'The shortest form' },
 			{ command: `${P}timeout Alice 2h toxicity`, note: 'With shorthand' },
 			{ command: `${P}timeout Alice 2h stop doing that`, note: 'With a custom message' },
+			{ command: `${P}timeout --uncounted Alice 2h`, note: 'With options' },
 		])
 	})
 
@@ -63,6 +64,7 @@ describe('buildExamples', () => {
 		expect(examplesOf('kick', configs.kick, noSeeds)).toEqual([
 			{ command: `${P}kick Alice`, note: 'The shortest form' },
 			{ command: `${P}kick Alice stop doing that`, note: 'With a custom message' },
+			{ command: `${P}kick --uncounted Alice`, note: 'With options' },
 		])
 	})
 
@@ -165,7 +167,7 @@ describe('triggerGroups', () => {
 			['!timeout', '!t'],
 			['!to', '!to45'],
 		])
-		expect(groups[0].signature).toBe('<player> <duration> [shorthand|message]')
+		expect(groups[0].signature).toBe('[-u|--uncounted] <player> <duration> [shorthand|message]')
 		expect(groups[1]).toMatchObject({ signature: '<player>', expansion: '!timeout {{arg1}} 45m' })
 	})
 

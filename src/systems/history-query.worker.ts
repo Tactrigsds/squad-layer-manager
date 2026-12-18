@@ -441,6 +441,7 @@ export async function queryMatchRows(
 						ai.matchId,
 						rows.map((r) => r.id),
 					),
+					E.eq(ai.counted, true),
 					inJsonSet(ai.kind, AINC.COUNTED_KINDS),
 				),
 			)

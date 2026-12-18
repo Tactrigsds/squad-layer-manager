@@ -68,3 +68,9 @@ export const loadNewer = def('Load newer')
 export const openInHistory = def('Open in History')
 
 export const kindFilter = def('Show kind')
+
+export const countAction = def('Counts toward admin actions')
+
+export const countActionHint = def(
+	"A counted action is added to the player's admin action totals: the summary in their details window, /stalk, and the history page's admin action counts and filters. Clear this for a routine action, such as kicking an AFK player to make room. The player sees the same message either way, and the action still appears on their admin action timeline. An action taken with a message shorthand that does not count is never counted, even with this checked.",
+)

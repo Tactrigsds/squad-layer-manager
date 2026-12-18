@@ -188,7 +188,8 @@ export function listActiveTimeouts(ctx: C.Db): ActiveTimeoutRow[] {
 // unrendered template + vars (with the ORIGINAL duration); enforcement re-renders with the remaining one.
 export async function kickWithTimeout(
 	ctx: C.Db & C.ManagedServer & CS.AbortSignal,
-	opts: { target: SM.RecentPlayer; durationMs: number; actor: AppEvents.Actor; reason?: AMS.AppliedReason },
+	// counted: whether the timeout counts against the player (see admin-incidents.models.ts)
+	opts: { target: SM.RecentPlayer; durationMs: number; actor: AppEvents.Actor; counted: boolean; reason?: AMS.AppliedReason },
 ): Promise<{ code: 'ok'; timeoutId: string } | { code: 'err:already-timed-out'; msg: string }> {
 	const targetId = SM.PlayerIds.getPlayerId(opts.target.ids)
 	// stacking timeouts on one player is almost always a mistake (two admins reacting to the same incident);
@@ -218,6 +219,7 @@ export async function kickWithTimeout(
 		durationMs: opts.durationMs,
 		expiresAt: expiresAt.getTime(),
 		reason: opts.reason,
+		counted: opts.counted,
 	})
 	await SquadServerActions.emitAppEvent(ctx, appEvent)
 	// player rows are normally upserted lazily by event persistence, which may not have run yet for a
@@ -363,6 +365,8 @@ export const router = {
 					presetReasonLabel: z.string().min(1).optional(),
 					// set when the target is being timed out as part of a whole squad; exposed to reason templates as {{squadName}}
 					squadName: z.string().min(1).optional(),
+					// false leaves the timeout out of the player's admin action counts
+					counted: z.boolean(),
 				})
 				.refine((i) => !(i.reason && i.presetReasonLabel), { error: 'At most one of reason or presetReasonLabel may be provided' }),
 		)
@@ -385,6 +389,7 @@ export const router = {
 				target,
 				durationMs: input.durationMs,
 				actor: { type: 'slm-user', userId: ctx.user.discordId },
+				counted: input.counted,
 				reason: reasonRes.applied,
 			})
 		}),

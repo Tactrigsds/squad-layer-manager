@@ -33,6 +33,12 @@ export const addActionText = def('Add action text…')
 // keywords are space or comma separated, and the placeholder is two of them
 export const keywordsPlaceholder = def('keywords')
 
+export const countsTowardAdminActions = def('Counts toward admin actions')
+
+export const countsTowardAdminActionsHint = def(
+	"Actions taken with this shorthand are added to the player's admin action totals: the summary in their details window, /stalk, and the history page's admin action counts and filters. Clear this for a shorthand used for routine actions, such as kicking AFK players. The actions still appear on the player's admin action timeline. The change also applies to actions already taken with this shorthand. Admins can also leave a single kick or timeout uncounted from its dialog, or with --uncounted in game.",
+)
+
 // -------- the delivered-message preview --------
 
 export const previewTitle = def('Preview the delivered in-game messages')

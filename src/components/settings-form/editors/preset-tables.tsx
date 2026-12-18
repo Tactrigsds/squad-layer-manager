@@ -21,6 +21,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type * as Rx from '@/lib/rxjs'
 import * as Templating from '@/lib/templating'
 import { useDebounced } from '@/lib/use-debounce'
@@ -242,6 +243,7 @@ function AdminMessageShorthandRow({ idx, parent$, reset$, parentOnChange, onRemo
 	const label$ = scopeValue(row$, 'label')
 	const keywords$ = scopeValue(row$, 'keywords')
 	const actionTexts$ = scopeValue(row$, 'actionTexts')
+	const counts = useFieldValue(scopeValue(row$, 'countsTowardAdminActions')) !== false
 	const { idPrefix } = React.useContext(FormOptionsContext)
 	// the set of actions this reason carries text for; keys are added/removed structurally (emits reset$)
 	const actionTexts = (useFieldValue(actionTexts$) as Partial<Record<AMS.AdminActionType, string>> | undefined) ?? {}
@@ -287,6 +289,18 @@ function AdminMessageShorthandRow({ idx, parent$, reset$, parentOnChange, onRemo
 					placeholder={tr.text(AMS_Msgs.labelPlaceholder())}
 				/>
 				<KeywordsCell value$={keywords$} reset$={reset$} seedFrom$={label$} onChange={setField('keywords')} />
+				<Tooltip help>
+					<TooltipTrigger asChild>
+						<label className="mt-1.5 flex items-center gap-1.5 self-start text-xs">
+							<Checkbox
+								checked={counts}
+								onCheckedChange={(checked) => setField('countsTowardAdminActions')(checked ? undefined : false)}
+							/>
+							{tr.text(AMS_Msgs.countsTowardAdminActions())}
+						</label>
+					</TooltipTrigger>
+					<TooltipContent className="max-w-xs">{tr.text(AMS_Msgs.countsTowardAdminActionsHint())}</TooltipContent>
+				</Tooltip>
 			</TableCell>
 			<TableCell className="align-top">
 				<div className="space-y-1.5">

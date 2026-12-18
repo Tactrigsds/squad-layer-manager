@@ -67,6 +67,18 @@ export const AdminMessageShorthandSchema = LP.LabeledPresetSchema.extend({
 				description: t('Per-action text. The shorthand is available for an action only if it has text for that action.'),
 			}),
 		),
+	// absent means the shorthand counts
+	countsTowardAdminActions: z
+		.boolean()
+		.optional()
+		.meta(
+			SDoc.of({
+				label: t('Counts Toward Admin Actions'),
+				description: t(
+					"Whether actions taken with this shorthand are counted against the player, in the player's admin action totals and on the history page. Turn it off for routine actions, such as kicking AFK players.",
+				),
+			}),
+		),
 }).refine((r) => Object.keys(r.actionTexts).length > 0, {
 	error: 'A shorthand must have text for at least one action',
 	path: ['actionTexts'],

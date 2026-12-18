@@ -20,15 +20,18 @@ function warn(fields: Partial<AppEvents.PlayerWarned> & { time: number }): AppEv
 		message: 'text',
 		targets: ['fenwick'],
 		scope: { type: 'players' },
+		counted: true,
 		...fields,
 	}
 }
 
-// folds events into incidents the way rebuildIfEmpty does
-function fold(events: AppEvents.AppEvent[]): AINC.NewIncident[] {
+const NONE = new Set<string>()
+
+// folds events into incidents the way the rebuild does
+function fold(events: AppEvents.AppEvent[], uncountedReasons: ReadonlySet<string> = NONE): AINC.NewIncident[] {
 	const open = new Map<string, AINC.NewIncident>()
 	const done: AINC.NewIncident[] = []
-	for (const c of events.flatMap(AINC.contributions)) {
+	for (const c of events.flatMap((e) => AINC.contributions(e, uncountedReasons))) {
 		const key = `${c.playerId} ${c.kind}`
 		const current = open.get(key)
 		if (current && AINC.joins(current, c)) {
@@ -86,6 +89,7 @@ describe('incident grouping', () => {
 				targets: ['lead', 'member'],
 				scope: { type: 'squad', teamId: 1, squadId: 2, squadName: 'ARMOR', leaderId: 'lead' },
 			}),
+			NONE,
 		)
 		expect(contributions.map((c) => [c.playerId, c.kind])).toEqual([
 			['lead', 'warn'],
@@ -93,14 +97,34 @@ describe('incident grouping', () => {
 		])
 	})
 
-	test('warns to admins, by plugins, and old warns to several players without a shorthand count for nobody', () => {
-		expect(AINC.contributions(warn({ time: 0, reasonLabel: 'x', scope: { type: 'admins' } }))).toEqual([])
-		expect(AINC.contributions(warn({ time: 0, reasonLabel: 'x', actor: { type: 'plugin', pluginId: 'p' } }))).toEqual([])
-		expect(AINC.contributions(warn({ time: 0, targets: ['a', 'b'], scope: undefined }))).toEqual([])
+	test('warns to admins and old warns to several players without a shorthand count for nobody', () => {
+		expect(AINC.contributions(warn({ time: 0, reasonLabel: 'x', scope: { type: 'admins' } }), NONE)).toEqual([])
+		expect(AINC.contributions(warn({ time: 0, targets: ['a', 'b'], scope: undefined }), NONE)).toEqual([])
 	})
 
 	test('an old warn to several players with a shorthand reads as a squad warn', () => {
-		const kinds = AINC.contributions(warn({ time: 0, reasonLabel: 'x', targets: ['a', 'b'], scope: undefined })).map((c) => c.kind)
+		const kinds = AINC.contributions(warn({ time: 0, reasonLabel: 'x', targets: ['a', 'b'], scope: undefined }), NONE).map((c) => c.kind)
 		expect(kinds).toEqual(['squad-warn', 'squad-warn'])
+	})
+})
+
+describe('counting', () => {
+	test("a plugin's action makes an incident, which counts only when the plugin flagged it counted", () => {
+		const plugin: AppEvents.Actor = { type: 'plugin', pluginId: 'afk-kicker' }
+		const [uncounted, counted] = fold([
+			warn({ time: 0, reasonLabel: 'afk', actor: plugin, counted: false }),
+			warn({ time: 3 * MINUTE, reasonLabel: 'afk', actor: plugin }),
+		])
+		expect(uncounted).toMatchObject({ counted: false, actorPluginIds: ['afk-kicker'] })
+		expect(AINC.isCounted(uncounted)).toBe(false)
+		expect(AINC.isCounted(counted)).toBe(true)
+	})
+
+	test('an action with a shorthand that does not count is uncounted, and does not join a counted burst', () => {
+		const incidents = fold([warn({ time: 0, reasonLabel: 'teamkilling' }), warn({ time: 30_000, reasonLabel: 'afk' })], new Set(['afk']))
+		expect(incidents.map((i) => [i.counted, i.reasons])).toEqual([
+			[true, { teamkilling: 1 }],
+			[false, { afk: 1 }],
+		])
 	})
 })
