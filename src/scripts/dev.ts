@@ -20,15 +20,19 @@ const args = parseArgs({
 		admins: { type: 'string' },
 		players: { type: 'string' },
 	},
-	allowPositionals: false,
+	allowPositionals: true,
 })
 
+// a page of the app, such as /history, for the url that --url, --wait and --open report
+const pagePath = args.positionals[0] ?? '/'
+
 if (args.values.help) {
-	console.log(`usage: pnpm dev [options]
+	console.log(`usage: pnpm dev [options] [page]
 
   --url          provision if needed, then print only the workspace URL
   --wait         block until a running \`pnpm dev\` answers, then print the workspace URL
   --open         open the workspace URL in your default browser, or $BROWSER, if \`pnpm dev\` is running
+  page           a path such as /history, which the URL that --url, --wait and --open report points at
   --reset-data   replace this workspace's isolated database before starting
   --emu-only     run only the emulator and its REPL
   --no-emu       do not start an emulator with the app
@@ -43,7 +47,7 @@ if (args.values.open) {
 		console.error('the dev instance is not running; start `pnpm dev` first')
 		process.exit(1)
 	}
-	await openInBrowser(Slots.instanceUrl(existing))
+	await openInBrowser(Slots.instanceUrl(existing, pagePath))
 	process.exit(0)
 }
 
@@ -57,11 +61,11 @@ if (args.values.url || args.values.wait) {
 			process.exit(1)
 		}
 		await waitForInstance(existing)
-		console.log(Slots.instanceUrl(existing))
+		console.log(Slots.instanceUrl(existing, pagePath))
 		process.exit(0)
 	}
 	if (existing && fs.existsSync(DevInstance.DEV_DB_PATH)) {
-		console.log(Slots.instanceUrl(existing))
+		console.log(Slots.instanceUrl(existing, pagePath))
 		process.exit(0)
 	}
 }
@@ -79,7 +83,7 @@ const env = { ...process.env, ...DevInstance.envOverrides(slot) }
 const bin = (name: string) => path.join(process.cwd(), 'node_modules/.bin', name)
 
 if (args.values.url) {
-	console.log(Slots.instanceUrl(slot))
+	console.log(Slots.instanceUrl(slot, pagePath))
 	process.exit(0)
 }
 

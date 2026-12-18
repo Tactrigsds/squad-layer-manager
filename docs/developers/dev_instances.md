@@ -40,7 +40,8 @@ created it. Like `migrate`, it reports what it would do until passed `--apply`.
 
 `http://localhost:<client port>/?login=<user>`. The vite dev server proxies every api route, the websocket and each
 page request to the app, so nothing needs the app's own port. `pnpm dev --url` prints the URL without starting the
-app. `pnpm dev --wait` blocks until a running `pnpm dev` answers, then prints it. `pnpm dev:open` opens the URL in
+app. `pnpm dev --wait` blocks until a running `pnpm dev` answers, then prints it. Either prints the URL of one page
+when given its path: `pnpm dev --url /history` prints `http://localhost:<client port>/history?login=<user>`. `pnpm dev:open` opens the URL in
 `$BROWSER`, or the system default browser when `$BROWSER` is unset, and fails if `pnpm dev` is not running.
 
 `pnpm probe <path>` opens that URL in headless chromium, signed in, and prints page errors. `--shot <file>` takes a

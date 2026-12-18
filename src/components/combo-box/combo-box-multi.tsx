@@ -1,4 +1,4 @@
-import { Check, CheckCheck, ChevronDown, LoaderCircle, SquareCheck, Trash2, Undo2, X } from 'lucide-react'
+import { Check, CheckCheck, ChevronDown, ListMinus, ListPlus, LoaderCircle, SquareCheck, Trash2, Undo2, X } from 'lucide-react'
 import React, { useEffect, useImperativeHandle, useRef, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
@@ -12,7 +12,7 @@ import * as DH from '@/models/display-helpers.models'
 import * as KEYS from '@/models/keybinds.models'
 import { tr } from '@/systems/messages.client'
 
-import type { ComboBoxHandle, ComboBoxOption } from './combo-box.tsx'
+import ComboBox, { type ComboBoxHandle, type ComboBoxOption } from './combo-box.tsx'
 import { LOADING, POPOVER_SIZING_CLASSES } from './constants.ts'
 import { DescriptionBox, type DescriptionBoxHandle } from './description-box.tsx'
 import { useComboBoxDismissal } from './dismissal.ts'
@@ -81,21 +81,98 @@ export type ComboBoxMultiProps<T extends string | null = string | null> = {
 	confirm?: boolean | string
 	onConfirm?: (values: T[]) => void
 	children?: React.ReactNode
+	// picks one value through a ComboBox, with a button ahead of the trigger to switch to the full picker and one
+	// ahead of the full picker to switch back, keeping the first value, for pickers where one value is the common
+	// case. A selection of two or more arriving from outside shows the full picker.
+	singleByDefault?: boolean
 }
 
 export default function ComboBoxMulti<T extends string | null>(props: ComboBoxMultiProps<T>) {
+	// latched, so removing values from the full picker down to one does not swap it out from under the user
+	const [expanded, setExpanded] = useState<'button' | 'selection' | false>(false)
+	if (props.singleByDefault && !expanded && props.values.length > 1) setExpanded('selection')
+	if (!props.singleByDefault) return <FullComboBoxMulti {...props} />
+
+	const select = (next: T[]) => {
+		if (props.confirm) props.onConfirm?.(next)
+		else props.onSelect?.(next)
+	}
+
+	if (expanded || props.values.length > 1) {
+		return (
+			<div className={cn('flex min-w-0 items-start gap-1', props.className)}>
+				<Button
+					variant="ghost"
+					size="icon"
+					className="size-7 shrink-0 text-muted-foreground hover:text-foreground"
+					disabled={props.disabled}
+					title={tr.text(UI_Msgs.selectOne())}
+					aria-label={tr.text(UI_Msgs.selectOne())}
+					onClick={() => {
+						if (props.values.length > 1) select(props.values.slice(0, 1))
+						setExpanded(false)
+					}}
+				>
+					<ListMinus className="size-4" />
+				</Button>
+				<FullComboBoxMulti {...props} className="min-w-0 flex-1" initialOpen={expanded === 'button'} />
+			</div>
+		)
+	}
+
+	return (
+		<div className={cn('flex min-w-0 items-start gap-1', props.className)}>
+			<Button
+				variant="ghost"
+				size="icon"
+				className="size-7 shrink-0 text-muted-foreground hover:text-foreground"
+				disabled={props.disabled}
+				title={tr.text(UI_Msgs.selectMultiple())}
+				aria-label={tr.text(UI_Msgs.selectMultiple())}
+				onClick={() => setExpanded('button')}
+			>
+				<ListPlus className="size-4" />
+			</Button>
+			<ComboBox
+				title={props.ariaLabel ?? props.title ?? ''}
+				placeholder={props.emptyLabel}
+				searchPlaceholder={props.searchPlaceholder}
+				allowEmpty
+				emptyLabel={props.emptyLabel}
+				className="min-w-0 flex-1"
+				inputValue={props.inputValue}
+				setInputValue={props.setInputValue}
+				value={props.values[0]}
+				options={props.options}
+				onSelect={(value) => select(value === undefined ? [] : [value])}
+				disabled={props.disabled}
+				sort={props.sort}
+				groupings={props.groupings}
+				defaultGroups={props.defaultGroups}
+				renderGroupPrefix={props.renderGroupPrefix}
+				ref={props.ref}
+			>
+				{props.children}
+			</ComboBox>
+		</div>
+	)
+}
+
+// `initialOpen` mounts the picker open, for the single picker's expand button, whose click is the only one the
+// user should need
+function FullComboBoxMulti<T extends string | null>(props: ComboBoxMultiProps<T> & { initialOpen?: boolean }) {
 	// stands in for a null option value, where a react key or a cmdk value has to be a string
 	const NULL = React.useId()
 	const { values, selectionLimit, disabled, onSelect: _onSelect = () => {}, selectOnClose = false, reset } = props
 	const useInternalState = selectOnClose || !!props.confirm
-	const [open, _setOpen] = useState(false)
+	const [open, _setOpen] = useState(props.initialOpen ?? false)
 	const sheet = useIsComboBoxSheet()
 	const [selection, setSelection] = useState<GroupSelection>(props.defaultGroups ?? {})
 	const [drillInto, setDrillInto] = useState<string | null>(null)
 	const [drillQuery, setDrillQuery] = useState('')
 	const [query, setQuery] = useState('')
 	const [internalValues, setInternalValues] = useState<T[]>(values)
-	const [initialValues, setInitialValues] = useState<T[]>([])
+	const [initialValues, setInitialValues] = useState<T[]>(values)
 	const selectOnCloseRef = useRef(selectOnClose)
 
 	// Throw error if selectOnClose flag changes during component lifecycle

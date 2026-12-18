@@ -24,6 +24,10 @@ export const selectAll = def('Select All')
 
 export const clearAll = def('Clear All')
 
+export const selectMultiple = def('Select multiple')
+
+export const selectOne = def('Select one')
+
 export const middleClickClear = def('Middle-click: clear')
 
 export const noResults = def('No results found.')

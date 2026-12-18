@@ -222,7 +222,7 @@ Squad server:
 
 ```sh
 pnpm dev          # provisions the workspace, then starts the app, client and emulator
-pnpm dev --url    # just the URL, for reporting
+pnpm dev --url [page] # just the URL, for reporting, such as `pnpm dev --url /history`
 pnpm dev --wait   # block until a running `pnpm dev` answers
 pnpm emuctl help  # drive the emulated server: join, chat, end, cycle
 pnpm probe <path> # headless chromium against the instance: --shot, --target, --click, --eval, --script
@@ -235,6 +235,10 @@ agent must start it as a tracked background job (`run_in_background`).
 --wait` before opening it: a request that lands during boot bounces into the real Discord oauth flow, which looks
 like the bypass is broken when it is not. Edits hot-reload, so there is no need to restart `pnpm dev` after one.
 
+A link to a dev instance points at the page that shows the change, with any query or state that page needs to show
+it. Pass that page to `pnpm dev --url` or `pnpm dev --wait`, as in `pnpm dev --url /history`. Link the root only
+when the change has no page of its own.
+
 When checking UI with `pnpm probe`, screenshot the element under test (`--target`) rather than the page, and read
 the result back only when a picture is the question. A still cannot show hover, overlays that eat pointer events,
 or gaps in a hit area: check those with `document.elementFromPoint` at the points that matter.
@@ -245,7 +249,7 @@ and re-adding them means an experiment drives production.
 # Pull requests
 
 Check for potential merge conflicts before pushing commits to a PR. For frontend changes, always include a link to
-the running dev server with the changes up.
+the page of the running dev server that shows the changes (see "Running the app in a worktree").
 
 Treat every CI failure as a bug to find, including one that looks unrelated to the diff. Do not re-run a job and call
 it flaky: find the cause, or show the user the evidence that it is a known flake.
