@@ -1,5 +1,6 @@
 import * as E from 'drizzle-orm'
 import { sql } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/sqlite-core'
 
 import * as Schema from '$root/drizzle/schema'
 import * as SchemaModels from '$root/drizzle/schema.models'
@@ -38,6 +39,8 @@ const MAX_NAME_MATCHES = 5_000
 const MAX_SUBQUERY_DEPTH = 3
 
 export const pei = Schema.playerEventIndex
+// a second playerEventIndex in one statement, for a subquery correlated with the outer one
+export const peiInner = alias(pei, 'peiInner')
 export const sei = Schema.serverEventIndex
 export const ae = Schema.appEvents
 export const aea = Schema.appEventAssociations
@@ -542,7 +545,7 @@ export const GAME_PARTICIPANT = SchemaModels.SERVER_EVENT_PLAYER_ASSOC_TYPE.enum
 
 // Either server-event table: serverEventIndex, one row per event, or playerEventIndex, one row per event and
 // player, where a query aggregates by player. They share every event-level column by name.
-export type EventTable = typeof sei | typeof pei
+export type EventTable = typeof sei | typeof pei | typeof peiInner
 
 export function eventBoundsCond(bounds: Bounds, t: EventTable = sei): E.SQL | undefined {
 	return E.and(

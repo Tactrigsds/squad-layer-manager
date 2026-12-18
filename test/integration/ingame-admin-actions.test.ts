@@ -239,6 +239,20 @@ describe('admin actions from in-game chat', () => {
 			label: "the kick's incident",
 		})
 		expect(incidents).toEqual([{ kind: 'kick', counted: true }])
+
+		// The kick is both an SLM_PLAYER_KICKED and the server's PLAYER_KICKED, in one match, which the row counts once.
+		const client = await createOrpcClient(app)
+		const listed = async (types: ('PLAYER_KICKED' | 'SLM_PLAYER_KICKED')[], minMatches?: number) => {
+			const res = await client.history.query({ query: { type: 'players', players: [nuisance.eos], types, minMatches } })
+			if (res.code !== 'ok' || res.type !== 'players') throw new Error(`expected a players page, got ${res.code}`)
+			return res.rowsHtml.some((html) => html.includes(`player:${nuisance.eos}`))
+		}
+		await app.waitFor(async () => ((await listed(['PLAYER_KICKED'])) && (await listed(['SLM_PLAYER_KICKED']))) || undefined, {
+			label: 'both kick events indexed against the player',
+			timeoutMs: 20_000,
+		})
+		expect(await listed(['PLAYER_KICKED', 'SLM_PLAYER_KICKED'], 1)).toBe(true)
+		expect(await listed(['PLAYER_KICKED', 'SLM_PLAYER_KICKED'], 2)).toBe(false)
 	})
 
 	it('kicks a player without counting it against them', async () => {
@@ -331,6 +345,14 @@ describe('timing out a player who has left', () => {
 		app.emu.rcon.commandLog.length = 0
 		app.emu.world.connectPlayer(departed)
 		await app.emu.expectCommand(new RegExp(`^AdminKick "${departed.eos}"`), { timeoutMs: 20_000 })
+	})
+
+	// a timeout is an app event with no server event of its own, so only the app event can give the player a row
+	it('lists a timed-out player on the players result', async () => {
+		const client = await createOrpcClient(app)
+		const res = await client.history.query({ query: { type: 'players', types: ['SLM_PLAYER_TIMED_OUT'], minMatches: 1 } })
+		if (res.code !== 'ok' || res.type !== 'players') throw new Error(`expected a players page, got ${res.code}`)
+		expect(res.rowsHtml.some((html) => html.includes('target_departed'))).toBe(true)
 	})
 
 	it('times them out from the web', async () => {
