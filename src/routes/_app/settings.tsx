@@ -291,8 +291,7 @@ function AuditLogSection() {
 	const { data } = useQuery(RPC.orpc.appEvents.list.queryOptions({ input: { limit: 100 } }))
 	const events: AppEvents.AppEvent[] = data?.code === 'ok' ? data.events : []
 	const userIds = [...new Set(events.flatMap((e) => (e.actor.type === 'slm-user' ? [e.actor.userId] : [])))]
-	const usersRes = UsersClient.useUsers(userIds, { enabled: userIds.length > 0 })
-	const userMap = new Map((usersRes.data?.code === 'ok' ? usersRes.data.users : []).map((u) => [u.discordId, u]))
+	const userMap = UsersClient.useUsers(userIds).users
 
 	// resolved server-side from the players table, since the audit log has no roster to look anyone up in
 	const playerNames: Record<string, string> = data?.code === 'ok' ? data.playerNames : {}

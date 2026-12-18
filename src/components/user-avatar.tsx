@@ -9,7 +9,7 @@ import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar'
 // A discord user rendered as their avatar, with their name on hover. `label` prefixes the tooltip ("Set By").
 // Renders nothing while the user is unresolved, so a caller can fall back to whatever identity it does have.
 export function UserAvatar(props: { userId: USR.UserId; label?: string; className?: string }) {
-	const user = UsersClient.useResolvedUser(props.userId)
+	const user = UsersClient.useUser(props.userId)
 	if (!user) return null
 
 	return (
@@ -29,7 +29,7 @@ export function UserAvatar(props: { userId: USR.UserId; label?: string; classNam
 
 // The same user with their name spelled out beside the avatar, for somewhere with room for it (a hover card, a panel).
 export function UserLabel(props: { userId: USR.UserId; label?: string; className?: string }) {
-	const user = UsersClient.useResolvedUser(props.userId)
+	const user = UsersClient.useUser(props.userId)
 	if (!user) return null
 
 	return (

@@ -74,20 +74,19 @@ export const Route = createFileRoute('/_app/filters/$filterId')({
 	loader: async ({ params, preload }) => {
 		// the popover reads this query itself, so the result is not returned. Still awaited: letting it land
 		// after first paint measurably worsened the filter editor's add-strip teardown race.
-		const [, loaded, colConfig] = await Promise.all([
+		const [, filterEntity, colConfig] = await Promise.all([
 			RPC.queryClient.prefetchQuery(FilterEntityClient.getFilterContributorsBase(params.filterId)),
 			Rx.firstValueFrom(FilterEntityClient.initializedFilterEntities$()).then(async (filterEntities) => {
 				const entity = filterEntities.get(params.filterId)
 				if (!entity) return null
+				// so the owner's name is cached before first paint
 				const ownerUserId = F.ownerUserId(entity.owner)
-				if (ownerUserId === null) return { entity, owner: undefined }
-				const ownerRes = await RPC.queryClient.fetchQuery(UsersClient.userQueryOptions(ownerUserId))
-				return { entity, owner: ownerRes.code === 'ok' ? ownerRes.user : undefined }
+				if (ownerUserId !== null) await UsersClient.fetchUser(ownerUserId)
+				return entity
 			}),
 			ConfigClient.fetchEffectiveColConfig(),
 		])
-		if (!loaded) return null
-		const filterEntity = loaded.entity
+		if (!filterEntity) return null
 		const frameInput = EditFrame.createInput({ editedFilterId: params.filterId, startingFilter: filterEntity.filter, colConfig })
 		const frameKey = frameManager.ensureSetup(EditFrame.frame, frameInput)
 		activeFrameKeys.set(params.filterId, [...(activeFrameKeys.get(params.filterId) ?? []), frameKey])
@@ -106,7 +105,6 @@ export const Route = createFileRoute('/_app/filters/$filterId')({
 			frameKey,
 			// kept so the component can revive the frame when cached loaderData outlives it (see useLiveFrameKey)
 			frameInput,
-			owner: loaded.owner,
 		}
 	},
 
@@ -181,7 +179,6 @@ function RouteComponent() {
 			// (form, tabs, codemirror) would survive the swap holding the previous filter's state
 			key={params.filterId}
 			entity={loaderData.entity}
-			owner={loaderData.owner}
 			stores={{ filterEditor: frameKey }}
 		/>
 	)

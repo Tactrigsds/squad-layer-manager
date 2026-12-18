@@ -274,14 +274,8 @@ export default function UserPresencePanel(props: UserPresencePanelProps) {
 		}
 	}, [props.transitionMessages, showEventText])
 
-	const usersRes = UsersClient.useUsers(allUserIds, { enabled: allUserIds.size > 0 })
+	const { users: userMap, pending: isLoading } = UsersClient.useUsers(allUserIds)
 	const loggedInUser = UsersClient.useLoggedInUser()
-	const isLoading = usersRes.isLoading
-
-	const userMap = React.useMemo(() => {
-		const users = usersRes.data?.code === 'ok' ? usersRes.data.users : []
-		return new Map<bigint, USR.User>(users.map((user) => [user.discordId, user]))
-	}, [usersRes.data])
 
 	// an away client stays listed for DISPLAYED_AWAY_PRESENCE_WINDOW after it was last seen
 	const awayExpiries: number[] = []

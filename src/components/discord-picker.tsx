@@ -92,12 +92,12 @@ export function DiscordMemberSelect({
 
 	// resolve a label for the currently-selected id if it isn't in the current search results (known SLM users only)
 	const canResolve = !!value && NUMERIC_ID.test(value)
-	const usersRes = UsersClient.useUsers(canResolve ? [BigInt(value)] : [], { enabled: canResolve })
-	const knownUser = usersRes.data?.code === 'ok' ? usersRes.data.users.find((u) => String(u.discordId) === value) : undefined
+	const knownUserRes = useQuery(UsersClient.userQueryOptions(canResolve ? BigInt(value) : undefined))
+	const knownUser = knownUserRes.data ?? undefined
 
 	const inResults = results.find((m) => m.id === value)
 	// value set, resolution has settled, and we still can't put a name to it -> not a current member / unknown user
-	const resolved = usersRes.isSuccess || usersRes.isError
+	const resolved = knownUserRes.isSuccess || knownUserRes.isError
 	const unresolved = !!value && !inResults && !knownUser && resolved
 
 	function selectedLabel(): React.ReactNode {

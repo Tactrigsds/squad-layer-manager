@@ -38,8 +38,7 @@ export function RbacSuperCallout() {
 	const rolesRes = useQuery(RPC.orpc.rbac.listGuildRoles.queryOptions({ staleTime: Infinity }))
 	const guildRoles = rolesRes.data?.code === 'ok' ? rolesRes.data.roles : []
 	const userIds = superUsers.map(BigInt)
-	const usersRes = UsersClient.useUsers(userIds, { enabled: userIds.length > 0 })
-	const userMap = new Map((usersRes.data?.code === 'ok' ? usersRes.data.users : []).map((u) => [String(u.discordId), u]))
+	const userMap = UsersClient.useUsers(userIds).users
 
 	if (superUsers.length === 0 && superRoles.length === 0) return null
 
@@ -55,7 +54,7 @@ export function RbacSuperCallout() {
 					<span className="text-xs text-muted-foreground">{tr.text(RBAC_Msgs.superUsersLabel())}</span>
 					{superUsers.map((id) => (
 						<span key={id} className="rounded border bg-background px-1.5 py-0.5 text-xs" title={id}>
-							{userMap.get(id)?.displayName ?? <span className="font-mono ltr-isolate">{id}</span>}
+							{userMap.get(BigInt(id))?.displayName ?? <span className="font-mono ltr-isolate">{id}</span>}
 						</span>
 					))}
 				</div>

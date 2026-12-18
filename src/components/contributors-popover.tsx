@@ -93,7 +93,7 @@ export function ContributorsPopover(props: {
 }
 
 export function SelectUserPopover(props: { children: React.ReactNode; selectUser: (user: USR.User) => void }) {
-	const usersRes = UsersClient.useUsers()
+	const users = UsersClient.useAllUsers()
 	const [isOpen, setIsOpen] = React.useState(false)
 	function onSelect(user: USR.User) {
 		props.selectUser(user)
@@ -106,12 +106,11 @@ export function SelectUserPopover(props: { children: React.ReactNode; selectUser
 				<Command>
 					<CommandInput placeholder={tr.text(F_Msgs.searchUsers())} />
 					<CommandList>
-						{usersRes.data?.code === 'ok' &&
-							usersRes.data.users.map((user) => (
-								<CommandItem key={user.discordId} onSelect={() => onSelect(user)}>
-									{user.displayName}
-								</CommandItem>
-							))}
+						{users?.map((user) => (
+							<CommandItem key={user.discordId} onSelect={() => onSelect(user)}>
+								{user.displayName}
+							</CommandItem>
+						))}
 					</CommandList>
 				</Command>
 			</PopoverContent>

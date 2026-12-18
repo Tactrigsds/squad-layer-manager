@@ -12,14 +12,12 @@ import * as FPM from '@/models/filter-problems.models'
 import type * as FR from '@/models/filter-references.models'
 import * as F from '@/models/filter.models'
 import * as LQY from '@/models/layer-queries.models'
-import type * as USR from '@/models/users.models'
 import * as RPC from '@/orpc.client'
 import * as AppEventsClient from '@/systems/app-events.client'
 import * as ConfigClient from '@/systems/config.client'
 import type { FilterEntityChange, FilterProblems } from '@/systems/filter-entity.server'
 import * as LayerQueriesClient from '@/systems/layer-queries.client'
 import { tr } from '@/systems/messages.client'
-import * as PartsSys from '@/systems/parts.client'
 import * as PluginsClient from '@/systems/plugins.client'
 import * as UsersClient from '@/systems/users.client'
 
@@ -61,7 +59,7 @@ const [initialized$, setInitialized] = ReactRx.createSignal<true>()
 export const filterMutation$ = new Rx.Observable<F.FilterEntityMutation & { prev: F.FilterEntity | undefined }>((s) => {
 	const promise = RPC.observe('filters.watchFilters', () => RPC.orpc.filters.watchFilters.call()).subscribe(
 		(_output) => {
-			const output = PartsSys.stripParts(_output) as FilterEntityChange
+			const output = UsersClient.stripParts(_output) as FilterEntityChange
 			switch (output.code) {
 				case 'initial-value': {
 					filterEntities.clear()
@@ -148,15 +146,14 @@ export function skippedFilterNames(problems: LQY.ConstraintProblem[]): string[] 
 	return names
 }
 
-// `user` overrides the owning user as the parts store knows them, for a caller that already resolved them
-export function useOwnerName(owner: F.FilterOwner, user?: USR.User): string | undefined {
-	const partsUser = PartsSys.useUser(F.ownerUserId(owner))
+export function useOwnerName(owner: F.FilterOwner): string | undefined {
+	const user = UsersClient.useUser(F.ownerUserId(owner))
 	const pluginName = Zus.useStore(PluginsClient.Store, (s) =>
 		owner.type === 'plugin' ? s.plugins.find((p) => p.id === owner.pluginId)?.name : undefined,
 	)
 	switch (owner.type) {
 		case 'slm-user':
-			return (user ?? partsUser)?.displayName
+			return user?.displayName
 		case 'plugin':
 			return pluginName ?? owner.pluginId
 		case 'system':

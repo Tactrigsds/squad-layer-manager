@@ -5,7 +5,7 @@ import * as CHAT from '@/models/chat.models'
 import * as MH from '@/models/match-history.models'
 import * as Pop from '@/models/population.models'
 import * as RPC from '@/orpc.client'
-import * as PartsSys from '@/systems/parts.client'
+import * as UsersClient from '@/systems/users.client'
 
 const [initialized$, setInitialized] = ReactRx.createSignal<boolean>()
 
@@ -13,7 +13,7 @@ export const [useMatchHistoryState, matchHistoryState$] = ReactRx.bindWithDefaul
 	(serverId: string) =>
 		RPC.observe('matchHistory.watchMatchHistoryState', () => RPC.orpc.matchHistory.watchMatchHistoryState.call({ serverId })).pipe(
 			RPC.dropUnavailable(),
-			Rx.tap((update) => void PartsSys.stripParts(update)),
+			Rx.tap((update) => void UsersClient.stripParts(update)),
 			// every (re)subscription opens with a whole state, so a patch is never applied to another stream's window
 			Rx.scan(
 				(state: MH.PublicMatchHistoryState, update) => ({ recentMatches: MH.applyRecentMatchesUpdate(state.recentMatches, update) }),

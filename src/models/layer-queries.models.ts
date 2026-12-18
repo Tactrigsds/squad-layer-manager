@@ -412,8 +412,6 @@ export type LayerItemStatuses = {
 	problems: ConstraintProblem[]
 }
 
-export type LayerItemStatusesPart = { layerItemStatuses: LayerItemStatuses }
-
 export const LAYER_ITEM_ACTION = z.enum(['add', 'edit'])
 export type LayerItemAction = z.infer<typeof LAYER_ITEM_ACTION>
 

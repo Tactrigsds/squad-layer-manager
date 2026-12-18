@@ -234,7 +234,7 @@ function NoteBody(props: { host: LL.ListHost; note: LNote.Note; disabled?: boole
 }
 
 function AuthorName(props: { userId: USR.UserId }) {
-	const user = UsersClient.useResolvedUser(props.userId)
+	const user = UsersClient.useUser(props.userId)
 	return <span className="font-medium text-foreground">{user?.displayName ?? tr.text(LNote_Msgs.unknownAuthor())}</span>
 }
 

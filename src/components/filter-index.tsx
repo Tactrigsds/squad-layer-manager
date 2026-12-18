@@ -40,8 +40,8 @@ import * as RBAC from '@/rbac.models'
 import * as Clipboard from '@/systems/clipboard.client'
 import * as FilterEntityClient from '@/systems/filter-entity.client'
 import { tr } from '@/systems/messages.client'
-import * as PartsSys from '@/systems/parts.client'
 import * as RbacClient from '@/systems/rbac.client'
+import * as UsersClient from '@/systems/users.client'
 
 import EmojiDisplay from './emoji-display'
 import { FilterProblemsMark } from './filter-problems'
@@ -153,7 +153,7 @@ function FilterActions(props: { filter: F.FilterEntity } & MenuActions) {
 }
 
 function OwnerBadge(props: { owner: F.FilterOwner }) {
-	const user = PartsSys.useUser(F.ownerUserId(props.owner))
+	const user = UsersClient.useUser(F.ownerUserId(props.owner))
 	const ownerName = FilterEntityClient.useOwnerName(props.owner)
 	if (user) {
 		return (
