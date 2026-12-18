@@ -153,9 +153,8 @@ function FilterActions(props: { filter: F.FilterEntity } & MenuActions) {
 }
 
 function OwnerBadge(props: { owner: F.FilterOwner }) {
-	const ownerUserId = F.ownerUserId(props.owner)
-	const user = ownerUserId !== null ? PartsSys.findUser(ownerUserId) : undefined
-	const ownerName = FilterEntityClient.useOwnerName(props.owner, user)
+	const user = PartsSys.useUser(F.ownerUserId(props.owner))
+	const ownerName = FilterEntityClient.useOwnerName(props.owner)
 	if (user) {
 		return (
 			<Badge variant="secondary" className="flex items-center gap-1.5">

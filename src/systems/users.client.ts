@@ -3,6 +3,7 @@ import { skipToken, useMutation, useQuery } from '@tanstack/react-query'
 import * as Obj from '@/lib/object-utils'
 import * as ReactRx from '@/lib/react-rxjs'
 import * as RSel from '@/lib/reselect'
+import * as Rx from '@/lib/rxjs'
 import * as Zus from '@/lib/zustand'
 import type * as USR from '@/models/users.models'
 import * as RPC from '@/orpc.client'
@@ -109,9 +110,13 @@ export function invalidateLoggedInUser() {
 	void RPC.queryClient.invalidateQueries({ queryKey: loggedInUserQueryOptions.queryKey })
 }
 
-export function invalidateUsers() {
+// Parts users are refetched rather than dropped: the streams that sent them, such as the filter list, send each user once
+export async function invalidateUsers() {
 	void RPC.queryClient.invalidateQueries({ queryKey: RPC.orpc.users.key() })
-	PartsSys.PartsStore.setState({ users: [] })
+	const ids = PartsSys.PartsStore.getState().users.map((u) => u.discordId)
+	if (ids.length === 0) return
+	const res = await RPC.orpc.users.getUsers.call(ids)
+	PartsSys.upsertParts({ users: res.users })
 }
 
 // an event feed, not state: it stays silent until something actually invalidates, so it must not be given a
@@ -124,12 +129,21 @@ const [_, userInvalidation$] = ReactRx.bind(
 
 // what a page needs to check the logged-in user's permissions
 export function setupLoggedInUser() {
-	userInvalidation$.subscribe(() => {
-		invalidateUsers()
-		// perms travel on this channel too (see users.server), so refresh the rbac-derived role lists
-		// (getUserDefinedRoles / getSimulatableRoles) that getLoggedInUser's own refetch doesn't cover
-		void RPC.queryClient.invalidateQueries({ queryKey: RPC.orpc.rbac.key() })
-	})
+	userInvalidation$
+		.pipe(
+			Rx.switchMap(() => {
+				// perms travel on this channel too (see users.server), so refresh the rbac-derived role lists
+				// (getUserDefinedRoles / getSimulatableRoles) that getLoggedInUser's own refetch doesn't cover
+				void RPC.queryClient.invalidateQueries({ queryKey: RPC.orpc.rbac.key() })
+				return Rx.from(invalidateUsers()).pipe(
+					Rx.catchError((err) => {
+						console.error('failed to refetch invalidated users', err)
+						return Rx.EMPTY
+					}),
+				)
+			}),
+		)
+		.subscribe()
 	// every suspending perms hook hangs on this one, so it starts before the first render rather than with it
 	void RPC.queryClient.prefetchQuery(loggedInUserQueryOptions)
 }
