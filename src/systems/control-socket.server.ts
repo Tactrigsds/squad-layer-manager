@@ -125,10 +125,12 @@ async function handle(req: Request): Promise<Response> {
 			return { code: 'ok', ...(res ?? { skipped: 'already reconciled against this layer artifact' }) }
 		}
 		// syncs the battlemetrics flag mirror now rather than at its next tick, a full sync unless `sync` is 'recent', and
-		// answers once the player group index reflects it and every other change made so far
+		// answers once the player group index reflects it and every other change made so far. `orgFlagsMaxAgeMs` stands in
+		// for how old a recent sync lets the org's flag list get before fetching it again.
 		case 'index-player-groups': {
 			const ctx = DB.withDb({ ...CS.init(), log, signal: CleanupSys.shutdownSignal })
-			const res = await Battlemetrics.syncFlags(ctx, { kind: req.args?.sync === 'recent' ? 'recent' : 'full' })
+			const orgFlagsMaxAgeMs = typeof req.args?.orgFlagsMaxAgeMs === 'number' ? req.args.orgFlagsMaxAgeMs : undefined
+			const res = await Battlemetrics.syncFlags(ctx, { kind: req.args?.sync === 'recent' ? 'recent' : 'full', orgFlagsMaxAgeMs })
 			await PlayerGroups.settled()
 			return { code: 'ok', flagSync: res.kind, flaggedPlayers: res.players, addedFlags: res.addedFlags, removedFlags: res.removedFlags }
 		}

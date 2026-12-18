@@ -1318,14 +1318,15 @@ export type FlagSyncResult = { kind: FlagSyncKind | 'none'; players: number; add
 export const syncFlags = Instr.spanOp(
 	'syncFlags',
 	{ module },
-	async (ctx: C.Db & CS.AbortSignal, opts?: { kind?: FlagSyncKind }): Promise<FlagSyncResult> => {
+	async (ctx: C.Db & CS.AbortSignal, opts?: { kind?: FlagSyncKind; orgFlagsMaxAgeMs?: number }): Promise<FlagSyncResult> => {
 		if (!isEnabled()) return { kind: 'none', players: 0, addedFlags: 0, removedFlags: 0 }
 		const syncs = new Map(DB.all(ctx, Q.flagSyncs({})).map((row) => [row.kind, row]))
 		const full = syncs.get('full')
 		const recent = syncs.get('recent')
 		const startedAt = new Date()
 		const fullDue = !full || startedAt.getTime() - full.startedAt.getTime() >= FULL_FLAG_SYNC_AFTER_MS || opts?.kind === 'full'
-		const flagIds = (await getOrgFlags(ctx, { maxAgeMs: fullDue ? 0 : ORG_FLAGS_MAX_AGE_MS })).map((f) => f.id)
+		const maxAgeMs = fullDue ? 0 : (opts?.orgFlagsMaxAgeMs ?? ORG_FLAGS_MAX_AGE_MS)
+		const flagIds = (await getOrgFlags(ctx, { maxAgeMs })).map((f) => f.id)
 
 		const touched = new Set<string>()
 		flagSyncsTouched.add(touched)

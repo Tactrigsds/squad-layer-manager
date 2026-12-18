@@ -1067,7 +1067,8 @@ test.describe('history page', () => {
 		expect(playersTotal(seeders)).toBe(1)
 
 		// A flag created on BM has its holders read whenever they were last seen, and a deleted one is dropped from
-		// every player without a read. Asserted on the outcome: the app's own sync timer may be the one to notice either.
+		// every player without a read, once a sync fetches the org's flag list again. The syncs below fetch it as one does
+		// once the cached list has aged out. Asserted on the outcome: the app's own sync timer may be the one to notice either.
 		// the stream's first yield is the flags it already knows, which says it is subscribed
 		const watch = new AbortController()
 		const flagLists = (await client.battlemetrics.watchOrgFlags(undefined, { signal: watch.signal }))[Symbol.asyncIterator]()
@@ -1076,7 +1077,7 @@ test.describe('history page', () => {
 		app.bm.orgFlags.push(created)
 		shooter.flagIds = [WATCHLIST_FLAG, E2E_CREATED_FLAG]
 		shooter.lastSeen = 0
-		await app.control('index-player-groups', { sync: 'recent' })
+		await app.control('index-player-groups', { sync: 'recent', orgFlagsMaxAgeMs: 0 })
 		expect(playersTotal(await client.history.query({ query: { type: 'players', bmFlags: [E2E_CREATED_FLAG] } }))).toBe(1)
 		// clients are told of the new flag
 		const pushed = await flagLists.next()
@@ -1085,7 +1086,7 @@ test.describe('history page', () => {
 
 		app.bm.orgFlags.splice(app.bm.orgFlags.indexOf(created), 1)
 		shooter.flagIds = [WATCHLIST_FLAG]
-		await app.control('index-player-groups', { sync: 'recent' })
+		await app.control('index-player-groups', { sync: 'recent', orgFlagsMaxAgeMs: 0 })
 		expect(playersTotal(await client.history.query({ query: { type: 'players', bmFlags: [E2E_CREATED_FLAG] } }))).toBe(0)
 	})
 
