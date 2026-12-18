@@ -1099,7 +1099,11 @@ export function hasMutations(session: State): boolean {
 }
 
 export function hasBackburnerMutations(session: State): boolean {
-	return !contentEqual(session.backburner, session.savedBackburner)
+	return backburnerDiffers(session.backburner, session.savedBackburner)
+}
+
+export function backburnerDiffers(backburner: State['backburner'], savedBackburner: State['savedBackburner']): boolean {
+	return !contentEqual(backburner, savedBackburner)
 }
 
 // `in` rather than a cast: the op union only carries editWindowSeqId/userId on the client-issued ops, and

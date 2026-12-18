@@ -151,50 +151,44 @@ export const frame = frameManager.createFrame<Types>({
 	},
 })
 
+// the frame's own keys, beside those of its partials
+const FRAME_KEYS = ['playerSelection', 'showSpoilers', 'spoilersShownAutomatically', 'settledSelectedPlayerIds'] as const
+export const Slice = Zus.slice<State>()(...FRAME_KEYS)
+const SettingsSlice = Zus.slice<State>()('settings')
+const RepeatRulesSlice = Zus.slice<State>()('repeatRules')
+const ResetSlice = Zus.slice<State>()(...FRAME_KEYS, 'teamsPanel')
+const ChatSlice = Zus.slice<State>()('chat')
+const SelectionChatSlice = Zus.slice<State>()(...FRAME_KEYS, 'chat')
+const QueueWarningsSlice = Zus.slice<State>()('layerItemStatuses', 'savedQueueWarnings', 'queue')
+const ConfigProblemsSlice = Zus.slice<State>()('listHost', 'settings')
+const QueueHeaderSlice = Zus.slice<State>()('queue', 'settings')
+
 export namespace Sel {
-	export function settings(s: State) {
-		return s.settings.saved
-	}
+	export const settings = SettingsSlice.select((s) => s.settings.saved)
 	// with no server the fallback is the catalog rather than the schema defaults: a dialog opened outside a server
 	// describes every layer that exists, not the ones a hypothetical vanilla server could load
-	export function settingsOrDefault(s: State | undefined) {
-		return s?.settings.saved ?? SETTINGS.catalogSettings()
-	}
+	export const settingsOrDefault = SettingsSlice.selectOptional((s) => s?.settings.saved ?? SETTINGS.catalogSettings())
 
 	const NO_RULES: readonly RRS.RepeatRuleConfig[] = []
 	// with no server, no repeat rules apply
-	export function repeatRulesOrNone(s: State | undefined) {
-		return s?.repeatRules ?? NO_RULES
-	}
+	export const repeatRulesOrNone = RepeatRulesSlice.selectOptional((s) => s?.repeatRules ?? NO_RULES)
 
-	export function playerSelection(s: State) {
-		return s.playerSelection
-	}
+	export const playerSelection = Slice.select((s) => s.playerSelection)
 	// memoized on the selection object, which setSelection replaces wholesale, so the Set stays reference-stable
-	export const selectedPlayerIds = RSel.createSelector([playerSelection], toSelectedIds)
-	export function showSpoilers(s: State) {
-		return s.showSpoilers
-	}
-	export function settledSelectedPlayerIds(s: State) {
-		return s.settledSelectedPlayerIds
-	}
-	export function selectedPlayerCount(s: State) {
-		return selectedPlayerIds(s).size
-	}
-	export function hasSelection(s: State) {
-		return selectedPlayerCount(s) > 0
-	}
-	export function teamsPanelIsReset(s: State) {
-		return TeamsPanelPrt.Sel.isReset(s) && !hasSelection(s)
-	}
+	export const selectedPlayerIds = Slice.createSelector([playerSelection], toSelectedIds)
+	export const showSpoilers = Slice.select((s) => s.showSpoilers)
+	export const settledSelectedPlayerIds = Slice.select((s) => s.settledSelectedPlayerIds)
+	export const selectedPlayerCount = Slice.select((s) => selectedPlayerIds(s).size)
+	export const hasSelection = Slice.select((s) => selectedPlayerCount(s) > 0)
+	export const teamsPanelIsReset = ResetSlice.select((s) => TeamsPanelPrt.Sel.isReset(s) && !hasSelection(s))
 
 	// mirrors the server's admin-target rule so the warn boxes can default their "notify admins" toggle to match
 	export function allTargetsAreAdmins(targets: Iterable<SM.PlayerId>) {
-		return (s: State) => targetsAreAdmins(targets, ChatPrt.Sel.chatState(s).players)
+		return ChatSlice.select((s) => targetsAreAdmins(targets, ChatPrt.Sel.chatState(s).players))
 	}
 
-	export const selectionIsAllAdmins = RSel.createSelector(
-		[selectedPlayerIds, (s: State) => ChatPrt.Sel.chatState(s).players],
+	export const selectionIsAllAdmins = SelectionChatSlice.createSelector(
+		[selectedPlayerIds, (s) => ChatPrt.Sel.chatState(s).players],
 		targetsAreAdmins,
 	)
 
@@ -206,14 +200,14 @@ export namespace Sel {
 	// Null means "nothing to warn about", which is also what an unloaded status set reports, so callers that must not
 	// skip a warning wait for current statuses first (see awaitCurrentStatuses).
 	export const queueWarnings = RSel.memoizeFactory((userDiscordId: bigint | undefined) =>
-		RSel.createDeepSelector(
+		QueueWarningsSlice.createDeepSelector(
 			[
-				(s: State) => s.layerItemStatuses?.warns,
-				(s: State) => s.savedQueueWarnings,
-				(s: State) => s.queue.layerList,
-				(s: State) => s.queue.mutations,
-				(s: State) => s.queue.isModified,
-				(s: State) => s.queue.rbSession,
+				(s) => s.layerItemStatuses?.warns,
+				(s) => s.savedQueueWarnings,
+				(s) => LayerQueuePrt.Sel.layerList(s),
+				(s) => LayerQueuePrt.Sel.mutations(s),
+				(s) => LayerQueuePrt.Sel.isModified(s),
+				(s) => s.queue.rbSession,
 			],
 			(warns, savedWarns, list, mutations, isModified, rbSession): LQY.QueueWarning[] | null => {
 				if (!warns || warns.length === 0 || !userDiscordId) return null
@@ -226,24 +220,23 @@ export namespace Sel {
 
 	const NO_ERRORS: F.NodeValidationError[] = []
 	// the filters of this server's configuration that cannot be applied, each with what the configuration uses it for
-	export const configProblemRows = RSel.createSelector(
+	export const configProblemRows = ConfigProblemsSlice.createSelector(
 		[
-			(_s: State, problems: FilterProblems) => problems.filters,
-			(s: State, problems: FilterProblems) =>
-				problems.installedMods[s.listHost.type === 'server' ? s.listHost.serverId : ''] ?? NO_ERRORS,
-			(s: State) => s.settings.saved.queue.mainPool,
+			(_s, problems: FilterProblems) => problems.filters,
+			(s, problems: FilterProblems) => problems.installedMods[s.listHost.type === 'server' ? s.listHost.serverId : ''] ?? NO_ERRORS,
+			(s) => s.settings.saved.queue.mainPool,
 		],
 		FPM.configProblemRows,
 	)
 
-	export const configProblemsTitle = RSel.createSelector([configProblemRows], (rows) => {
+	export const configProblemsTitle = ConfigProblemsSlice.createSelector([configProblemRows], (rows) => {
 		const filterCount = rows.filter((row) => row.filterId !== null).length
 		return filterCount > 0 ? F_Msgs.configProblemsTitle(filterCount) : F_Msgs.installedModsProblemsTitle()
 	})
 
 	// the counts and limits the queue header reads
-	export const queueHeader = RSel.createDeepSelector(
-		[(s: State) => s.queue.layerList, (s: State) => s.queue.mutations, (s: State) => s.queue.isModified, settings],
+	export const queueHeader = QueueHeaderSlice.createDeepSelector(
+		[(s) => LayerQueuePrt.Sel.layerList(s), (s) => LayerQueuePrt.Sel.mutations(s), (s) => LayerQueuePrt.Sel.isModified(s), settings],
 		(list, mutations, isModified, settings) => ({
 			isModified,
 			mutations,

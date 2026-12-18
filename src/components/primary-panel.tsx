@@ -3,6 +3,7 @@ import React from 'react'
 import { Card, CardHeader, CardTitle } from '@/components/ui/card'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import * as ChatPrt from '@/frame-partials/chat.partial'
+import * as LayerQueuePrt from '@/frame-partials/layer-queue.partial'
 import type * as SquadServerFrame from '@/frames/squad-server.frame'
 import { useStackWhenItFits } from '@/lib/use-stack-when-it-fits'
 import { cn } from '@/lib/utils'
@@ -96,7 +97,7 @@ function QueueCard({
 	onTouch?: () => void
 	ref?: React.RefObject<HTMLDivElement | null>
 }) {
-	const queueLength = Zus.useStore(stores.squadServer, (s) => s.queue.layerList.length)
+	const queueLength = Zus.useStore(stores.squadServer, LayerQueuePrt.Sel.queueLength)
 	return (
 		<Card ref={ref} role="region" aria-labelledby={titleId('queue')} onPointerDownCapture={onTouch} onFocusCapture={onTouch}>
 			<CardHeader>
@@ -207,7 +208,7 @@ function QueueTeamsTabs(props: { stores: SquadServerFrame.KeyProp; stacked?: boo
 	// dashboard route effect). tab switches persist and drive display without needing a presence entry.
 	const tab: PanelTab = Zus.useStore(ClientOnlySettings.Store, (s) => (s.primaryPanelTab === 'VIEWING_TEAMS' ? 'teams' : 'queue'))
 
-	const queueLength = Zus.useStore(props.stores.squadServer, (s) => s.queue.layerList.length)
+	const queueLength = Zus.useStore(props.stores.squadServer, LayerQueuePrt.Sel.queueLength)
 	const playerCount = Zus.useStore(props.stores.squadServer, (s) => ChatPrt.Sel.players(s).length)
 
 	const rootRef = React.useRef<HTMLDivElement>(null)

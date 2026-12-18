@@ -87,8 +87,8 @@ function RotationEditLoaded(props: { rotation: ROT.Rotation }) {
 
 	// leaving loses the user's edits to the shared draft and unsaved repeat rules, so it asks first, as the filter editor does
 	const [isEditing] = UPClient.useActivityState(UP.Trans.editingRotation(rotation.id))
-	const listModified = Zus.useStore(listHost, (s) => s.queue.isModified)
-	const rulesModified = Zus.useStore(repeatRulesetEditor, (s) => s.modified)
+	const listModified = Zus.useStore(listHost, LayerQueuePrt.Sel.isModified)
+	const rulesModified = Zus.useStore(repeatRulesetEditor, RepeatRulesetEditorFrame.Sel.modified)
 	const unsaved = (isEditing && listModified) || rulesModified
 	PageLeave.useBlocker({
 		enableBeforeUnload: unsaved,
@@ -274,7 +274,7 @@ function RotationTagsRow(props: { tags: string[]; disabled: boolean; onChange: (
 function ListSection(props: { listHost: RotationEditorFrame.Key; host: LL.ListHost; children: React.ReactNode }) {
 	const [, setIsEditing] = UPClient.useActivityState(UP.Trans.editingList(props.host))
 	const writeDenied = RbacClient.usePermsCheck(RBAC.getWritePermReqForList(props.host))
-	const layerCount = Zus.useStore(props.listHost, (s) => s.queue.layerList.length)
+	const layerCount = Zus.useStore(props.listHost, LayerQueuePrt.Sel.queueLength)
 	const [dragging, setDragging] = React.useState(false)
 	// dragenter and dragleave fire for every child the drag crosses, so the overlay shows while the count is above 0
 	const dragDepth = React.useRef(0)
@@ -397,8 +397,8 @@ function ListToolbar(props: { listHost: RotationEditorFrame.Key; host: LL.ListHo
 		Zus.useShallow(
 			(s) =>
 				[
-					s.queue.layerList.length,
-					s.queue.isModified,
+					LayerQueuePrt.Sel.queueLength(s),
+					LayerQueuePrt.Sel.isModified(s),
 					s.fixingRepeats,
 					s.view,
 					s.fullscreen,
@@ -421,7 +421,7 @@ function ListToolbar(props: { listHost: RotationEditorFrame.Key; host: LL.ListHo
 	const switchBlocked = problems > 0 ? tr.text(ROT_Msgs.switchViewBlocked(problems)) : false
 
 	const clear = () => {
-		const itemIds = Zus.getState(props.listHost).queue.layerList.map((item) => item.itemId)
+		const itemIds = LayerQueuePrt.Sel.layerList(Zus.getState(props.listHost)).map((item) => item.itemId)
 		void LayerQueuePrt.Actions.dispatch(queue, { op: 'clear', itemIds }, { undoToast: true })
 	}
 
@@ -632,7 +632,7 @@ function EditingControls(props: { listHost: RotationEditorFrame.Key; rotationId:
 	const [isEditing, setIsEditing] = UPClient.useActivityState(UP.Trans.editingRotation(props.rotationId))
 	const [isModified, committing] = Zus.useStore(
 		props.listHost,
-		Zus.useShallow((s) => [s.queue.isModified, s.queue.committing] as const),
+		Zus.useShallow((s) => [LayerQueuePrt.Sel.isModified(s), LayerQueuePrt.Sel.committing(s)] as const),
 	)
 	const editorCount = Zus.useStore(UPClient.Store, (s) => UPClient.Sel.listEditorUserIds(host)(s).size)
 	const writeDenied = RbacClient.usePermsCheck(RBAC.getWritePermReqForRotation(props.rotationId))
@@ -644,7 +644,7 @@ function EditingControls(props: { listHost: RotationEditorFrame.Key; rotationId:
 		await RotationEditorFrame.Actions.flushSource(props.listHost)
 		if (RotationEditorFrame.Sel.blockingProblemCount(Zus.getState(props.listHost)) > 0) return
 		const solo = UPClient.Sel.listEditorUserIds(host)(Zus.getState(UPClient.Store)).size <= 1
-		const modified = Zus.getState(props.listHost).queue.isModified
+		const modified = LayerQueuePrt.Sel.isModified(Zus.getState(props.listHost))
 		setIsEditing(false)
 		setForceSave(false)
 		if (modified && (solo || forceSave)) {
@@ -826,7 +826,7 @@ export function RotationNew(props: { listHost: RotationEditorFrame.Key }) {
 	const [detailsOpen, setDetailsOpen] = React.useState(true)
 	const [creating, setCreating] = React.useState(false)
 	const details = Zus.useStore(listHost, RotationEditorFrame.Sel.newDetails)
-	const layerCount = Zus.useStore(listHost, (s) => s.queue.layerList.length)
+	const layerCount = Zus.useStore(listHost, LayerQueuePrt.Sel.queueLength)
 	const singleColumn = Zus.useStore(listHost, (s) => s.view) === 'yaml'
 	const createDenied = RbacClient.usePermsCheck(RBAC.perm('rotations:create'))
 	const repeatRulesetEditorInput = React.useMemo(

@@ -1050,7 +1050,7 @@ export function RepeatRulesetPanel(props: {
 	const servers = Zus.useStore(SettingsClient.PublicSettingsStore, (s) => s?.servers)
 	const [saved, modified, conflict, saving] = Zus.useStore(
 		repeatRulesetEditor,
-		Zus.useShallow((s) => [s.saved, s.modified, s.conflict, s.saving] as const),
+		Zus.useShallow((s) => [s.saved, RepeatRulesetEditorFrame.Sel.modified(s), s.conflict, s.saving] as const),
 	)
 
 	const otherServers =

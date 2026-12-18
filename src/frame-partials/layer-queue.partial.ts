@@ -41,17 +41,8 @@ export type State = {
 	// user-attributed queue + layer-request ops that landed on the synced timeline, for transient
 	// presence-panel event text (both surface on the queue tab's presence panel)
 	presenceEvent$: Rx.Subject<UP.PresenceEvent>
-	committing: boolean
 	// this client's own edits. An entry holds the ops whose `revert` undoes or redoes it, in the order they were sent
 	undo: UNDO.Stack<UndoData>
-
-	// -------- derived properties --------
-	layerList: LL.List
-	mutations: ItemMut.Mutations
-	isModified: boolean
-	backburner: BB.BackburnerItem[]
-	savedBackburner: BB.BackburnerItem[]
-	backburnerModified: boolean
 }
 
 export type Args = FRM.SetupArgs<object, Store, Store>
@@ -138,15 +129,6 @@ export function initLayerQueue(args: Args, host: LL.ListHost) {
 		presenceEvent$,
 		undo: UNDO.empty(),
 
-		// derived
-		layerList: initRbSession.localState.list,
-		mutations: initRbSession.localState.mutations,
-		committing: false,
-		isModified: false,
-		backburner: initRbSession.localState.backburner,
-		savedBackburner: initRbSession.localState.savedBackburner,
-		backburnerModified: false,
-
 		handleServerUpdate(update) {
 			const prev = get().rbSession
 			const next = ODSM.Client.applyUpdate(prev, update, SLL.reducer, {
@@ -170,28 +152,6 @@ export function initLayerQueue(args: Args, host: LL.ListHost) {
 			if (next !== prev) set({ rbSession: next })
 		},
 	} satisfies State)
-
-	args.cleanup.push(
-		args.update$.subscribe(([state, prev]) => {
-			const queue = state.queue
-			const localState = queue.rbSession.localState
-			const prevLocalState = prev.queue.rbSession.localState
-			if (localState === prevLocalState) return
-
-			const updates: Partial<State> = {}
-			if (localState.saving !== queue.committing) updates.committing = localState.saving
-			if (localState.list !== queue.layerList) updates.layerList = localState.list
-			if (localState.mutations !== queue.mutations) updates.mutations = localState.mutations
-			if (localState.backburner !== queue.backburner) updates.backburner = localState.backburner
-			if (localState.savedBackburner !== queue.savedBackburner) updates.savedBackburner = localState.savedBackburner
-			const backburnerModified = SLL.hasBackburnerMutations(localState)
-			if (backburnerModified !== queue.backburnerModified) updates.backburnerModified = backburnerModified
-			// the backburner has its own editing session; queue modified-ness covers only the queue draft
-			const hasMutations = SLL.hasMutations(localState)
-			if (hasMutations !== queue.isModified) updates.isModified = hasMutations
-			if (Object.keys(updates).length > 0) set(updates)
-		}),
-	)
 
 	args.cleanup.push(watchOps(host).subscribe((update) => get().handleServerUpdate(update)))
 }
@@ -233,16 +193,24 @@ export type ItemState = {
 	isLocallyLast: boolean
 }
 
+export const Slice = Zus.slice<Store>()('queue')
+
 export namespace Sel {
+	const localState = Slice.select((store) => store.queue.rbSession.localState)
+	export const layerList = Slice.select((store) => localState(store).list)
+	export const queueLength = Slice.select((store) => layerList(store).length)
+	export const mutations = Slice.select((store) => localState(store).mutations)
+	export const undoEntry = Slice.select((store) => UNDO.peekUndo(store.queue.undo))
+	export const redoEntry = Slice.select((store) => UNDO.peekRedo(store.queue.undo))
+	export const committing = Slice.select((store) => localState(store).saving)
+	export const backburner = Slice.select((store) => localState(store).backburner)
+	export const savedBackburner = Slice.select((store) => localState(store).savedBackburner)
+
 	// per-item selectors kept across every queue a page shows. Each item ever added would otherwise keep its selectors
 	// for the life of the page
 	const QUEUE_ITEM_SELECTORS_MAX = 1000
 
-	export function layerList(store: Store) {
-		return store.queue.layerList
-	}
-
-	export const queueItemIds = RSel.createDeepSelector([layerList], (list) => list.map((item) => item.itemId))
+	export const queueItemIds = Slice.createListSelector([layerList], (list) => list.map((item) => item.itemId))
 
 	export type ItemEntry = {
 		index: LL.ItemIndex
@@ -257,7 +225,7 @@ export namespace Sel {
 	// full list, so a layerList mutation costs O(N) total rather than O(N^2) across all mounted rows.
 	// Ref-memoized only (no deep result check): layerList is copy-on-write, so its ref changes only on a real
 	// mutation, and the per-item selectors provide their own deep result stability.
-	const itemIndex = RSel.createSelector([layerList], (list): Map<LL.ItemId, ItemEntry> => {
+	const itemIndex = Slice.createSelector([layerList], (list): Map<LL.ItemId, ItemEntry> => {
 		const map = new Map<LL.ItemId, ItemEntry>()
 		const lastTopLevelIndex: LL.ItemIndex = { outerIndex: list.length - 1, innerIndex: null }
 		for (let outerIndex = 0; outerIndex < list.length; outerIndex++) {
@@ -292,13 +260,13 @@ export namespace Sel {
 	// mutation state is kept out of here (see itemState) so structural-only consumers don't re-render on mutation
 	// changes.
 	export const itemEntry = RSel.memoizeFactoryLru(
-		(itemId: string) => RSel.createDeepSelector([itemIndex], (index): ItemEntry | undefined => index.get(itemId)),
+		(itemId: string) => Slice.createDeepSelector([itemIndex], (index): ItemEntry | undefined => index.get(itemId)),
 		QUEUE_ITEM_SELECTORS_MAX,
 	)
 
 	export const itemState = RSel.memoizeFactoryLru(
 		(itemId: string) =>
-			RSel.createDeepSelector([itemIndex, mutations], (index, mutations): ItemState => {
+			Slice.createDeepSelector([itemIndex, mutations], (index, mutations): ItemState => {
 				const entry = index.get(itemId)
 				if (!entry) throw new Error(`Item not found: ${itemId}`)
 				return {
@@ -319,7 +287,7 @@ export namespace Sel {
 	// mutation it displays as
 	export const itemDisplay = RSel.memoizeFactoryLru(
 		(itemId: string) =>
-			RSel.createDeepSelector([itemEntry(itemId), itemState(itemId)], (entry, state): ItemDisplay => ({
+			Slice.createDeepSelector([itemEntry(itemId), itemState(itemId)], (entry, state): ItemDisplay => ({
 				...state,
 				parentItem: entry?.parentItem,
 				displayedMutation: ItemMut.getDisplayedMutation(state.mutationState),
@@ -331,13 +299,13 @@ export namespace Sel {
 	// memoized per argument set, so the row can subscribe to it directly
 	export const canInitiateVote = RSel.memoizeFactory(
 		(itemId: string, voterType: V.VoterType, voteState: Pick<V.VoteState | V.EndingVoteState, 'code'> | undefined, isModified: boolean) =>
-			RSel.createDeepSelector([layerList], (list) => V.canInitiateVote(itemId, list, voterType, voteState, isModified)),
+			Slice.createDeepSelector([layerList], (list) => V.canInitiateVote(itemId, list, voterType, voteState, isModified)),
 	)
 
 	// the parts of a vote item its config popover edits
 	export const voteItemConfig = RSel.memoizeFactoryLru(
 		(itemId: string) =>
-			RSel.createDeepSelector([itemEntry(itemId)], (entry) => {
+			Slice.createDeepSelector([itemEntry(itemId)], (entry) => {
 				const item = entry?.item
 				if (!item || !LL.isVoteItem(item)) return undefined
 				return { voteConfig: item.voteConfig, choices: item.choices.map((choice) => choice.layerId) }
@@ -345,47 +313,28 @@ export namespace Sel {
 		QUEUE_ITEM_SELECTORS_MAX,
 	)
 
-	export function mutations(store: Store) {
-		return store.queue.mutations
-	}
-	export function undoEntry(store: Store) {
-		return UNDO.peekUndo(store.queue.undo)
-	}
-	export function redoEntry(store: Store) {
-		return UNDO.peekRedo(store.queue.undo)
-	}
-	export function isModified(store: Store) {
-		return store.queue.isModified
-	}
-	export function committing(store: Store) {
-		return store.queue.committing
-	}
-	export function backburner(store: Store) {
-		return store.queue.backburner
-	}
-	export function backburnerModified(store: Store) {
-		return store.queue.backburnerModified
-	}
-	export function savedBackburner(store: Store) {
-		return store.queue.savedBackburner
-	}
+	// the queue draft only: the backburner has its own editing session
+	export const isModified = Slice.createSelector([mutations], ItemMut.hasMutations)
+	export const backburnerModified = Slice.createSelector([backburner, savedBackburner], (backburner, savedBackburner) =>
+		SLL.backburnerDiffers(backburner, savedBackburner),
+	)
 	export const backburnerItem = RSel.memoizeFactoryLru(
 		(itemId: string) =>
-			RSel.createDeepSelector([backburner], (items): BB.BackburnerItem | undefined => items.find((item) => item.itemId === itemId)),
+			Slice.createDeepSelector([backburner], (items): BB.BackburnerItem | undefined => items.find((item) => item.itemId === itemId)),
 		QUEUE_ITEM_SELECTORS_MAX,
 	)
-	const backburnerMutations = RSel.createDeepSelector([backburner, savedBackburner], (draft, saved): ItemMut.Mutations =>
+	const backburnerMutations = Slice.createDeepSelector([backburner, savedBackburner], (draft, saved): ItemMut.Mutations =>
 		BB.diffMutations(draft, saved),
 	)
 	export const backburnerItemMutation = RSel.memoizeFactoryLru(
 		(itemId: string) =>
-			RSel.createDeepSelector([backburnerMutations], (mutations): ItemMut.ItemMutationState =>
+			Slice.createDeepSelector([backburnerMutations], (mutations): ItemMut.ItemMutationState =>
 				ItemMut.toItemMutationState(mutations, itemId),
 			),
 		QUEUE_ITEM_SELECTORS_MAX,
 	)
 	export const backburnerItemDisplayedMutation = RSel.memoizeFactoryLru(
-		(itemId: string) => RSel.createSelector([backburnerItemMutation(itemId)], ItemMut.getDisplayedMutation),
+		(itemId: string) => Slice.createSelector([backburnerItemMutation(itemId)], ItemMut.getDisplayedMutation),
 		QUEUE_ITEM_SELECTORS_MAX,
 	)
 }
@@ -633,7 +582,7 @@ export namespace Actions {
 	}
 
 	export function combineBackburnerItems(stores: KeyProp, targetItemId: string, sourceItemId: string) {
-		const list = Zus.getState(stores.queue).queue.backburner
+		const list = Sel.backburner(Zus.getState(stores.queue))
 		const target = list.find((item) => item.itemId === targetItemId)
 		const source = list.find((item) => item.itemId === sourceItemId)
 		if (target && source) {

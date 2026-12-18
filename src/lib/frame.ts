@@ -1,8 +1,7 @@
 import * as React from 'react'
 
-import * as Gen from '@/lib/generator-utils'
 import type * as GCtx from '@/lib/generic-ctx'
-import * as Obj from '@/lib/object-utils'
+import type * as Obj from '@/lib/object-utils'
 import * as ReactUtils from '@/lib/react'
 import * as Zus from '@/lib/zustand'
 
@@ -109,6 +108,15 @@ type DirectInstanceKey = RawInstanceKey
 // instance's dispose) can remove it from the other side's set
 type ReleaseListener = { key: RawInstanceKey; run: () => void }
 
+// Instances are identified by their key's props other than frameId, which createKey builds from primitives. Props are
+// sorted so that key order does not matter.
+function identityOf(key: RawInstanceKey): string {
+	const props = Object.keys(key)
+		.filter((k) => k !== 'frameId')
+		.sort()
+	return JSON.stringify(props.map((k) => [k, key[k]]))
+}
+
 export class FrameManager {
 	constructor(private ctx: GCtx.Log) {}
 
@@ -116,6 +124,19 @@ export class FrameManager {
 	private keys = new WeakMap<RawInstanceKey, DirectInstanceKey>()
 	// only  direct instance keys in here
 	frameInstances = new Map<DirectInstanceKey, FrameInstance>()
+	// the direct key of each live instance, by frame and then by identityOf(key)
+	private directKeys = new Map<FrameId, Map<string, DirectInstanceKey>>()
+
+	private findDirectKey(key: RawInstanceKey): DirectInstanceKey | undefined {
+		return this.directKeys.get(key.frameId)?.get(identityOf(key))
+	}
+
+	private forget(directKey: DirectInstanceKey) {
+		this.frameInstances.delete(directKey)
+		const forFrame = this.directKeys.get(directKey.frameId)
+		forFrame?.delete(identityOf(directKey))
+		if (forFrame?.size === 0) this.directKeys.delete(directKey.frameId)
+	}
 
 	private frameMap = new Map<symbol, Frame<any>>()
 	private registry = new FinalizationRegistry<DirectInstanceKey>((directKey) => {
@@ -165,7 +186,7 @@ export class FrameManager {
 			return
 		}
 		this.dispose(instance)
-		this.frameInstances.delete(directKey)
+		this.forget(directKey)
 	}
 
 	// Runs `listener` once, just before `key` stops resolving: when the key is dropped or torn down, even if other
@@ -195,11 +216,11 @@ export class FrameManager {
 		this.releaseKey(key)
 		this.keys.delete(key)
 		this.registry.unregister(key)
-		const entry = Gen.find(this.frameInstances.entries(), ([k]) => Obj.deepEqual(k, key))
-		if (!entry) return
-		const [directKey, instance] = entry
+		const directKey = this.findDirectKey(key)
+		const instance = directKey && this.frameInstances.get(directKey)
+		if (!instance) return
 		this.dispose(instance)
-		this.frameInstances.delete(directKey)
+		this.forget(directKey)
 	}
 
 	// eagerly releases one key's reference to its instance; the instance is torn down only when this was the last
@@ -230,10 +251,11 @@ export class FrameManager {
 		const frameId = frame?.id ?? (frameIdOrFrame as FrameId)
 		if (!frame) throw new Error(`Frame ${frameId.toString()} not found`)
 		const key = frame.createKey(frameId, input)
-		const entry = Gen.find(this.frameInstances.entries(), ([k]) => Obj.deepEqual(key, k))
+		const existingKey = this.findDirectKey(key)
+		const existing = existingKey && this.frameInstances.get(existingKey)
 		let directKey: DirectInstanceKey
 		let instance: FrameInstance
-		if (!entry) {
+		if (!existing) {
 			if (!frame.canInitialize?.(input)) throw new Error(`Frame cannot initialize with input ${JSON.stringify(input)}`)
 			directKey = frame.createKey(frameId, input)
 			instance = {
@@ -256,6 +278,12 @@ export class FrameManager {
 			instance.get = () => this.frameInstances.get(directKey)!.store.getState()
 			instance.set = (update) => this.frameInstances.get(directKey)!.store.setState(update)
 			this.frameInstances.set(directKey, instance)
+			let forFrame = this.directKeys.get(frameId)
+			if (!forFrame) {
+				forFrame = new Map()
+				this.directKeys.set(frameId, forFrame)
+			}
+			forFrame.set(identityOf(directKey), directKey)
 			// register before setup so key-based access (e.g. Actions) works from within setup itself
 			this.keys.set(directKey, directKey)
 
@@ -273,7 +301,8 @@ export class FrameManager {
 				key: directKey as InstanceKeyOfState<T['state']>,
 			})
 		} else {
-			;[directKey, instance] = entry
+			directKey = existingKey!
+			instance = existing
 			instance.lastUsed = Date.now()
 		}
 		this.keys.set(key, directKey)
@@ -288,8 +317,8 @@ export class FrameManager {
 	// the state of the live instance for this input, without taking a reference to it
 	peekState<T extends FrameTypes>(frame: Frame<T>, input: T['input']): T['state'] | undefined {
 		const key = frame.createKey(frame.id, input)
-		const entry = Gen.find(this.frameInstances.entries(), ([k]) => Obj.deepEqual(key, k))
-		return entry?.[1].store.getState() as T['state'] | undefined
+		const directKey = this.findDirectKey(key)
+		return (directKey && this.frameInstances.get(directKey))?.store.getState() as T['state'] | undefined
 	}
 
 	// will only resolve keys known to the frame manager

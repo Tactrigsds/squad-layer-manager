@@ -4,7 +4,6 @@
 import * as LayerQueuePrt from '@/frame-partials/layer-queue.partial'
 import type * as FRM from '@/lib/frame'
 import { createId } from '@/lib/id'
-import * as RSel from '@/lib/reselect'
 import * as Rx from '@/lib/rxjs'
 import { toast } from '@/lib/toast'
 import { assertNever } from '@/lib/type-guards'
@@ -103,42 +102,47 @@ export function initStatuses(args: FRM.SetupArgs<object, Store, Store>) {
 
 const NO_RULES: RRS.RepeatRuleConfig[] = []
 
+const HOST_KEYS = [
+	'listHost',
+	'layerItemsState',
+	'layerItemStatuses',
+	'layerItemStatusesFor',
+	'repeatRules',
+	'settings',
+	'savedQueueWarnings',
+	'fixingRepeats',
+] as const
+// the host's own keys
+export const Slice = Zus.slice<Store>()(...HOST_KEYS)
+const WithQueueSlice = Zus.slice<Store>()(...HOST_KEYS, 'queue')
+
 export namespace Sel {
-	export function host(state: Store) {
-		return state.listHost
-	}
-	export function settings(state: Store) {
-		return state.settings.saved
-	}
+	export const host = Slice.select((state) => state.listHost)
+	export const settings = Slice.select((state) => state.settings.saved)
 	// with no list host the fallback is the catalog rather than the schema defaults: a dialog opened outside one
 	// describes every layer that exists, not the ones a hypothetical vanilla server could load
-	export function settingsOrDefault(state: Store | undefined) {
-		return state?.settings.saved ?? SETTINGS.catalogSettings()
-	}
+	export const settingsOrDefault = Slice.selectOptional((state) => state?.settings.saved ?? SETTINGS.catalogSettings())
 	// with no list host, no repeat rules apply
-	export function repeatRulesOrNone(state: Store | undefined) {
-		return state?.repeatRules ?? NO_RULES
-	}
+	export const repeatRulesOrNone = Slice.selectOptional((state) => state?.repeatRules ?? NO_RULES)
 	// the team parity and queue offset the first of a batch of items takes when added at the start or the end of the
 	// list, so a preview can show those items the way the list will
-	export const insertionPoint = (position: 'start' | 'end') => (state: Store) => {
-		const { layerItems, firstLayerItemParity } = state.layerItemsState
-		const list = LayerQueuePrt.Sel.layerList(state)
-		const anchor = position === 'start' ? list[0] : undefined
-		const anchorIndex = anchor ? layerItems.findIndex((item) => item.itemId === anchor.itemId) : -1
-		const layerItemIndex = anchorIndex === -1 ? layerItems.length : anchorIndex
-		return { parity: firstLayerItemParity + layerItemIndex, queueOffset: position === 'start' ? 0 : list.length }
-	}
-	export function serverId(state: Store): string | undefined {
-		return state.listHost.type === 'server' ? state.listHost.serverId : undefined
-	}
+	export const insertionPoint = (position: 'start' | 'end') =>
+		WithQueueSlice.select((state) => {
+			const { layerItems, firstLayerItemParity } = state.layerItemsState
+			const list = LayerQueuePrt.Sel.layerList(state)
+			const anchor = position === 'start' ? list[0] : undefined
+			const anchorIndex = anchor ? layerItems.findIndex((item) => item.itemId === anchor.itemId) : -1
+			const layerItemIndex = anchorIndex === -1 ? layerItems.length : anchorIndex
+			return { parity: firstLayerItemParity + layerItemIndex, queueOffset: position === 'start' ? 0 : list.length }
+		})
+	export const serverId = Slice.select((state): string | undefined =>
+		state.listHost.type === 'server' ? state.listHost.serverId : undefined,
+	)
 
 	const NO_PROBLEMS: LQY.ConstraintProblem[] = []
 	// the constraints the item statuses were computed without, because their filters cannot be applied
-	function statusProblems(state: Store | undefined) {
-		return state?.layerItemStatuses?.problems ?? NO_PROBLEMS
-	}
-	export const statusProblemLines = RSel.createSelector([statusProblems], (problems) => FPM.problemLines(FPM.skippedProblems(problems)))
+	const statusProblems = Slice.selectOptional((state) => state?.layerItemStatuses?.problems ?? NO_PROBLEMS)
+	export const statusProblemLines = Slice.createSelector([statusProblems], (problems) => FPM.problemLines(FPM.skippedProblems(problems)))
 }
 
 export function statusesAreCurrent(state: Store) {
@@ -209,7 +213,7 @@ export namespace Actions {
 				noSwapTags: layerTags.filter((tag) => tag.preventSwaps).map((tag) => tag.id),
 				poolConstraints: SETTINGS.getPoolMembershipConstraints(settings),
 				// another editor is working on these
-				pinnedItemIds: state.queue.layerList
+				pinnedItemIds: LayerQueuePrt.Sel.layerList(state)
 					.map((item) => item.itemId)
 					.filter((itemId) => UPClient.Sel.isSllItemLocked(itemId)(presence)),
 			})
@@ -236,7 +240,7 @@ export namespace Actions {
 
 			const queue = { queue: stores.listHost }
 			const undo: LayerQueuePrt.Actions.DispatchOpts = { undoGroup: `fix-repeats:${createId(8)}` }
-			const current = s.getState().queue.layerList.map((item) => item.itemId)
+			const current = LayerQueuePrt.Sel.layerList(s.getState()).map((item) => item.itemId)
 			const moves = LL.movesToOrder(current, res.order as LL.ItemId[])
 			for (const itemId of res.swapped) {
 				if (!(await LayerQueuePrt.Actions.dispatch(queue, { op: 'swap-factions', itemId: itemId as LL.ItemId }, undo))) return

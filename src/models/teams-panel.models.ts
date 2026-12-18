@@ -1,6 +1,7 @@
 import * as ChatPrt from '@/frame-partials/chat.partial'
 import * as Obj from '@/lib/object-utils'
 import * as RSel from '@/lib/reselect'
+import * as Zus from '@/lib/zustand'
 import * as BM from '@/models/battlemetrics.models'
 import type * as CHAT from '@/models/chat.models'
 import type * as MH from '@/models/match-history.models'
@@ -17,40 +18,26 @@ export type EnrichedPlayer = SM.Player & {
 	roleName: string
 }
 
-type Enrichment = {
-	profile: BM.PlayerFlagsAndProfile | undefined
-	group: string | undefined
-	stats: CHAT.PlayerStats | undefined
-	inAdminCam: boolean
-	enriched: EnrichedPlayer
-}
-
 // One enriched object per roster entry, reused while its inputs are unchanged, so the teams panel's memoized rows
 // skip every player a kill or a chat message did not touch.
-const enrichments = new WeakMap<SM.Player, Enrichment>()
-
-function enrich(
-	player: SM.Player,
-	profile: BM.PlayerFlagsAndProfile | undefined,
-	group: string | undefined,
-	stats: CHAT.PlayerStats | undefined,
-	inAdminCam: boolean,
-): EnrichedPlayer {
-	const cached = enrichments.get(player)
-	if (cached && cached.profile === profile && cached.group === group && cached.stats === stats && cached.inAdminCam === inAdminCam) {
-		return cached.enriched
-	}
-	const enriched: EnrichedPlayer = {
+const enrich = RSel.memoizeEach(
+	(
+		player: SM.Player,
+		profile: BM.PlayerFlagsAndProfile | undefined,
+		group: string | undefined,
+		stats: CHAT.PlayerStats | undefined,
+		inAdminCam: boolean,
+	): EnrichedPlayer => ({
 		...player,
 		bmProfile: profile ? Obj.omit(profile, ['playerIds']) : undefined,
 		group,
 		stats,
 		inAdminCam,
 		roleName: SM.toDedupedRoleName(player.role),
-	}
-	enrichments.set(player, { profile, group, stats, inAdminCam, enriched })
-	return enriched
-}
+	}),
+)
+
+const Slice = Zus.slice<ChatPrt.Store>()('chat')
 
 export namespace Sel {
 	type Inputs = [
@@ -62,7 +49,7 @@ export namespace Sel {
 	]
 	// Enriched players across both teams. Shared by call sites that need the whole roster (e.g. the
 	// group/selection actions) so the enrichment logic lives in one place.
-	export const allEnrichedPlayers = RSel.createDeepSelector(
+	export const allEnrichedPlayers = Slice.createListSelector(
 		[(...args: Inputs) => playersForTeam('A')(...args), (...args: Inputs) => playersForTeam('B')(...args)],
 		(a, b) => [...a, ...b],
 	)
@@ -74,7 +61,7 @@ export namespace Sel {
 
 	// apart from playersForTeam so that a kill, which changes only the stats, does not resolve every group again
 	const groupsForTeam = RSel.memoizeFactory((teamId: MH.NormedTeamId | SM.TeamId) =>
-		RSel.createSelector(
+		Slice.createSelector(
 			[
 				teamRoster(teamId),
 				(...[, , bmData]: Inputs) => bmData,
@@ -101,7 +88,7 @@ export namespace Sel {
 	)
 
 	export const playersForTeam = RSel.memoizeFactory((teamId: MH.NormedTeamId | SM.TeamId) =>
-		RSel.createDeepSelector(
+		Slice.createListSelector(
 			[
 				teamRoster(teamId),
 				groupsForTeam(teamId),

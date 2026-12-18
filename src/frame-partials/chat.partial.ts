@@ -143,44 +143,37 @@ function isLifecycleEvent(event: CHAT.Event | CHAT.LifecycleEvent): event is CHA
 	}
 }
 
-export namespace Sel {
-	export function chatState(store: Store) {
-		return store.chat.chatState.interpolatedState
-	}
-	export function chatEvents(store: Store) {
-		return store.chat.chatState.eventBuffer
-	}
-	export function secondaryFilterState(store: Store) {
-		return store.chat.secondaryFilterState
-	}
-	export function selectedOnly(store: Store) {
-		return store.chat.selectedOnly
-	}
-	export function selectedMatchOrdinal(store: Store) {
-		return store.chat.selectedMatchOrdinal
-	}
-	export function historicalView(store: Store) {
-		return store.chat.historicalView
-	}
-	// the match the dashboard is showing: the live one, or the historical one picked out of recent matches
-	export function displayMatch(store: Store, currentMatch: MH.MatchDetails | undefined, recentMatches: readonly MH.MatchDetails[]) {
-		const ordinal = selectedMatchOrdinal(store)
-		if (ordinal === null) return currentMatch
-		return recentMatches.find((m) => m.ordinal === ordinal)
-	}
+export const Slice = Zus.slice<Store>()('chat')
 
-	const currentMatchArg = (_store: Store, currentMatch: MH.MatchDetails | undefined) => currentMatch
+export namespace Sel {
+	export const chatState = Slice.select((store) => store.chat.chatState.interpolatedState)
+	export const chatEvents = Slice.select((store) => store.chat.chatState.eventBuffer)
+	export const secondaryFilterState = Slice.select((store) => store.chat.secondaryFilterState)
+	export const selectedOnly = Slice.select((store) => store.chat.selectedOnly)
+	export const selectedMatchOrdinal = Slice.select((store) => store.chat.selectedMatchOrdinal)
+	export const historicalView = Slice.select((store) => store.chat.historicalView)
+
+	// the match the dashboard is showing: the live one, or the historical one picked out of recent matches
+	export const displayMatch = Slice.select(
+		(store, currentMatch: MH.MatchDetails | undefined, recentMatches: readonly MH.MatchDetails[]) => {
+			const ordinal = selectedMatchOrdinal(store)
+			if (ordinal === null) return currentMatch
+			return recentMatches.find((m) => m.ordinal === ordinal)
+		},
+	)
+
+	const currentMatchArg = Slice.select((_store, currentMatch: MH.MatchDetails | undefined) => currentMatch)
 
 	// The interpolated state keys players and squads by id, since that is what the event pipeline looks them up by.
 	// The UI wants lists, so they are materialized here, once per interpolated-state change rather than per read.
-	export const players = RSel.createSelector([(store: Store) => chatState(store).players], (players) => [...players.values()])
+	export const players = Slice.createSelector([(store: Store) => chatState(store).players], (players) => [...players.values()])
 	// sorted here because this is the only place the order is wanted: the teams panel's squad filter lists them
-	export const squads = RSel.createSelector([(store: Store) => chatState(store).squads], (squads) =>
+	export const squads = Slice.createSelector([(store: Store) => chatState(store).squads], (squads) =>
 		[...squads.values()].sort((a, b) => a.squadId - b.squadId),
 	)
 
 	export const playersForTeam = RSel.memoizeFactory((maybeNormedTeamId: MH.NormedTeamId | SM.TeamId) =>
-		RSel.createDeepSelector([players, currentMatchArg], (players, currentMatch): SM.Player[] => {
+		Slice.createListSelector([players, currentMatchArg], (players, currentMatch): SM.Player[] => {
 			if (!currentMatch) return []
 			const teamId = MH.getDenormedTeamId(maybeNormedTeamId, currentMatch.ordinal)
 			return players.filter((p) => p.teamId === teamId)
@@ -190,33 +183,33 @@ export namespace Sel {
 	// the live roster entry, i.e. only resolves while the player is connected. Callers that just need to put a name or
 	// an id on screen want recentPlayer instead; this one's emptiness is also read as "is offline".
 	export function player(playerId: SM.PlayerId) {
-		return (store: Store) => chatState(store).players.get(playerId)
+		return Slice.select((store) => chatState(store).players.get(playerId))
 	}
 
-	export const recentPlayers = RSel.createSelector([(store: Store) => chatState(store).recentPlayers], (recent) => [...recent.values()])
+	export const recentPlayers = Slice.createSelector([(store: Store) => chatState(store).recentPlayers], (recent) => [...recent.values()])
 
 	// resolves anyone who has taken part in the current match, connected or not
 	export function recentPlayer(playerId: SM.PlayerId) {
-		return (store: Store) => CHAT.InterpolableState.findRecentPlayer(chatState(store), playerId)
+		return Slice.select((store) => CHAT.InterpolableState.findRecentPlayer(chatState(store), playerId))
 	}
 
-	export const recentSquads = RSel.createSelector([(store: Store) => chatState(store).recentSquads], (recent) => [...recent.values()])
+	export const recentSquads = Slice.createSelector([(store: Store) => chatState(store).recentSquads], (recent) => [...recent.values()])
 
 	// resolves any squad instance from the current match, disbanded or not. Its emptiness is not a "disbanded" test --
 	// use squads/squad for that.
 	export function recentSquad(uniqueSquadId: number) {
-		return (store: Store) => CHAT.InterpolableState.findRecentSquad(chatState(store), uniqueSquadId)
+		return Slice.select((store) => CHAT.InterpolableState.findRecentSquad(chatState(store), uniqueSquadId))
 	}
 
 	export const squadsForTeam = RSel.memoizeFactory((maybeNormedTeamId: MH.NormedTeamId | SM.TeamId) =>
-		RSel.createDeepSelector([squads, currentMatchArg], (squads, currentMatch): SM.UniqueSquad[] => {
+		Slice.createListSelector([squads, currentMatchArg], (squads, currentMatch): SM.UniqueSquad[] => {
 			if (!currentMatch) return []
 			const teamId = MH.getDenormedTeamId(maybeNormedTeamId, currentMatch.ordinal)
 			return squads.filter((s) => s.teamId === teamId)
 		}),
 	)
 	export const teamPlayerCount = RSel.memoizeFactory((maybeNormedTeamId: MH.NormedTeamId | SM.TeamId) =>
-		RSel.createSelector([(store: Store) => chatState(store).players, currentMatchArg], (players, currentMatch) => {
+		Slice.createSelector([(store: Store) => chatState(store).players, currentMatchArg], (players, currentMatch) => {
 			if (!currentMatch) return 0
 			const teamId = MH.getDenormedTeamId(maybeNormedTeamId, currentMatch.ordinal)
 			let count = 0
@@ -228,31 +221,32 @@ export namespace Sel {
 	)
 	// true when SLM (re)started mid-match: a fresh RCON connection (reconnected === false) within the current
 	// match means we missed the events preceding the restart, so per-player combat stats are incomplete.
-	export function statsMayBeInaccurate(store: Store, currentMatch: MH.MatchDetails | undefined): boolean {
-		return !!currentMatch && store.chat.chatState.freshConnectionMatchId === currentMatch.historyEntryId
-	}
+	export const statsMayBeInaccurate = Slice.select(
+		(store, currentMatch: MH.MatchDetails | undefined): boolean =>
+			!!currentMatch && store.chat.chatState.freshConnectionMatchId === currentMatch.historyEntryId,
+	)
 
 	// The current match's entries involving one player, for a details window. Each call makes a selector with a cache
 	// of its own, which scans only the entries added since it last ran.
 	export function playerFeedEvents(playerId: SM.PlayerId) {
 		const filter = CHAT.createBufferFilter()
-		return (store: Store, currentMatch: MH.MatchDetails | undefined): CHAT.EventEnriched[] => {
+		return Slice.select((store, currentMatch: MH.MatchDetails | undefined): CHAT.EventEnriched[] => {
 			const matchId = currentMatch?.historyEntryId
 			if (matchId === undefined) return NO_EVENTS
 			return filter(store.chat.chatState, (e) => e.matchId === matchId && (e.type === 'NEW_GAME' || CHAT.hasAssocPlayer(e, playerId)), [
 				matchId,
 			])
-		}
+		})
 	}
 
 	// The current match's entries for one squad instance, for a details window. See playerFeedEvents.
 	export function squadFeedEvents(uniqueSquadId: number) {
 		const filter = CHAT.createBufferFilter()
-		return (store: Store, currentMatch: MH.MatchDetails | undefined): CHAT.EventEnriched[] => {
+		return Slice.select((store, currentMatch: MH.MatchDetails | undefined): CHAT.EventEnriched[] => {
 			const matchId = currentMatch?.historyEntryId
 			if (matchId === undefined) return NO_EVENTS
 			return filter(store.chat.chatState, (e) => e.matchId === matchId && CHAT.isSquadFeedEvent(e, uniqueSquadId, false), [matchId])
-		}
+		})
 	}
 }
 

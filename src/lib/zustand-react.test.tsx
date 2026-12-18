@@ -521,3 +521,75 @@ describe('useStore shared selections', () => {
 		expect(active()).toBe(0)
 	})
 })
+
+describe('useStore with slice selectors', () => {
+	type Wide = { a: { n: number }; b: { n: number }; c: number }
+	const createWide = () => Zus.createStore<Wide>(() => ({ a: { n: 0 }, b: { n: 0 }, c: 0 }))
+	const ASlice = Zus.slice<Wide>()('a')
+
+	it('runs only when one of its keys changes', () => {
+		const store = createWide()
+		const run = vi.fn((s: Pick<Wide, 'a'>) => s.a.n)
+		const sel = ASlice.select(run)
+		const { result } = renderHook(() => Zus.useStore(store, sel))
+		expect(result.current).toBe(0)
+		const runs = run.mock.calls.length
+		act(() => store.setState({ b: { n: 1 }, c: 1 }))
+		expect(run.mock.calls.length).toBe(runs)
+		act(() => store.setState({ a: { n: 2 } }))
+		expect(result.current).toBe(2)
+		expect(run.mock.calls.length).toBe(runs + 1)
+	})
+
+	it('spans several keys, and runs once when they change together', () => {
+		const store = createWide()
+		const run = vi.fn((s: Pick<Wide, 'a' | 'b'>) => s.a.n + s.b.n)
+		const sel = Zus.slice<Wide>()('a', 'b').select(run)
+		const { result } = renderHook(() => Zus.useStore(store, sel))
+		const runs = run.mock.calls.length
+		act(() => store.setState({ a: { n: 1 }, b: { n: 2 } }))
+		expect(result.current).toBe(3)
+		expect(run.mock.calls.length).toBe(runs + 1)
+		act(() => store.setState({ c: 5 }))
+		expect(run.mock.calls.length).toBe(runs + 1)
+	})
+
+	it('composes through createSelector and keeps the slice keys', () => {
+		const store = createWide()
+		const inner = ASlice.select((s) => s.a)
+		const outer = ASlice.createSelector([inner], (a) => a.n * 10)
+		const { result } = renderHook(() => Zus.useStore(store, outer))
+		act(() => store.setState({ c: 1 }))
+		act(() => store.setState({ a: { n: 3 } }))
+		expect(result.current).toBe(30)
+	})
+
+	it('rejects a read outside its keys in development', () => {
+		const store = createWide()
+		const sel = ASlice.select((s) => (s as unknown as Wide).c)
+		expect(() => Zus.getState(store, sel)).not.toThrow()
+		vi.spyOn(console, 'error').mockImplementation(() => {})
+		expect(() => renderHook(() => Zus.useStore(store, sel))).toThrow(/not one of its keys/)
+	})
+
+	it('watches the other sources of a slice selector whole', () => {
+		const store = createWide()
+		const other = createStore()
+		const sel = ASlice.select((s, o: State) => s.a.n + o.count)
+		const { result } = renderHook(() => Zus.useStore(store, other, sel))
+		act(() => other.setState({ count: 4 }))
+		expect(result.current).toBe(4)
+	})
+
+	it('keeps a source listed twice subscribed for both uses', async () => {
+		const store = createWide()
+		const sel = ASlice.select((s, whole: Wide) => s.a.n + whole.c)
+		const { result, unmount } = renderHook(() => Zus.useStore(store, store, sel))
+		act(() => store.setState({ c: 2 }))
+		expect(result.current).toBe(2)
+		act(() => store.setState({ a: { n: 1 } }))
+		expect(result.current).toBe(3)
+		unmount()
+		await Promise.resolve()
+	})
+})

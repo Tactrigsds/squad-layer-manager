@@ -2,6 +2,7 @@ import type * as ServerSettingsPrt from '@/frame-partials/server-settings.partia
 import type * as FRM from '@/lib/frame'
 import { createId } from '@/lib/id'
 import * as Obj from '@/lib/object-utils'
+import * as RSel from '@/lib/reselect'
 import * as Rx from '@/lib/rxjs'
 import { toast } from '@/lib/toast'
 import { assertNever } from '@/lib/type-guards'
@@ -48,7 +49,6 @@ export type Store = {
 	// the saved rules the draft started from, which is what `modified` and `conflict` compare against
 	baseline: readonly RRS.RepeatRuleConfig[]
 	draft: RRS.RepeatRuleConfig[]
-	modified: boolean
 	conflict: boolean
 	saving: boolean
 	// bumped whenever the draft is replaced wholesale, so uncontrolled inputs re-seed
@@ -99,7 +99,6 @@ function setup(args: FRM.SetupArgs<Input, Store>) {
 		saved: undefined,
 		baseline: NO_RULES,
 		draft: [],
-		modified: false,
 		conflict: false,
 		saving: false,
 		resetKey: 0,
@@ -113,28 +112,19 @@ function setup(args: FRM.SetupArgs<Input, Store>) {
 			const state = args.get()
 			const saved = RRS.find(rulesets, repeatRulesetId)
 			const savedRules = saved?.rules ?? NO_RULES
-			if (repeatRulesetId !== state.repeatRulesetId || !state.modified) {
+			if (repeatRulesetId !== state.repeatRulesetId || !Sel.modified(state)) {
 				if (repeatRulesetId === state.repeatRulesetId && Obj.deepEqual(savedRules, state.baseline) && saved === state.saved) return
 				args.set({
 					repeatRulesetId,
 					saved,
 					baseline: savedRules,
 					draft: [...savedRules],
-					modified: false,
 					conflict: false,
 					resetKey: state.resetKey + 1,
 				})
 				return
 			}
 			args.set({ saved, conflict: !Obj.deepEqual(savedRules, state.baseline) })
-		}),
-	)
-
-	args.cleanup.push(
-		args.update$.subscribe(([state, prev]) => {
-			if (state.draft === prev.draft && state.baseline === prev.baseline) return
-			const modified = !Obj.deepEqual(state.draft, state.baseline)
-			if (modified !== state.modified) args.set({ modified })
 		}),
 	)
 }
@@ -149,6 +139,10 @@ export namespace Sel {
 	export function draft(state: Store) {
 		return state.draft
 	}
+	export const modified = RSel.createSelector(
+		[draft, (state: Store) => state.baseline],
+		(draft, baseline) => !Obj.deepEqual(draft, baseline),
+	)
 }
 
 export namespace Actions {
@@ -204,8 +198,9 @@ export namespace Actions {
 	// alongside its own changes can tell whether to go on.
 	export async function save(stores: KeyProp): Promise<boolean> {
 		const s = store(stores)
-		const { saved, draft, modified } = s.getState()
-		if (!modified) return true
+		const state = s.getState()
+		const { saved, draft } = state
+		if (!Sel.modified(state)) return true
 		if (!saved) return false
 		s.setState({ saving: true })
 		try {

@@ -4,6 +4,7 @@ import React from 'react'
 import { Card } from '@/components/ui/card'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import * as ChatPrt from '@/frame-partials/chat.partial'
+import * as LayerQueuePrt from '@/frame-partials/layer-queue.partial'
 import type * as SquadServerFrame from '@/frames/squad-server.frame'
 import * as Zus from '@/lib/zustand'
 import * as APP_Msgs from '@/messages/app.messages'
@@ -38,7 +39,7 @@ export default function PhoneDashboard(props: { stores: SquadServerFrame.KeyProp
 	const [visited, setVisited] = React.useState<Screen[]>([screen])
 	if (!visited.includes(screen)) setVisited([...visited, screen])
 	const show = (s: Screen) => (screen === s ? undefined : { display: 'none' })
-	const queueLength = Zus.useStore(props.stores.squadServer, (s) => s.queue.layerList.length)
+	const queueLength = Zus.useStore(props.stores.squadServer, LayerQueuePrt.Sel.queueLength)
 	const playerCount = Zus.useStore(props.stores.squadServer, (s) => ChatPrt.Sel.players(s).length)
 	const serverId = props.stores.squadServer.serverId
 	const badges: Partial<Record<Screen, number>> = { queue: queueLength, teams: playerCount }

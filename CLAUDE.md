@@ -305,6 +305,13 @@ beside it.
 
 Use the established `Sel` namespace convention for selectors.
 
+Build a selector over a frame's store from a slice its own module declares with `Zus.slice`, naming every key the
+selector reads (`Slice.select`, `Slice.createSelector`). A plain function over the whole store re-runs on every set to the frame. Frames and partials
+import each other in cycles, so a module never builds a slice from another module's `Slice`, and reads another
+module's selectors at load time only inside a lambda.
+Do not deep-compare a list of rows: keep the rows stable with `RSel.memoizeEach` and use `createListSelector`
+(docs/developers/architecture.md, "Sel and Actions").
+
 Handle user actions at the top level, in a function in the relevant system or frame's `Actions` namespace. Avoid
 closing over or passing state from the component body to the action handler, unless it is indirect state like a
 store or another variant of `Zus.AnyInput`.

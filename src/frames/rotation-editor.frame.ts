@@ -147,7 +147,7 @@ export const frame: Frame = frameManager.createFrame<Types>({
 
 		const state$ = Zus.toObservable(args.key, true)
 		const list$ = state$.pipe(
-			Rx.map(([state]) => state.queue.layerList),
+			Rx.map(([state]) => LayerQueuePrt.Sel.layerList(state)),
 			Rx.distinctUntilChanged(),
 		)
 		args.cleanup.push(list$.subscribe((list) => args.set({ layerItemsState: LQY.resolveLayerItemsState(list, []) })))
@@ -233,7 +233,7 @@ function writtenSource(prev: Source, text: string): Source {
 function syncSourceFromList(key: StateKey) {
 	const state = Zus.getState(key)
 	if (state.view === 'builder' || !rfmt) return
-	const text = rfmt.serialize(state.queue.layerList, state.view, configuredTags())
+	const text = rfmt.serialize(LayerQueuePrt.Sel.layerList(state), state.view, configuredTags())
 	const runtime = runtimeOf(key)
 	if (text === runtime.synced) return
 	if (state.source.edited && (runtime.pendingEdit || problemCount(state.source.analysis) > 0)) return
@@ -312,7 +312,7 @@ async function analyzeAndApplyUnsafe(key: StateKey, text: string) {
 				assertNever(choice)
 		}
 	}
-	const list = Zus.getState(key).queue.layerList
+	const list = LayerQueuePrt.Sel.layerList(Zus.getState(key))
 	const items = mod.carryOver(list, mod.toNewItems(parsed, mapping))
 	const unknownSource: LL.Source = { type: 'unknown' }
 	const next = mod.serialize(
@@ -337,7 +337,7 @@ export namespace Actions {
 		await flushSource(key)
 		const state = Zus.getState(key)
 		if (!state.newDetails) return false
-		return await RotationClient.Actions.create({ ...state.newDetails, items: state.queue.layerList })
+		return await RotationClient.Actions.create({ ...state.newDetails, items: LayerQueuePrt.Sel.layerList(state) })
 	}
 
 	// Shows the draft as text in `view`, or as the list. Leaving text that cannot be applied is refused, since what it
@@ -353,7 +353,7 @@ export namespace Actions {
 			return
 		}
 		const mod = await loadRfmt()
-		const text = mod.serialize(Zus.getState(key).queue.layerList, view, configuredTags())
+		const text = mod.serialize(LayerQueuePrt.Sel.layerList(Zus.getState(key)), view, configuredTags())
 		runtimeOf(key).synced = text
 		store(key).setState({ view, source: writtenSource(Zus.getState(key).source, text) })
 		void analyzeAndApply(key, text)
@@ -384,7 +384,7 @@ export namespace Actions {
 	// Offers a file's items to the draft. An empty draft takes them right away, and otherwise they wait on placeOpenedFile.
 	export async function openFile(key: StateKey, file: File) {
 		const text = await file.text()
-		if (Zus.getState(key).queue.layerList.length === 0) {
+		if (LayerQueuePrt.Sel.layerList(Zus.getState(key)).length === 0) {
 			await loadSource(key, text, 'replace')
 			return
 		}
@@ -412,7 +412,8 @@ export namespace Actions {
 			toast.error(tr.text(ROT_Msgs.switchViewBlocked(blockingProblems(state.source))))
 			return
 		}
-		const current = state.view === format ? state.source.text : mod.serialize(state.queue.layerList, format, configuredTags())
+		const current =
+			state.view === format ? state.source.text : mod.serialize(LayerQueuePrt.Sel.layerList(state), format, configuredTags())
 		let text: string
 		switch (placement) {
 			case 'replace':
@@ -470,7 +471,7 @@ async function exportText(key: StateKey, format: RFMT.Format): Promise<string> {
 	const state = Zus.getState(key)
 	if (state.view === format) return state.source.text
 	const mod = await loadRfmt()
-	return mod.serialize(state.queue.layerList, format, configuredTags())
+	return mod.serialize(LayerQueuePrt.Sel.layerList(state), format, configuredTags())
 }
 
 function joinText(first: string, second: string): string {

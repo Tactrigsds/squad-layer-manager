@@ -22,14 +22,11 @@ export type KeyProp = { settings: Key }
 export type SettingsPartial = {
 	serverId: string
 	ops: SETTINGS.SettingMutation[]
-	modified: boolean
 	saved: SETTINGS.PublicServerSettings
 	edited: SETTINGS.PublicServerSettings
 	// bumped whenever `edited` is replaced rather than edited, so uncontrolled inputs know to re-seed
 	resetKey: number
 	saving: boolean
-
-	validationErrors: null | string[]
 }
 
 export type Args = FRM.SetupArgs<{ serverId: string }, Store, Store>
@@ -45,34 +42,11 @@ export function initServerSettings(args: Args) {
 		serverId,
 		ops: [],
 		saving: false,
-		modified: false,
 
 		saved: defaultSettings,
 		edited: defaultSettings,
 		resetKey: 0,
-		validationErrors: null,
 	} satisfies SettingsPartial)
-
-	args.cleanup.push(
-		args.update$.subscribe(([storeState, storePrevState]) => {
-			const state = storeState.settings
-			const prevState = storePrevState.settings
-			if (state.edited !== prevState.edited || state.saved !== prevState.saved) {
-				const modified = !Obj.deepEqual(state.edited, state.saved)
-				if (modified !== state.modified) {
-					set({ modified })
-				}
-			}
-			if (state.edited !== prevState.edited) {
-				const parseRes = SETTINGS.PublicServerSettingsSchema.safeParse(state.edited)
-				if (!parseRes.success) {
-					set({ validationErrors: [z.prettifyError(parseRes.error)] })
-				} else {
-					set({ validationErrors: null })
-				}
-			}
-		}),
-	)
 
 	args.cleanup.push(
 		RPC.observe('settings.server.watchSettings', () => RPC.orpc.settings.server.watchSettings.call({ serverId }))
@@ -92,19 +66,17 @@ export function initServerSettings(args: Args) {
 	)
 }
 
+export const Slice = Zus.slice<Store>()('settings')
+
 export namespace Sel {
-	export function saved(store: Store) {
-		return store.settings.saved
-	}
-	export function edited(store: Store) {
-		return store.settings.edited
-	}
-	export function modified(store: Store) {
-		return store.settings.modified
-	}
-	export function validationErrors(store: Store) {
-		return store.settings.validationErrors
-	}
+	export const saved = Slice.select((store) => store.settings.saved)
+	export const edited = Slice.select((store) => store.settings.edited)
+
+	export const modified = Slice.createSelector([edited, saved], (edited, saved) => !Obj.deepEqual(edited, saved))
+	export const validationErrors = Slice.createSelector([edited], (edited): string[] | null => {
+		const parseRes = SETTINGS.PublicServerSettingsSchema.safeParse(edited)
+		return parseRes.success ? null : [z.prettifyError(parseRes.error)]
+	})
 }
 
 export namespace Actions {

@@ -26,13 +26,16 @@ import * as UsersClient from '@/systems/users.client'
 
 export type Store = TeamswapsPrt.Store
 
-export namespace Sel {
-	export function localState(store: Store) {
-		return store.teamswaps.session.localState
-	}
+const Slice = Zus.slice<Store>()('teamswaps')
 
-	export function diffAfterSwapsForTeam(team: MH.NormedTeamId): (store: Store) => number {
-		return (store: Store) => {
+export namespace Sel {
+	export const localState = Slice.select((store) => store.teamswaps.session.localState)
+	export const counterbalanceDueAt = Slice.select((store) => localState(store).counterbalanceDueAt)
+	export const hasSwaps = Slice.select((store) => localState(store).editedSwaps.size > 0 || localState(store).savedSwaps.size > 0)
+	export const canExecuteSavedTeamswaps = Slice.select((store) => TSW.canExecuteSavedTeamswaps(localState(store)))
+
+	export function diffAfterSwapsForTeam(team: MH.NormedTeamId) {
+		return Slice.select((store) => {
 			const state = localState(store)
 			let count = 0
 			for (const swap_ of state.editedSwaps.values()) {
@@ -43,57 +46,43 @@ export namespace Sel {
 				}
 			}
 			return count
-		}
-	}
-
-	export function counterbalanceDueAt(store: Store) {
-		return localState(store).counterbalanceDueAt
+		})
 	}
 
 	// the team sizes once the saved swaps have run
-	export const savedTeamCounts = RSel.createSelector(
-		[(store: Store) => localState(store).players, (store: Store) => localState(store).savedSwaps],
+	export const savedTeamCounts = Slice.createSelector(
+		[(store) => localState(store).players, (store) => localState(store).savedSwaps],
 		TSW.teamCountsAfterSwaps,
 	)
 
-	export function hasSwaps(store: Store) {
-		return localState(store).editedSwaps.size > 0 || localState(store).savedSwaps.size > 0
-	}
-
-	export function swapsModified(store: Store) {
+	export const swapsModified = Slice.select((store) => {
 		const state = localState(store)
 		return !Obj.deepEqual(state.editedSwaps, state.savedSwaps)
-	}
+	})
 
-	export function canExecuteSavedTeamswaps(store: Store) {
-		return TSW.canExecuteSavedTeamswaps(localState(store))
-	}
-
-	export function swapCounts(store: Store) {
+	export const swapCounts = Slice.select((store) => {
 		const state = localState(store)
 		const counts: Record<MH.NormedTeamId, number> = { A: 0, B: 0 }
 		for (const swap_ of state.editedSwaps.values()) {
 			counts[swap_.toTeam]++
 		}
 		return counts
+	})
+
+	export function canSwapNow(playerIds: SM.PlayerId[]) {
+		return Slice.select((store): boolean => TSW.allCanSwapNow(localState(store), playerIds))
 	}
 
-	export function canSwapNow(playerIds: SM.PlayerId[]): (store: Store) => boolean {
-		return (store: Store) => TSW.allCanSwapNow(localState(store), playerIds)
+	export function canQueue(playerIds: SM.PlayerId[]) {
+		return Slice.select((store): boolean => TSW.allCanQueue(localState(store), playerIds))
 	}
 
-	export function canQueue(playerIds: SM.PlayerId[]): (store: Store) => boolean {
-		return (store: Store) => TSW.allCanQueue(localState(store), playerIds)
-	}
-
-	export function someCanQueue(playerIds: SM.PlayerId[]): (store: Store) => boolean {
-		return (store: Store) => TSW.someCanQueue(localState(store), playerIds)
+	export function someCanQueue(playerIds: SM.PlayerId[]) {
+		return Slice.select((store): boolean => TSW.someCanQueue(localState(store), playerIds))
 	}
 
 	export const isSwapPending = RSel.memoizeFactoryLru(
-		(playerId: SM.PlayerId) =>
-			(store: Store): boolean =>
-				TSW.isSwapPending(localState(store), playerId),
+		(playerId: SM.PlayerId) => Slice.select((store): boolean => TSW.isSwapPending(localState(store), playerId)),
 		// well above the players on a full server, one selector per player row
 		256,
 	)
@@ -116,14 +105,11 @@ export namespace Sel {
 	}
 
 	type SwapsInputs = Store & ChatPrt.Store
+	const SwapsSlice = Zus.slice<SwapsInputs>()('teamswaps', 'chat')
 	// deep-checked, so a roster change that leaves every swapped player as they were keeps the same map
 	const swapsWithMutationsForTeam = RSel.memoizeFactory((team: MH.NormedTeamId) =>
-		RSel.createDeepSelector(
-			[
-				(store: SwapsInputs) => localState(store).editedSwaps,
-				(store: SwapsInputs) => localState(store).savedSwaps,
-				(store: SwapsInputs) => ChatPrt.Sel.players(store),
-			],
+		SwapsSlice.createDeepSelector(
+			[(store) => localState(store).editedSwaps, (store) => localState(store).savedSwaps, (store) => ChatPrt.Sel.players(store)],
 			(swaps, savedSwaps, players): Map<SM.PlayerId, EnrichedTeamswapWithMutation> => {
 				const mutations = ItemMut.initMutations<SM.PlayerId>()
 				const allPlayerIds = new Set<SM.PlayerId>()
