@@ -3,7 +3,7 @@ import * as dateFns from 'date-fns'
 import * as Icons from 'lucide-react'
 import React from 'react'
 
-import { AdminActionsSummary, AdminActionTimeline } from '@/components/admin-actions'
+import { AdminIncidentsPanel, type IncidentRange, IncidentRangeToggle, IncidentsTabLabel } from '@/components/admin-actions'
 import { PlayerFlagsButton } from '@/components/bm-flag-workflows'
 import { PlayerNoteButton, PlayerNotesRow } from '@/components/bm-note-workflows'
 import { DiscordMemberSelect } from '@/components/discord-picker'
@@ -13,6 +13,7 @@ import { PlayerMenuItems } from '@/components/player-context-menu-options'
 import { PlayerName } from '@/components/player-name'
 import { RequireAccess } from '@/components/require-access'
 import { SubtreeFindBar } from '@/components/subtree-find-bar'
+import { TabBar } from '@/components/tab-bar'
 import { MatchTeamDisplay } from '@/components/teams-display'
 import { Button } from '@/components/ui/button'
 import {
@@ -83,7 +84,6 @@ import {
 	DraggableWindowTitle,
 	useDraggableWindow,
 } from './ui/draggable-window'
-import { Separator } from './ui/separator'
 import { Spinner } from './ui/spinner'
 import WarnChatBox from './warn-chat-box'
 
@@ -163,7 +163,7 @@ function FramelessPlayerDetails({ playerId }: { playerId: string }) {
 		(): HQ.Query => ({ ...HQ.DEFAULT_QUERY, type: 'events', players: [playerId], feed: feed === 'DEFAULT' ? undefined : feed }),
 		[playerId, feed],
 	)
-	const [timelineOpen, setTimelineOpen] = React.useState(false)
+	const [tab, setTab] = React.useState<DetailsTab>('activity')
 
 	return (
 		<div className="min-w-0 min-h-0 flex-1 flex flex-col">
@@ -176,82 +176,79 @@ function FramelessPlayerDetails({ playerId }: { playerId: string }) {
 				<DraggableWindowMaximizeToggle />
 				<DraggableWindowClose />
 			</DraggableWindowDragBar>
-			{timelineOpen ? (
-				<AdminActionTimeline playerId={playerId} onBack={() => setTimelineOpen(false)} />
-			) : (
+			{(!activityExpanded || tab !== 'activity') && (
 				<>
-					{!activityExpanded && (
-						<>
-							<div className="px-3 py-2 space-y-1.5 text-xs border-b border-border/50">
-								<PlayerTimeoutStatus playerId={playerId} />
-								<div className="flex flex-col">
-									<div className="inline-flex gap-2 items-baseline">
-										{username && <CopyIdButton kind="username" id={username} />}
-										{info?.code === 'ok' && <PreviousUsernamesButton periods={info.usernames} />}
-										{steam && <CopyIdButton kind="steam" id={steam} />}
-									</div>
-									<div className="inline-flex gap-1 items-baseline">
-										<CopyIdButton kind="eos" id={playerId} />
-									</div>
-								</div>
-								<div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
-									{steam ? (
-										<>
-											<ExtLink href={`https://steamcommunity.com/profiles/${steam}`}>{SM_Msgs.linkNames.steam}</ExtLink>
-											<ExtLink href={`https://communitybanlist.com/search/${steam}`}>{SM_Msgs.linkNames.cbl}</ExtLink>
-											<ExtLink href={`https://mysquadstats.com/search/${steam}#vanillaStats`}>
-												{SM_Msgs.linkNames.mySquadStats}
-											</ExtLink>
-										</>
-									) : (
-										<span className="italic">{tr.text(SM_Msgs.noSteamId())}</span>
-									)}
-									<ExtLink
-										href={
-											profile
-												? profile.profileUrl
-												: `https://www.battlemetrics.com/rcon/players?filter%5Bsearch%5D=${playerId}&filter%5Bservers%5D=false&filter%5BplayerFlags%5D=&sort=score&showServers=true&method=quick`
-										}
-									>
-										{SM_Msgs.linkNames.battlemetrics}
-									</ExtLink>
-									{!!profile?.hoursPlayed && (
-										<span title={tr.text(BM_Msgs.hoursPlayedHint())}>{tr.text(BM_Msgs.hoursPlayed(profile.hoursPlayed))}</span>
-									)}
-									<PlayerDiscordLink steamId={steam} />
-								</div>
+					<div className="px-3 py-2 space-y-1.5 text-xs border-b border-border/50">
+						<PlayerTimeoutStatus playerId={playerId} />
+						<div className="flex flex-col">
+							<div className="inline-flex gap-2 items-baseline">
+								{username && <CopyIdButton kind="username" id={username} />}
+								{info?.code === 'ok' && <PreviousUsernamesButton periods={info.usernames} />}
+								{steam && <CopyIdButton kind="steam" id={steam} />}
 							</div>
-							{/* no groupings: resolving one needs the roster entry's admin standing and discord roles, which is per-server */}
-							<PlayerTags
-								playerId={playerId}
-								username={username}
-								adminGroups={info?.code === 'ok' ? info.adminGroups : []}
-								adminListUrls={info?.code === 'ok' ? info.adminListUrls : {}}
-								flags={flags}
-								groupings={[]}
-							/>
-							<AdminActionsSummary playerId={playerId} onOpenTimeline={() => setTimelineOpen(true)} />
-							<Separator />
-						</>
-					)}
-					<div className="px-3 py-1 flex-1 min-h-0 flex flex-col">
-						<div className="flex items-center gap-1 w-full">
-							<h3 className="me-auto">{tr.text(CHAT_Msgs.activityTitle())}</h3>
-							<WrapLinesToggle wrap={wrapLines} onToggle={() => setWrapLines((v) => !v)} variant="ghost" className="h-6 w-6" />
-							<ActivityExpandToggle expanded={activityExpanded} onToggle={() => setActivityExpanded((v) => !v)} />
-							<PlayerHistoryLink query={eventsQuery} />
-							{/* no selectedOnly: this window has no teams panel selection to restrict against */}
-							<EventFilterSelect variant="ghost" value={feed} onValueChange={setFeed} />
+							<div className="inline-flex gap-1 items-baseline">
+								<CopyIdButton kind="eos" id={playerId} />
+							</div>
 						</div>
-						<div ref={findScopeRef} data-nowrap={wrapLines ? undefined : ''} className="relative flex min-h-0 flex-1 flex-col">
-							<div style={{ zIndex: findBarZIndex }} className="absolute inset-e-3 max-w-[calc(100%-1.5rem)] top-1 flex justify-end">
-								<SubtreeFindBar stores={findStores} />
-							</div>
-							<HistoryEvents query={eventsQuery} showTotal={false} linkable className="flex min-h-0 flex-1 flex-col gap-1" />
+						<div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
+							{steam ? (
+								<>
+									<ExtLink href={`https://steamcommunity.com/profiles/${steam}`}>{SM_Msgs.linkNames.steam}</ExtLink>
+									<ExtLink href={`https://communitybanlist.com/search/${steam}`}>{SM_Msgs.linkNames.cbl}</ExtLink>
+									<ExtLink href={`https://mysquadstats.com/search/${steam}#vanillaStats`}>
+										{SM_Msgs.linkNames.mySquadStats}
+									</ExtLink>
+								</>
+							) : (
+								<span className="italic">{tr.text(SM_Msgs.noSteamId())}</span>
+							)}
+							<ExtLink
+								href={
+									profile
+										? profile.profileUrl
+										: `https://www.battlemetrics.com/rcon/players?filter%5Bsearch%5D=${playerId}&filter%5Bservers%5D=false&filter%5BplayerFlags%5D=&sort=score&showServers=true&method=quick`
+								}
+							>
+								{SM_Msgs.linkNames.battlemetrics}
+							</ExtLink>
+							{!!profile?.hoursPlayed && (
+								<span title={tr.text(BM_Msgs.hoursPlayedHint())}>{tr.text(BM_Msgs.hoursPlayed(profile.hoursPlayed))}</span>
+							)}
+							<PlayerDiscordLink steamId={steam} />
 						</div>
 					</div>
+					{/* no groupings: resolving one needs the roster entry's admin standing and discord roles, which is per-server */}
+					<PlayerTags
+						playerId={playerId}
+						username={username}
+						adminGroups={info?.code === 'ok' ? info.adminGroups : []}
+						adminListUrls={info?.code === 'ok' ? info.adminListUrls : {}}
+						flags={flags}
+						groupings={[]}
+					/>
 				</>
 			)}
+			<PlayerDetailsTabs
+				playerId={playerId}
+				tab={tab}
+				onTabChange={setTab}
+				activityTools={
+					<>
+						<WrapLinesToggle wrap={wrapLines} onToggle={() => setWrapLines((v) => !v)} variant="ghost" className="h-6 w-6" />
+						<ActivityExpandToggle expanded={activityExpanded} onToggle={() => setActivityExpanded((v) => !v)} />
+						<PlayerHistoryLink query={eventsQuery} />
+						{/* no selectedOnly: this window has no teams panel selection to restrict against */}
+						<EventFilterSelect variant="ghost" value={feed} onValueChange={setFeed} />
+					</>
+				}
+			>
+				<div ref={findScopeRef} data-nowrap={wrapLines ? undefined : ''} className="relative flex min-h-0 flex-1 flex-col px-2 py-1">
+					<div style={{ zIndex: findBarZIndex }} className="absolute inset-e-3 max-w-[calc(100%-1.5rem)] top-1 flex justify-end">
+						<SubtreeFindBar stores={findStores} />
+					</div>
+					<HistoryEvents query={eventsQuery} showTotal={false} linkable className="flex min-h-0 flex-1 flex-col gap-1" />
+				</div>
+			</PlayerDetailsTabs>
 		</div>
 	)
 }
@@ -387,7 +384,7 @@ function FramedPlayerDetails({ playerId, stores }: { playerId: string; stores: N
 	}, [renderedPageCount, scrollBy])
 	const { setIsPinned } = useDraggableWindow()
 	const aboveChatZIndex = useZIndex(ZI_OFFSETS.MINOR_CEILING)
-	const [timelineOpen, setTimelineOpen] = React.useState(false)
+	const [tab, setTab] = React.useState<DetailsTab>('activity')
 
 	return (
 		<div data-tour="player-details-window" className="min-w-0 min-h-0 flex-1 flex flex-col">
@@ -439,231 +436,227 @@ function FramedPlayerDetails({ playerId, stores }: { playerId: string; stores: N
 				<DraggableWindowMaximizeToggle />
 				<DraggableWindowClose />
 			</DraggableWindowDragBar>
-			{timelineOpen ? (
-				<AdminActionTimeline playerId={playerId} onBack={() => setTimelineOpen(false)} />
-			) : (
+			{(!activityExpanded || tab !== 'activity') && (
 				<>
-					{!activityExpanded && (
-						<>
-							<div data-tour="player-details-ids" className="px-3 py-2 space-y-1.5 text-xs border-b border-border/50">
-								<PlayerTimeoutStatus playerId={playerId} />
-								<div className="flex flex-col ">
-									<div className="inline-flex gap-2 items-baseline">
-										{username && <CopyIdButton kind="username" id={username} />}
-										{data && <PreviousUsernamesButton periods={data.usernames} />}
-										{(ids?.steam ?? profile?.playerIds.steam) && (
-											<CopyIdButton kind="steam" id={(ids?.steam ?? profile?.playerIds.steam)!} />
-										)}
-									</div>
-									<div className="inline-flex gap-1 items-baseline">
-										<CopyIdButton kind="eos" id={playerId} />
-										{ids?.epic && <CopyIdButton kind="epic" id={ids.epic} />}
-									</div>
-									{ids?.playerController && (
-										<div className="flex min-w-0 gap-1 items-baseline">
-											<CopyIdButton kind="playerController" id={ids.playerController} />
-										</div>
-									)}
-								</div>
-								<div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
-									{(ids?.steam ?? profile?.playerIds.steam) ? (
-										<>
-											<ExtLink href={`https://steamcommunity.com/profiles/${ids?.steam ?? profile?.playerIds.steam}`}>
-												{SM_Msgs.linkNames.steam}
-											</ExtLink>
-											<ExtLink href={`https://communitybanlist.com/search/${ids?.steam ?? profile?.playerIds.steam}`}>
-												{SM_Msgs.linkNames.cbl}
-											</ExtLink>
-											<ExtLink href={`https://mysquadstats.com/search/${ids?.steam ?? profile?.playerIds.steam}#vanillaStats`}>
-												{SM_Msgs.linkNames.mySquadStats}
-											</ExtLink>
-										</>
-									) : (
-										<span className="italic">{tr.text(SM_Msgs.noSteamId())}</span>
-									)}
-									<ExtLink
-										href={
-											profile
-												? profile.profileUrl
-												: `https://www.battlemetrics.com/rcon/players?filter%5Bsearch%5D=${playerId}&filter%5Bservers%5D=false&filter%5BplayerFlags%5D=&sort=score&showServers=true&method=quick`
-										}
-									>
-										{SM_Msgs.linkNames.battlemetrics}
-									</ExtLink>
-									{!!profile?.hoursPlayed && (
-										<span title={tr.text(BM_Msgs.hoursPlayedHint())}>{tr.text(BM_Msgs.hoursPlayed(profile.hoursPlayed))}</span>
-									)}
-									<PlayerDiscordLink steamId={ids?.steam ?? profile?.playerIds.steam} />
-								</div>
+					<div data-tour="player-details-ids" className="px-3 py-2 space-y-1.5 text-xs border-b border-border/50">
+						<PlayerTimeoutStatus playerId={playerId} />
+						<div className="flex flex-col ">
+							<div className="inline-flex gap-2 items-baseline">
+								{username && <CopyIdButton kind="username" id={username} />}
+								{data && <PreviousUsernamesButton periods={data.usernames} />}
+								{(ids?.steam ?? profile?.playerIds.steam) && (
+									<CopyIdButton kind="steam" id={(ids?.steam ?? profile?.playerIds.steam)!} />
+								)}
 							</div>
-							<PlayerTags
-								playerId={playerId}
-								username={username}
-								isAdmin={data?.isAdmin}
-								adminGroups={data?.adminGroups ?? []}
-								adminListUrls={data?.adminListUrls ?? {}}
-								flags={flags}
-								groupings={groupings}
-							/>
-							<AdminActionsSummary playerId={playerId} onOpenTimeline={() => setTimelineOpen(true)} />
-							{matchPlayer && currentMatch ? (
-								<div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-border/50 px-3 py-1.5 [contain:inline-size]">
-									<h3 className="fd-cond text-sm font-bold">{tr.text(SM_Msgs.thisMatch())}</h3>
-									<dl className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5 text-xs [&>div]:flex [&>div]:min-w-0 [&>div]:items-baseline [&>div]:gap-1 [&_dd]:truncate [&_dd]:font-semibold [&_dt]:fd-lbl-k2">
-										<div>
-											<dt>{tr.text(SM_Msgs.teamLabel())}</dt>
-											<dd>
-												<MatchTeamDisplay
-													matchId={currentMatch.historyEntryId}
-													teamId={matchPlayer.teamId!}
-													showAltTeamIndicator
-													stores={stores}
-												/>
-											</dd>
-										</div>
-										<div>
-											<dt>{tr.text(SM_Msgs.squadLabel())}</dt>
-											<dd>
-												{matchPlayer.squadId === null ? '-' : matchPlayer.squadId}
-												{matchPlayer.isLeader && <span className="ms-1 text-text-3">{tr.text(SM_Msgs.leaderShort())}</span>}
-											</dd>
-										</div>
-										<div>
-											<dt>{tr.text(SM_Msgs.partyColumn())}</dt>
-											<dd className="font-mono">{matchPlayer.partyId ?? '-'}</dd>
-										</div>
-										<div>
-											<dt>{tr.text(SM_Msgs.teamKillsLabel())}</dt>
-											<dd className={cn('font-mono', (matchPlayer.stats?.teamkills ?? 0) > 0 && 'text-destructive')}>
-												{matchPlayer.stats?.teamkills ?? 0}
-											</dd>
-										</div>
-										{showSpoilers && (
-											<div>
-												<dt>{tr.text(SM_Msgs.roleColumn())}</dt>
-												<dd className="inline-flex items-center gap-1">
-													<Atoms.KitIcon role={matchPlayer.role} />
-													{matchPlayer.roleName || '-'}
-												</dd>
-											</div>
-										)}
-										{showSpoilers && (
-											<div>
-												<dt>{tr.text(SM_Msgs.vehicleColumn())}</dt>
-												<dd>{matchPlayer.vehicle ?? '-'}</dd>
-											</div>
-										)}
-										{showSpoilers && (
-											<div>
-												<dt>{tr.text(SM_Msgs.killsWoundsDeaths())}</dt>
-												<dd className="font-mono">
-													{matchPlayer.stats?.kills ?? 0} · {matchPlayer.stats?.wounds ?? 0} · {matchPlayer.stats?.deaths ?? 0}
-												</dd>
-											</div>
-										)}
-									</dl>
+							<div className="inline-flex gap-1 items-baseline">
+								<CopyIdButton kind="eos" id={playerId} />
+								{ids?.epic && <CopyIdButton kind="epic" id={ids.epic} />}
+							</div>
+							{ids?.playerController && (
+								<div className="flex min-w-0 gap-1 items-baseline">
+									<CopyIdButton kind="playerController" id={ids.playerController} />
 								</div>
-							) : (
-								phone && (
-									<div className="mx-3 my-2 flex items-center gap-2 rounded-[3px] border border-line-soft bg-[#3a3a3d] px-2.5 py-2 text-xs text-text-2">
-										<Icons.Info className="size-3.5 shrink-0 text-text-3" />
-										{tr.text(SM_Msgs.notInCurrentMatch())}
-									</div>
-								)
 							)}
-							<Separator />
-						</>
-					)}
-					<div data-tour="player-details-activity" className="px-3 py-0.5 flex-1 min-h-0 flex flex-col">
-						<div className="flex items-center gap-1 w-full">
-							<h3 className="me-auto">{tr.text(CHAT_Msgs.activityTitle())}</h3>
-							<WrapLinesToggle wrap={wrapLines} onToggle={() => setWrapLines((v) => !v)} variant="ghost" className="h-6 w-6" />
-							<ActivityExpandToggle expanded={activityExpanded} onToggle={() => setActivityExpanded((v) => !v)} />
-							<PlayerHistoryLink query={historyQuery} />
-							<EventFilterSelect
-								variant="ghost"
-								value={filterState}
-								onOpenChange={(open) => {
-									// hack to get around close on click-out behaviour. TODO find better pattern
-									if (open) setIsPinned(true)
-								}}
-								onValueChange={(v) => {
-									setFilterState(v)
-									setIsPinned(true)
-								}}
-							/>
 						</div>
-						<div ref={findScopeRef} className="relative flex-1 min-h-0">
-							<ScrollArea ref={scrollAreaRef} className="h-full">
-								<div
-									ref={contentRef}
-									{...Selection.hostAttrs(feedCtx.scopeId)}
-									data-nowrap={wrapLines ? undefined : ''}
-									className={cn('flex flex-col gap-0.5 min-h-0 w-full max-w-175', Selection.HOST_CLASS)}
-								>
-									{isLoadingOlder && filteredEvents.length === 0 && (
-										<div className="flex items-center justify-center py-6">
-											<Spinner className="size-5" />
-										</div>
-									)}
-									{filteredEvents.map((e, i) => (
-										<React.Fragment key={e.id}>
-											<EventSeparator time={e.time} prevTime={i > 0 ? filteredEvents[i - 1].time : null} />
-											<ServerEvent event={e} ctx={feedCtx} />
-										</React.Fragment>
-									))}
-								</div>
-							</ScrollArea>
-							{(!historyRequested || eventsQuery.hasNextPage) && isAtTop && (
-								<Button
-									onMouseEnter={preloadHistory}
-									onFocus={preloadHistory}
-									onClick={() => {
-										anchorForPrepend()
-										if (!historyRequested) setHistoryRequested(true)
-										else void eventsQuery.fetchNextPage()
-									}}
-									disabled={isLoadingOlder}
-									variant="secondary"
-									style={{ zIndex: aboveChatZIndex }}
-									className="absolute top-0 inset-s-0 inset-e-0 w-full h-6 shadow-lg flex items-center justify-center bg-opacity-20! rounded-none backdrop-blur-sm"
-									title={tr.text(CHAT_Msgs.loadOlderEvents())}
-								>
-									{isLoadingOlder ? <Spinner className="h-3 w-3" /> : <Icons.ChevronUp className="h-3 w-3" />}
-									<span className="text-xs">{tr.text(CHAT_Msgs.loadOlderEvents())}</span>
-								</Button>
+						<div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
+							{(ids?.steam ?? profile?.playerIds.steam) ? (
+								<>
+									<ExtLink href={`https://steamcommunity.com/profiles/${ids?.steam ?? profile?.playerIds.steam}`}>
+										{SM_Msgs.linkNames.steam}
+									</ExtLink>
+									<ExtLink href={`https://communitybanlist.com/search/${ids?.steam ?? profile?.playerIds.steam}`}>
+										{SM_Msgs.linkNames.cbl}
+									</ExtLink>
+									<ExtLink href={`https://mysquadstats.com/search/${ids?.steam ?? profile?.playerIds.steam}#vanillaStats`}>
+										{SM_Msgs.linkNames.mySquadStats}
+									</ExtLink>
+								</>
+							) : (
+								<span className="italic">{tr.text(SM_Msgs.noSteamId())}</span>
 							)}
-							{historyRequested && !eventsQuery.hasNextPage && !isLoadingOlder && isAtTop && (
-								<div
-									style={{ zIndex: aboveChatZIndex }}
-									className="absolute top-0 inset-s-0 inset-e-0 w-full h-6 flex items-center justify-center text-xs text-muted-foreground backdrop-blur-sm"
-								>
-									{tr.text(CHAT_Msgs.noMoreEvents())}
-								</div>
-							)}
-							{showScrollButton && (
-								<Button
-									onClick={() => scrollToBottom()}
-									variant="secondary"
-									style={{ zIndex: aboveChatZIndex }}
-									className="absolute bottom-0 inset-s-0 inset-e-0 w-full h-6 shadow-lg flex items-center justify-center bg-opacity-20! rounded-none backdrop-blur-sm"
-									title={tr.text(CHAT_Msgs.scrollToBottom())}
-								>
-									<Icons.ChevronDown className="h-3 w-3" />
-									<span className="text-xs">{tr.text(CHAT_Msgs.scrollToBottom())}</span>
-								</Button>
-							)}
-							{/* after the load-older strip, which shares its z-index, so the find trigger stays clickable over it */}
-							<div
-								style={{ zIndex: aboveChatZIndex }}
-								className="absolute inset-e-3 max-w-[calc(100%-1.5rem)] top-1 flex justify-end"
+							<ExtLink
+								href={
+									profile
+										? profile.profileUrl
+										: `https://www.battlemetrics.com/rcon/players?filter%5Bsearch%5D=${playerId}&filter%5Bservers%5D=false&filter%5BplayerFlags%5D=&sort=score&showServers=true&method=quick`
+								}
 							>
-								<SubtreeFindBar stores={findStores} />
-							</div>
+								{SM_Msgs.linkNames.battlemetrics}
+							</ExtLink>
+							{!!profile?.hoursPlayed && (
+								<span title={tr.text(BM_Msgs.hoursPlayedHint())}>{tr.text(BM_Msgs.hoursPlayed(profile.hoursPlayed))}</span>
+							)}
+							<PlayerDiscordLink steamId={ids?.steam ?? profile?.playerIds.steam} />
 						</div>
 					</div>
+					<PlayerTags
+						playerId={playerId}
+						username={username}
+						isAdmin={data?.isAdmin}
+						adminGroups={data?.adminGroups ?? []}
+						adminListUrls={data?.adminListUrls ?? {}}
+						flags={flags}
+						groupings={groupings}
+					/>
+					{matchPlayer && currentMatch ? (
+						<div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-border/50 px-3 py-1.5 [contain:inline-size]">
+							<h3 className="fd-cond text-sm font-bold">{tr.text(SM_Msgs.thisMatch())}</h3>
+							<dl className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5 text-xs [&>div]:flex [&>div]:min-w-0 [&>div]:items-baseline [&>div]:gap-1 [&_dd]:truncate [&_dd]:font-semibold [&_dt]:fd-lbl-k2">
+								<div>
+									<dt>{tr.text(SM_Msgs.teamLabel())}</dt>
+									<dd>
+										<MatchTeamDisplay
+											matchId={currentMatch.historyEntryId}
+											teamId={matchPlayer.teamId!}
+											showAltTeamIndicator
+											stores={stores}
+										/>
+									</dd>
+								</div>
+								<div>
+									<dt>{tr.text(SM_Msgs.squadLabel())}</dt>
+									<dd>
+										{matchPlayer.squadId === null ? '-' : matchPlayer.squadId}
+										{matchPlayer.isLeader && <span className="ms-1 text-text-3">{tr.text(SM_Msgs.leaderShort())}</span>}
+									</dd>
+								</div>
+								<div>
+									<dt>{tr.text(SM_Msgs.partyColumn())}</dt>
+									<dd className="font-mono">{matchPlayer.partyId ?? '-'}</dd>
+								</div>
+								<div>
+									<dt>{tr.text(SM_Msgs.teamKillsLabel())}</dt>
+									<dd className={cn('font-mono', (matchPlayer.stats?.teamkills ?? 0) > 0 && 'text-destructive')}>
+										{matchPlayer.stats?.teamkills ?? 0}
+									</dd>
+								</div>
+								{showSpoilers && (
+									<div>
+										<dt>{tr.text(SM_Msgs.roleColumn())}</dt>
+										<dd className="inline-flex items-center gap-1">
+											<Atoms.KitIcon role={matchPlayer.role} />
+											{matchPlayer.roleName || '-'}
+										</dd>
+									</div>
+								)}
+								{showSpoilers && (
+									<div>
+										<dt>{tr.text(SM_Msgs.vehicleColumn())}</dt>
+										<dd>{matchPlayer.vehicle ?? '-'}</dd>
+									</div>
+								)}
+								{showSpoilers && (
+									<div>
+										<dt>{tr.text(SM_Msgs.killsWoundsDeaths())}</dt>
+										<dd className="font-mono">
+											{matchPlayer.stats?.kills ?? 0} · {matchPlayer.stats?.wounds ?? 0} · {matchPlayer.stats?.deaths ?? 0}
+										</dd>
+									</div>
+								)}
+							</dl>
+						</div>
+					) : (
+						phone && (
+							<div className="mx-3 my-2 flex items-center gap-2 rounded-[3px] border border-line-soft bg-[#3a3a3d] px-2.5 py-2 text-xs text-text-2">
+								<Icons.Info className="size-3.5 shrink-0 text-text-3" />
+								{tr.text(SM_Msgs.notInCurrentMatch())}
+							</div>
+						)
+					)}
 				</>
 			)}
+			<PlayerDetailsTabs
+				playerId={playerId}
+				tab={tab}
+				onTabChange={setTab}
+				activityTools={
+					<>
+						<WrapLinesToggle wrap={wrapLines} onToggle={() => setWrapLines((v) => !v)} variant="ghost" className="h-6 w-6" />
+						<ActivityExpandToggle expanded={activityExpanded} onToggle={() => setActivityExpanded((v) => !v)} />
+						<PlayerHistoryLink query={historyQuery} />
+						<EventFilterSelect
+							variant="ghost"
+							value={filterState}
+							onOpenChange={(open) => {
+								// hack to get around close on click-out behaviour. TODO find better pattern
+								if (open) setIsPinned(true)
+							}}
+							onValueChange={(v) => {
+								setFilterState(v)
+								setIsPinned(true)
+							}}
+						/>
+					</>
+				}
+			>
+				<div data-tour="player-details-activity" className="px-2 py-0.5 flex-1 min-h-0 flex flex-col">
+					<div ref={findScopeRef} className="relative flex-1 min-h-0">
+						<ScrollArea ref={scrollAreaRef} className="h-full">
+							<div
+								ref={contentRef}
+								{...Selection.hostAttrs(feedCtx.scopeId)}
+								data-nowrap={wrapLines ? undefined : ''}
+								className={cn('flex flex-col gap-0.5 min-h-0 w-full max-w-175', Selection.HOST_CLASS)}
+							>
+								{isLoadingOlder && filteredEvents.length === 0 && (
+									<div className="flex items-center justify-center py-6">
+										<Spinner className="size-5" />
+									</div>
+								)}
+								{filteredEvents.map((e, i) => (
+									<React.Fragment key={e.id}>
+										<EventSeparator time={e.time} prevTime={i > 0 ? filteredEvents[i - 1].time : null} />
+										<ServerEvent event={e} ctx={feedCtx} />
+									</React.Fragment>
+								))}
+							</div>
+						</ScrollArea>
+						{(!historyRequested || eventsQuery.hasNextPage) && isAtTop && (
+							<Button
+								onMouseEnter={preloadHistory}
+								onFocus={preloadHistory}
+								onClick={() => {
+									anchorForPrepend()
+									if (!historyRequested) setHistoryRequested(true)
+									else void eventsQuery.fetchNextPage()
+								}}
+								disabled={isLoadingOlder}
+								variant="secondary"
+								style={{ zIndex: aboveChatZIndex }}
+								className="absolute top-0 inset-s-0 inset-e-0 w-full h-6 shadow-lg flex items-center justify-center bg-opacity-20! rounded-none backdrop-blur-sm"
+								title={tr.text(CHAT_Msgs.loadOlderEvents())}
+							>
+								{isLoadingOlder ? <Spinner className="h-3 w-3" /> : <Icons.ChevronUp className="h-3 w-3" />}
+								<span className="text-xs">{tr.text(CHAT_Msgs.loadOlderEvents())}</span>
+							</Button>
+						)}
+						{historyRequested && !eventsQuery.hasNextPage && !isLoadingOlder && isAtTop && (
+							<div
+								style={{ zIndex: aboveChatZIndex }}
+								className="absolute top-0 inset-s-0 inset-e-0 w-full h-6 flex items-center justify-center text-xs text-muted-foreground backdrop-blur-sm"
+							>
+								{tr.text(CHAT_Msgs.noMoreEvents())}
+							</div>
+						)}
+						{showScrollButton && (
+							<Button
+								onClick={() => scrollToBottom()}
+								variant="secondary"
+								style={{ zIndex: aboveChatZIndex }}
+								className="absolute bottom-0 inset-s-0 inset-e-0 w-full h-6 shadow-lg flex items-center justify-center bg-opacity-20! rounded-none backdrop-blur-sm"
+								title={tr.text(CHAT_Msgs.scrollToBottom())}
+							>
+								<Icons.ChevronDown className="h-3 w-3" />
+								<span className="text-xs">{tr.text(CHAT_Msgs.scrollToBottom())}</span>
+							</Button>
+						)}
+						{/* after the load-older strip, which shares its z-index, so the find trigger stays clickable over it */}
+						<div style={{ zIndex: aboveChatZIndex }} className="absolute inset-e-3 max-w-[calc(100%-1.5rem)] top-1 flex justify-end">
+							<SubtreeFindBar stores={findStores} />
+						</div>
+					</div>
+				</div>
+			</PlayerDetailsTabs>
 			{isOnline && (
 				<div data-tour="player-details-warn" className="px-3 py-2 border-t border-border/50">
 					<WarnChatBox
@@ -906,6 +899,43 @@ function playerEventsInfiniteOptions(serverId: string, playerId: string) {
 		// one renders from the cache instead of refetching
 		staleTime: 60_000,
 	})
+}
+
+type DetailsTab = 'activity' | 'incidents'
+
+// Server activity and admin incidents, one tab at a time. The incidents tab is left out for a user who may not see
+// them.
+function PlayerDetailsTabs(props: {
+	playerId: string
+	tab: DetailsTab
+	onTabChange: (tab: DetailsTab) => void
+	activityTools: React.ReactNode
+	children: React.ReactNode
+}) {
+	const [range, setRange] = React.useState<IncidentRange>('30d')
+	const canSeeIncidents = RbacClient.useAccess('adminIncidents.summary') === null
+	const tab = canSeeIncidents ? props.tab : 'activity'
+	const idPrefix = React.useId()
+	const tabId = (value: DetailsTab) => `${idPrefix}-tab-${value}`
+	const panelId = (value: DetailsTab) => `${idPrefix}-panel-${value}`
+	const tabs: { value: DetailsTab; label: React.ReactNode }[] = [{ value: 'activity', label: tr.text(CHAT_Msgs.activityTitle()) }]
+	if (canSeeIncidents) tabs.push({ value: 'incidents', label: <IncidentsTabLabel playerId={props.playerId} range={range} /> })
+	return (
+		<div className="flex min-h-0 flex-1 flex-col px-1.5 pb-1.5">
+			<TabBar
+				className="[--ctl:20px] [--fs:11px]"
+				tabs={tabs}
+				value={tab}
+				onChange={props.onTabChange}
+				tabId={tabId}
+				panelId={panelId}
+				trailing={tab === 'activity' ? props.activityTools : <IncidentRangeToggle range={range} onChange={setRange} />}
+			/>
+			<div role="tabpanel" id={panelId(tab)} aria-labelledby={tabId(tab)} className="fd-tabbody flex min-h-0 flex-1 flex-col">
+				{tab === 'activity' ? props.children : <AdminIncidentsPanel playerId={props.playerId} range={range} />}
+			</div>
+		</div>
+	)
 }
 
 function ActivityExpandToggle({ expanded, onToggle }: { expanded: boolean; onToggle: () => void }) {

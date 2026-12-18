@@ -118,7 +118,6 @@ function fromRow(row: SchemaModels.AdminIncident): AINC.Incident {
 // -------- reads --------
 
 const TIMELINE_PAGE_SIZE = 40
-const SUMMARY_RECENT = 3
 
 export async function timeline(
 	ctx: C.Db & CS.AbortSignal,
@@ -145,7 +144,7 @@ export async function timeline(
 
 export async function summary(
 	ctx: C.Db & CS.AbortSignal,
-	opts: { playerId: string; serverIds: string[]; since: number | null; recent?: number },
+	opts: { playerId: string; serverIds: string[]; since: number | null; recent: number },
 ): Promise<AINC.Summary> {
 	const rows = DB.all(ctx, Q.incidentsSince({ playerId: opts.playerId, serverIds: opts.serverIds, since: new Date(opts.since ?? 0) })).map(
 		fromRow,
@@ -157,9 +156,8 @@ export async function summary(
 		kinds[incident.kind] = (kinds[incident.kind] ?? 0) + 1
 		for (const reason of Object.keys(incident.reasons)) reasons[reason] = (reasons[reason] ?? 0) + 1
 	}
-	const marks = counted.map((incident) => ({ id: incident.id, startTime: incident.startTime, kind: incident.kind }))
-	const recent = counted.slice(0, opts.recent ?? SUMMARY_RECENT)
-	return { since: opts.since, kinds, reasons, marks, recent: await describe(ctx, recent) }
+	const recent = counted.slice(0, opts.recent)
+	return { since: opts.since, kinds, reasons, recent: await describe(ctx, recent) }
 }
 
 export async function incident(
@@ -452,7 +450,7 @@ export const router = {
 		}),
 	summary: orpcBase.input(PlayerInput.extend({ since: z.number().nullable() })).handler(async ({ input, context: ctx }) => {
 		const serverIds = await HistoryResolve.visibleServerIds(ctx)
-		return { code: 'ok' as const, ...(await summary(ctx, { ...input, serverIds })) }
+		return { code: 'ok' as const, ...(await summary(ctx, { ...input, serverIds, recent: 0 })) }
 	}),
 	incident: orpcBase.input(z.object({ incidentId: z.number() })).handler(async ({ input, context: ctx }) => {
 		const serverIds = await HistoryResolve.visibleServerIds(ctx)

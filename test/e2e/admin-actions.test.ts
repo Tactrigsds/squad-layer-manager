@@ -94,7 +94,7 @@ test.describe('admin actions from the teams panel', () => {
 	})
 
 	// the warn above, read back from the player's details window
-	test("the details window summarizes the admin actions against the player, and shows one in the player's activity", async ({ page }) => {
+	test("the details window's incidents tab counts the player's incidents, and shows one in the player's activity", async ({ page }) => {
 		const panel = Dash.teamsSection(page)
 		const row = panel.getByRole('row', { name: /sq_member/ })
 		await expect(row).toBeVisible({ timeout: 20_000 })
@@ -102,12 +102,17 @@ test.describe('admin actions from the teams panel', () => {
 		// the incident window's title also names the player, after a colon
 		const window = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: /sq_member(?!:)/ }) })
 
-		const summary = window.getByRole('region', { name: 'Admin actions' })
-		await expect(summary.getByRole('listitem').filter({ hasText: 'warn 1' })).toBeVisible({ timeout: 20_000 })
+		const activityTab = window.getByRole('tab', { name: 'Server Activity' })
+		await expect(activityTab).toHaveAttribute('aria-selected', 'true')
+		const incidentsTab = window.getByRole('tab', { name: /Admin Incidents/ })
+		await expect(incidentsTab).toHaveText(/Admin Incidents\s*1/, { timeout: 20_000 })
+		await incidentsTab.click()
+
+		const summary = window.getByRole('region', { name: 'Incident totals' })
+		await expect(summary.getByRole('listitem').filter({ hasText: 'warn 1' })).toBeVisible()
 		await expect(summary.getByRole('link', { name: 'Toxicity 1' })).toBeVisible()
 
-		await summary.getByRole('button', { name: 'Timeline' }).click()
-		const timeline = window.getByRole('region', { name: 'Admin action timeline' })
+		const timeline = window.getByRole('region', { name: 'Timeline' })
 		const incident = timeline.getByRole('listitem').filter({ hasText: 'warn Toxicity' })
 		await expect(incident).toBeVisible()
 		await incident.getByRole('button', { name: /warn Toxicity/ }).click()
@@ -126,8 +131,8 @@ test.describe('admin actions from the teams panel', () => {
 		await incident.getByRole('button', { name: /warn Toxicity/ }).click()
 		await expect(incidentWindow).toHaveCount(1)
 		// a window behind another takes a click on its first press, not only on the second
-		await timeline.getByRole('button', { name: 'Back' }).click()
-		await expect(window.getByRole('region', { name: 'Admin actions' })).toBeVisible()
+		await activityTab.click()
+		await expect(activityTab).toHaveAttribute('aria-selected', 'true')
 		await incidentWindow.getByRole('button', { name: 'Close window' }).click()
 		await window.getByRole('button', { name: 'Close window' }).click()
 
@@ -439,7 +444,7 @@ test.describe('admin actions from the teams panel', () => {
 		await expect(confirm).toBeDisabled()
 		await page.getByRole('option', { name: 'Toxicity', exact: true }).click()
 		await expect(confirm).toBeEnabled()
-		await dialog.getByRole('checkbox', { name: 'Counts toward admin actions' }).click()
+		await dialog.getByRole('checkbox', { name: 'Counts as an incident' }).click()
 		await confirm.click()
 
 		const kick = await app.emu.expectCommand(new RegExp(`^AdminKick "${loner.eos}"`), { timeoutMs: 20_000 })

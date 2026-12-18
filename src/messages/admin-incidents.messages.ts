@@ -22,7 +22,9 @@ export const countOf = def('{label} {count}', (label: string, count: number) => 
 
 export const repeated = def('×{count}', (count: number) => ({ count }))
 
-export const sectionTitle = def('Admin actions')
+export const sectionTitle = def('Admin Incidents')
+
+export const summaryTitle = def('Incident totals')
 
 export const ranges = {
 	'30d': t('30 days'),
@@ -30,13 +32,13 @@ export const ranges = {
 	all: t('All time'),
 } satisfies Record<string, TString>
 
-export const noneInRange = def('No admin actions in this period.')
+export const rangeLabel = def('Period')
 
-export const openTimeline = def('Timeline')
+export const noneInRange = def('No incidents in this period.')
 
-export const timelineTitle = def('Admin action timeline')
+export const timelineTitle = def('Timeline')
 
-export const back = def('Back')
+export const incidentWindowTitle = def('Admin incident')
 
 export const loadOlder = def('Load older')
 
@@ -61,7 +63,7 @@ export const activityScopes = {
 	player: t('This player'),
 } satisfies Record<string, TString>
 
-export const incidentGone = def('This admin action can no longer be found.')
+export const incidentGone = def('This incident can no longer be found.')
 
 export const loadNewer = def('Load newer')
 
@@ -69,8 +71,8 @@ export const openInHistory = def('Open in History')
 
 export const kindFilter = def('Show kind')
 
-export const countAction = def('Counts toward admin actions')
+export const countAction = def('Counts as an incident')
 
 export const countActionHint = def(
-	"A counted action is added to the player's admin action totals: the summary in their details window, /stalk, and the history page's admin action counts and filters. Clear this for a routine action, such as kicking an AFK player to make room. The player sees the same message either way, and the action still appears on their admin action timeline. An action taken with a message shorthand that does not count is never counted, even with this checked.",
+	"A counted action is added to the player's admin incidents: the totals in their details window, /stalk, and the history page's incident counts and filters. Clear this for a routine action, such as kicking an AFK player to make room. The player sees the same message either way, and the action still appears on their incident timeline. An action taken with a message shorthand that does not count is never counted, even with this checked.",
 )

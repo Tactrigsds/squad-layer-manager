@@ -206,7 +206,7 @@ export const descriptions = {
 	warn: t('Warn a player'),
 	listMessageShorthands: t('List the configured message shorthands and their keywords'),
 	warnSquad: t('Warn every member of a squad'),
-	stalk: t('Summarize the admin actions taken against a player in the last 30 days'),
+	stalk: t('Summarize the admin incidents against a player in the last 30 days'),
 	kill: t('Kill a player'),
 	killSquad: t('Kill every member of a squad'),
 	removeFromSquad: t('Remove a player from their squad'),
@@ -495,7 +495,7 @@ export const noShorthandsConfigured = def('No message shorthands are configured'
 export const warned = def('Warned {username}: "{message}"', (username: string | undefined, message: string) => ({ username, message }))
 
 export const stalkNone = def(
-	'{name}, last {days, plural, one {# day} other {# days}}: no admin actions.',
+	'{name}, last {days, plural, one {# day} other {# days}}: no admin incidents.',
 	(name: string, days: number) => ({ name, days }),
 )
 

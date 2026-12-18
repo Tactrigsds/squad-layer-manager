@@ -73,9 +73,9 @@ export const AdminMessageShorthandSchema = LP.LabeledPresetSchema.extend({
 		.optional()
 		.meta(
 			SDoc.of({
-				label: t('Counts Toward Admin Actions'),
+				label: t('Counts as an Incident'),
 				description: t(
-					"Whether actions taken with this shorthand are counted against the player, in the player's admin action totals and on the history page. Turn it off for routine actions, such as kicking AFK players.",
+					"Whether actions taken with this shorthand are counted against the player, in the player's admin incidents and on the history page. Turn it off for routine actions, such as kicking AFK players.",
 				),
 			}),
 		),

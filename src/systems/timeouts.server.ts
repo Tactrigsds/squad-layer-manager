@@ -365,7 +365,7 @@ export const router = {
 					presetReasonLabel: z.string().min(1).optional(),
 					// set when the target is being timed out as part of a whole squad; exposed to reason templates as {{squadName}}
 					squadName: z.string().min(1).optional(),
-					// false leaves the timeout out of the player's admin action counts
+					// false leaves the timeout out of the player's admin incidents
 					counted: z.boolean(),
 				})
 				.refine((i) => !(i.reason && i.presetReasonLabel), { error: 'At most one of reason or presetReasonLabel may be provided' }),
