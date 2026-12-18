@@ -567,7 +567,7 @@ function FieldControl(props: { field: QF.FieldDef; draft: HQ.Query; set: Set }) 
 				<EventFilterSelect
 					className="h-7 w-full justify-between"
 					value={HQ.feedOf(draft)}
-					onValueChange={(value) => set({ feed: value === HQ.defaultFeed(draft.type) ? undefined : value })}
+					onValueChange={(value) => set({ feed: value === HQ.DEFAULT_FEED ? undefined : value })}
 				/>
 			)
 		case 'event-types':

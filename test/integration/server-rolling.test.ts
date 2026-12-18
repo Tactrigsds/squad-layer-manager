@@ -414,9 +414,8 @@ describe('the event archive', () => {
 		}
 		const counts = await app.waitFor(
 			async () => {
-				// basic mode's events default to the DEFAULT feed, which the advanced tree does not apply
-				const allEvents = await client.history.query({ query: { feed: 'ALL', to } })
-				const onMap = await client.history.query({ query: { feed: 'ALL', map: indexedMap, to } })
+				const allEvents = await client.history.query({ query: { to } })
+				const onMap = await client.history.query({ query: { map: indexedMap, to } })
 				const offMap = await client.history.query({ query: offMapQuery })
 				if (allEvents.code !== 'ok' || allEvents.type !== 'events') return null
 				if (onMap.code !== 'ok' || onMap.type !== 'events') return null
@@ -727,9 +726,9 @@ describe('the event archive', () => {
 			expect(res.code, `${type} with a scoreline bound`).toBe('ok')
 		}
 
-		// The DEFAULT feed is a `nor` over event types, kills among them. A match passes it by holding one event
+		// The NOTABLE feed is a `nor` over event types, kills among them. A match passes it by holding one event
 		// that is none of those, not by holding no kills at all, so a match with a scoreline still passes.
-		const feed = await client.history.query({ query: { type: 'matches', feed: 'DEFAULT', killsMin: 1 } })
+		const feed = await client.history.query({ query: { type: 'matches', feed: 'NOTABLE', killsMin: 1 } })
 		expect(feed.code).toBe('ok')
 		if (feed.code !== 'ok' || feed.type !== 'matches') return
 		expect(feed.total).toBeGreaterThan(0)
@@ -821,28 +820,28 @@ describe('the event archive', () => {
 		// the killing shot is also a hit, recorded just before the destruction
 		const hits = await total({ feed: 'KILLFEED', target: tank, types: ['VEHICLE_DAMAGED'] })
 		expect(hits.total).toBe(1)
-		expect((await total({ target: tank, types: ['VEHICLE_DAMAGED'] })).total).toBe(0)
+		expect((await total({ feed: 'NOTABLE', target: tank, types: ['VEHICLE_DAMAGED'] })).total).toBe(0)
 		expect((await total({ feed: 'ALL', targetType: 'AMMO' })).total).toBe(1)
 		// the crew are the vehicle's victims
 		expect((await total({ feed: 'ALL', players: [gunner.eos], playerRole: 'victim', types: ['VEHICLE_DESTROYED'] })).total).toBe(1)
-		// the default feed leaves the enemy's work to the killfeed: of the radio hits, only the friendly ones show,
+		// the notable feed leaves the enemy's work to the killfeed: of the radio hits, only the friendly ones show,
 		// the first and the one that bottoms the radio out
-		expect((await total({ vehicle: info.vehicle })).total).toBe(0)
-		const radio = await total({ types: ['FOB_RADIO_DAMAGED'] })
+		expect((await total({ feed: 'NOTABLE', vehicle: info.vehicle })).total).toBe(0)
+		const radio = await total({ feed: 'NOTABLE', types: ['FOB_RADIO_DAMAGED'] })
 		expect(radio.total).toBe(2)
 		expect(radio.rowsHtml.join('')).toContain('minimum health')
 		expect(radio.rowsHtml.every((row) => row.includes('teammate'))).toBe(true)
 		expect((await total({ feed: 'KILLFEED', types: ['FOB_RADIO_DAMAGED'] })).total).toBe(4)
 
-		// A teamkill of a vehicle shows in the default feed, as a teamkill of a player does. Another unfielded vehicle,
+		// A teamkill of a vehicle shows in the notable feed, as a teamkill of a player does. Another unfielded vehicle,
 		// so its side again comes from its crew, whom the attacker shares a side with.
 		app.emu.world.destroyVehicle(gunner, teamkilled, [driver])
 		const teamkill = await app.waitFor(
 			async () => {
-				const res = await total({ target: teamkilled })
+				const res = await total({ feed: 'NOTABLE', target: teamkilled })
 				return (res.total ?? 0) > 0 ? res : undefined
 			},
-			{ label: 'the vehicle teamkill reaching the default feed' },
+			{ label: 'the vehicle teamkill reaching the notable feed' },
 		)
 		expect(teamkill.total).toBe(1)
 		expect(teamkill.rowsHtml[0]).toContain('teammate')

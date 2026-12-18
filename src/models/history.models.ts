@@ -92,6 +92,9 @@ export type ColumnDef = { key: ColumnKey; domain: ColumnDomain }
 // Both event families, since a search runs over both. No name is in both (see drizzle/enums.ts).
 export const EVENT_TYPES = [...SERVER_EVENT_TYPE.options, ...APP_EVENT_TYPE.options].sort()
 
+// The same for every result type, so a query means the same thing whichever type it is switched to.
+export const DEFAULT_FEED: CHAT.SecondaryFilterState = 'ALL'
+
 const SERVER_EVENT_NAMES: ReadonlySet<string> = new Set(SERVER_EVENT_TYPE.options)
 
 export const EVENT_FAMILIES = ['server', 'app'] as const
@@ -460,8 +463,8 @@ const QueryFieldsSchema = z.object({
 	tz: TimeZoneParamSchema.optional(),
 
 	types: z.array(z.enum(EVENT_TYPES)).optional(),
-	// the activity feed's secondary filter, as a shortcut over event type. Absent means the result type's own
-	// default, which parsing folds into absence (see defaultFeed)
+	// the activity feed's secondary filter, as a shortcut over event type. Absent means DEFAULT_FEED, which parsing
+	// folds into absence
 	feed: CHAT.SECONDARY_FILTER_STATE.optional(),
 	variant: z.enum(EVENT_VARIANTS).optional(),
 	damageSource: z.string().optional(),
@@ -544,7 +547,7 @@ function foldSingles({ server, player, user, outcome, ...rest }: QueryFields): F
 		players: fold(rest.players, player),
 		users: fold(rest.users, user),
 		outcomes: fold(rest.outcomes, outcome),
-		feed: rest.feed === defaultFeed(rest.type) ? undefined : rest.feed,
+		feed: rest.feed === DEFAULT_FEED ? undefined : rest.feed,
 		tz: rest.tz === 'local' ? undefined : rest.tz,
 	}
 }
@@ -667,19 +670,25 @@ const CLEARED_SEARCH: Record<string, undefined> = Object.fromEntries(
  * over the raw one, so a consumed key such as a single `player` would otherwise ride along and fold back in on
  * the next navigation.
  */
-// App event types lost their unprefixed names in 0153_slm_app_event_prefix, which rewrote saved queries. Links and
-// recent queries from before it still carry them. A name a server event also has stays the server event's.
+// Names that migrations rewrote in saved queries, which links and recent queries from before them still carry. App
+// event types gained the SLM_ prefix in 0153, where a name a server event also has stays the server event's. The
+// DEFAULT feed became NOTABLE in 0154.
 const UNPREFIXED_APP_EVENT_TYPES: ReadonlyMap<string, string> = new Map(
 	APP_EVENT_TYPE.options.map((type) => [type.slice('SLM_'.length), type] as const).filter(([name]) => !SERVER_EVENT_NAMES.has(name)),
 )
 
-export function withPrefixedAppEventTypes<T>(raw: T): T {
-	if (typeof raw !== 'object' || raw === null || !('types' in raw) || !Array.isArray(raw.types)) return raw
-	return { ...raw, types: raw.types.map((type: unknown) => (typeof type === 'string' && UNPREFIXED_APP_EVENT_TYPES.get(type)) || type) }
+export function withCurrentNames<T>(raw: T): T {
+	if (typeof raw !== 'object' || raw === null) return raw
+	const out = { ...raw } as Record<string, unknown>
+	if (Array.isArray(out.types)) {
+		out.types = out.types.map((type: unknown) => (typeof type === 'string' && UNPREFIXED_APP_EVENT_TYPES.get(type)) || type)
+	}
+	if (out.feed === 'DEFAULT') out.feed = 'NOTABLE'
+	return out as T
 }
 
 export function parseSearch(raw: Record<string, unknown>): Search {
-	const res = QuerySchema.safeParse(withPrefixedAppEventTypes(raw))
+	const res = QuerySchema.safeParse(withCurrentNames(raw))
 	const search: Search = res.success ? res.data : DEFAULT_QUERY
 	const sel = RowSelectionParamSchema.safeParse(raw.sel)
 	const cursor = EventCursorSchema.safeParse(raw.cursor)
@@ -716,7 +725,7 @@ export function compactSearch(search: Search): Record<string, unknown> {
 		...listOrSingle('players', 'player', players),
 		...listOrSingle('users', 'user', users),
 		...listOrSingle('outcomes', 'outcome', outcomes),
-		...(feed === defaultFeed(type) ? {} : { feed }),
+		...(feed === DEFAULT_FEED ? {} : { feed }),
 	}
 	// parseSearch clears the single-valued params to undefined, which must not overwrite the ones written above
 	for (const [key, value] of Object.entries(rest)) if (value !== undefined) compact[key] = value
@@ -803,7 +812,7 @@ export function activityLogQuery(args: { serverId: string; matchId: number; feed
 		...DEFAULT_QUERY,
 		servers: [args.serverId],
 		matchId: args.matchId,
-		feed: args.feed === 'DEFAULT' ? undefined : args.feed,
+		feed: args.feed === DEFAULT_FEED ? undefined : args.feed,
 		order: 'oldest',
 	}
 }
@@ -922,20 +931,13 @@ const NOT_TEAMKILL: F.CompNode = {
 	],
 }
 
-// DEFAULT for events, as the activity feed opens. ALL for players and matches, which read an event-type filter as
-// "containing such an event" (see QF.FIELD_DEFS.feed), and so do not offer this one.
-export function defaultFeed(type: ResultType): CHAT.SecondaryFilterState {
-	return type === 'events' ? 'DEFAULT' : 'ALL'
+export function feedOf(query: Pick<Query, 'feed'>): CHAT.SecondaryFilterState {
+	return query.feed ?? DEFAULT_FEED
 }
 
-export function feedOf(query: Pick<Query, 'type' | 'feed'>): CHAT.SecondaryFilterState {
-	return query.feed ?? defaultFeed(query.type)
-}
-
-/** `query` as another result type, applying the same feed filter it did. */
+/** `query` as another result type. */
 export function retyped(query: Query, type: ResultType): Query {
-	const feed = feedOf(query)
-	return { ...query, type, feed: feed === defaultFeed(type) ? undefined : feed }
+	return { ...query, type }
 }
 
 /**
@@ -949,7 +951,7 @@ export function feedFilterNode(feed: CHAT.SecondaryFilterState): Node | undefine
 	switch (feed) {
 		case 'ALL':
 			return undefined
-		case 'DEFAULT':
+		case 'NOTABLE':
 			return {
 				type: 'nor',
 				children: [

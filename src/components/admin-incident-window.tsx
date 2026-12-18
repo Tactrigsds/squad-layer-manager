@@ -91,7 +91,7 @@ function IncidentBody(props: { detail: AINC.IncidentDetail }) {
 	// everyone on the server by default: what other players said and did around an action is often why it was taken
 	const [scope, setScope] = React.useState<Scope>('everyone')
 	// narrows the other players' events. The player's own are always shown in full.
-	const [othersFeed, setOthersFeed] = React.useState<CHAT.SecondaryFilterState>('DEFAULT')
+	const [othersFeed, setOthersFeed] = React.useState<CHAT.SecondaryFilterState>('NOTABLE')
 	const serverIds = incident.serverId ? [incident.serverId] : undefined
 	const to = incident.endTime + CONTEXT_AFTER_MS * (1 + extensions)
 	const query: HQ.Query =

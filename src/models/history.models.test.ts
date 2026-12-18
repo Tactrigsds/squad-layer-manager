@@ -148,13 +148,13 @@ describe('compactSearch', () => {
 		expect(roundTrip(search)).toEqual(search)
 	})
 
-	test('an events query spells out ALL, where players and matches leave it out as their own default', () => {
-		const events = HQ.parseSearch({ feed: 'ALL' })
-		expect(events.feed).toBe('ALL')
-		expect(roundTrip(events)).toEqual(events)
-		expect(HQ.feedOf(HQ.parseSearch({}))).toBe('DEFAULT')
+	test('every result type leaves ALL out as its default', () => {
+		expect(HQ.parseSearch({ feed: 'ALL' }).feed).toBeUndefined()
+		expect(HQ.feedOf(HQ.parseSearch({}))).toBe('ALL')
 		expect(HQ.parseSearch({ type: 'players', feed: 'ALL' }).feed).toBeUndefined()
-		expect(HQ.feedOf(HQ.retyped(HQ.parseSearch({ type: 'players' }), 'events'))).toBe('ALL')
+		const notable = HQ.parseSearch({ feed: 'NOTABLE' })
+		expect(HQ.feedOf(HQ.retyped(notable, 'players'))).toBe('NOTABLE')
+		expect(roundTrip(notable)).toEqual(notable)
 	})
 
 	// the router merges a route's validated search over the raw one, on load and again on each navigation

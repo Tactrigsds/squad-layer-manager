@@ -4,7 +4,7 @@ import type * as TA from '@/models/team-attribution.models'
 
 export const secondaryFilterLabels: Record<CHAT.SecondaryFilterState, TString> = {
 	ALL: t('All'),
-	DEFAULT: t('Default'),
+	NOTABLE: t('Notable'),
 	CHAT: t('Chat'),
 	SLM_EVENTS: t('SLM Events'),
 	ADMIN: t('Admin'),
