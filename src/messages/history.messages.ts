@@ -83,8 +83,8 @@ export const fieldReasons = def('Reason')
 export const fieldReasonKind = def('Reason kind')
 export const fieldActionScope = def('Warned')
 export const fieldActionBy = def('Taken by')
-export const fieldMinIncidents = def('Min admin actions')
-export const fieldIncidents = def('Admin actions')
+export const fieldMinIncidents = def('Min admin incidents')
+export const fieldIncidents = def('Admin incidents')
 export const fieldMatchId = def('Match id')
 export const fieldItem = def('Queue item')
 export const copyMatchId = def('Copy match id')
@@ -212,7 +212,7 @@ export const resizeBuilder = def('Resize the query builder')
 export const orderNewest = def('Newest first')
 export const orderOldest = def('Oldest first')
 export const colEvents = def('Events')
-export const colIncidents = def('Admin actions')
+export const colIncidents = def('Admin incidents')
 export const colWarns = def('Warns')
 export const colKicks = def('Kicks')
 export const colTimeouts = def('Timeouts')
@@ -310,7 +310,7 @@ export const columnNames: Record<HQ.ColumnKey, TString> = {
 	'action.reasonKind': t('Action reason kind'),
 	'action.scope': t('Warn audience'),
 	'action.by': t('Action taken by'),
-	'match.incidents': t('Admin actions'),
+	'match.incidents': t('Admin incidents'),
 }
 
 // a text column reads `eq` as "contains"

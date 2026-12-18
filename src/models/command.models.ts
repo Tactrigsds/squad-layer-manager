@@ -245,7 +245,7 @@ const UNCOUNTED_OPTION = {
 	kind: 'flag',
 	name: 'uncounted',
 	short: 'u',
-	describe: t("Leave this out of the player's admin action counts."),
+	describe: t("Leave this out of the player's admin incidents."),
 } as const satisfies OptionDef
 
 const SWAP_DESTINATION_HELP = t(
@@ -613,7 +613,7 @@ export const COMMAND_DECLARATIONS = {
 		defaults: { allowedChats: ['admin'], triggers: ['shorthands', 'warnreasons', 'warns'], enabled: true, quickReference: false },
 	}),
 	...declareCommand('stalk', {
-		label: t('Admin Action Summary', undefined, { context: 'command' }),
+		label: t('Admin Incident Summary', undefined, { context: 'command' }),
 		section: 'moderation',
 		access: Access.PUBLIC,
 		args: [{ kind: 'recent-player', name: 'player' }],

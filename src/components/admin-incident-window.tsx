@@ -63,7 +63,7 @@ function AdminIncidentWindow(props: AdminIncidentWindowProps) {
 	const detail = data?.code === 'ok' ? data.detail : undefined
 	const title = detail
 		? tr.text(AINC_Msgs.windowTitle(detail.playerName ?? tr.text(SM_Msgs.playerDetailsTitle()), incidentText(detail.incident)))
-		: tr.text(AINC_Msgs.timelineTitle())
+		: tr.text(AINC_Msgs.incidentWindowTitle())
 
 	return (
 		<div className="flex min-h-0 min-w-0 flex-1 flex-col">

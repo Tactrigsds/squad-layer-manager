@@ -21,8 +21,8 @@ import { tr } from '@/systems/messages.client'
 import * as RbacClient from '@/systems/rbac.client'
 import * as SettingsClient from '@/systems/settings.client'
 
-// The admin actions taken against a player, as the player details window shows them: a summary over a period and the
-// full timeline. Each incident opens in its own window (admin-incident-window.tsx). See admin-incidents.models.ts for
+// The admin incidents against a player, as the player details window's incidents tab shows them: what a period's
+// incidents add up to, and each of them by match. Each incident opens in its own window (admin-incident-window.tsx). See admin-incidents.models.ts for
 // what an incident is.
 
 void import('@/components/admin-incident-window')
@@ -62,97 +62,48 @@ function reasonSearchUrl(reason: string): string {
 	})
 }
 
-type SummaryProps = {
-	playerId: string
-	onOpenTimeline: () => void
+export type IncidentRange = Range
+
+function summaryQueryOptions(playerId: string, since: number | null) {
+	return RPC.orpc.adminIncidents.summary.queryOptions({
+		input: { playerId, since },
+		select: (res) => RPC.selectLoaded(res),
+	})
 }
 
-// Hidden for a user who may not look players up.
-export function AdminActionsSummary(props: SummaryProps) {
-	if (RbacClient.useAccess('adminIncidents.summary') !== null) return null
-	return <SummaryBody {...props} />
+function countedOf(summary: AINC.Summary) {
+	return AINC.COUNTED_KINDS.flatMap((kind) => (summary.kinds[kind] ? [[kind, summary.kinds[kind]] as const] : []))
 }
 
-function SummaryBody(props: SummaryProps) {
-	const [range, setRange] = React.useState<Range>('30d')
-	const now = useNow(HOUR_MS)
-	const since = sinceOf(range, now)
-	const { data, isPending } = useQuery(
-		RPC.orpc.adminIncidents.summary.queryOptions({
-			input: { playerId: props.playerId, since },
-			select: (res) => RPC.selectLoaded(res),
-		}),
-	)
-	const summary = data?.code === 'ok' ? data : undefined
-	const counted = summary ? AINC.COUNTED_KINDS.flatMap((kind) => (summary.kinds[kind] ? [[kind, summary.kinds[kind]] as const] : [])) : []
-	const reasons = summary ? Object.entries(summary.reasons).sort((a, b) => b[1] - a[1]) : []
-	const canSearch = RbacClient.useAccess('history.query') === null
-
+// The incidents tab's label, with the number of counted incidents in the range
+export function IncidentsTabLabel(props: { playerId: string; range: Range }) {
+	const since = sinceOf(props.range, useNow(HOUR_MS))
+	const { data } = useQuery(summaryQueryOptions(props.playerId, since))
+	const total = data?.code === 'ok' ? countedOf(data).reduce((sum, [, n]) => sum + n, 0) : undefined
 	return (
-		<section aria-label={tr.text(AINC_Msgs.sectionTitle())} className="flex flex-col gap-1 border-b border-border/50 px-3 py-1.5 text-xs">
-			<div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-				<h3 className="fd-cond me-auto text-sm font-bold">{tr.text(AINC_Msgs.sectionTitle())}</h3>
-				<RangeToggle range={range} onChange={setRange} />
-				<Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={props.onOpenTimeline}>
-					<Icons.ListTree className="h-3 w-3" />
-					{tr.text(AINC_Msgs.openTimeline())}
-				</Button>
-			</div>
-			{isPending && <Spinner className="size-3" />}
-			{summary && counted.length === 0 && <div className="text-muted-foreground">{tr.text(AINC_Msgs.noneInRange())}</div>}
-			{summary && counted.length > 0 && (
+		<>
+			{tr.text(AINC_Msgs.sectionTitle())}
+			{!!total && (
 				<>
-					<ul className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
-						{counted.map(([kind, n]) => (
-							<li key={kind} className="inline-flex items-center gap-1">
-								<KindDot kind={kind} />
-								{tr.text(AINC_Msgs.countOf(tr.text(AINC_Msgs.kindNames[kind]), n))}
-							</li>
-						))}
-					</ul>
-					{reasons.length > 0 && (
-						<ul className="flex flex-wrap gap-x-2 gap-y-0.5 text-muted-foreground">
-							{reasons.map(([reason, n]) => (
-								<li key={reason}>
-									{canSearch ? (
-										<a
-											href={reasonSearchUrl(reason)}
-											target="_blank"
-											rel="noopener noreferrer"
-											title={tr.text(AINC_Msgs.searchAllPlayers(reason))}
-											className="hover:text-foreground hover:underline"
-										>
-											{tr.text(AINC_Msgs.countOf(reason, n))}
-										</a>
-									) : (
-										tr.text(AINC_Msgs.countOf(reason, n))
-									)}
-								</li>
-							))}
-						</ul>
-					)}
-					<Strip marks={summary.marks} since={since} now={now} />
-					<ul className="flex flex-col">
-						{summary.recent.map((incident) => (
-							<IncidentEntry key={incident.id} incident={incident} />
-						))}
-					</ul>
+					{' '}
+					<span className="fd-tab-cnt">{total}</span>
 				</>
 			)}
-		</section>
+		</>
 	)
 }
 
-function RangeToggle(props: { range: Range; onChange: (range: Range) => void }) {
+export function IncidentRangeToggle(props: { range: Range; onChange: (range: Range) => void }) {
 	return (
-		<div role="group" className="inline-flex overflow-hidden rounded border border-border">
+		<div role="group" aria-label={tr.text(AINC_Msgs.rangeLabel())} className="fd-grp">
 			{RANGES.map((range) => (
 				<button
 					key={range}
 					type="button"
 					aria-pressed={props.range === range}
+					data-state={props.range === range ? 'on' : 'off'}
 					onClick={() => props.onChange(range)}
-					className="px-1.5 py-0.5 text-2xs text-muted-foreground hover:text-foreground aria-pressed:bg-accent aria-pressed:text-foreground"
+					className="fd-btn fd-btn-sm font-medium"
 				>
 					{tr.text(AINC_Msgs.ranges[range])}
 				</button>
@@ -161,26 +112,65 @@ function RangeToggle(props: { range: Range; onChange: (range: Range) => void }) 
 	)
 }
 
-export function KindDot(props: { kind: AINC.IncidentKind }) {
-	return <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: KIND_COLORS[props.kind] }} />
-}
-
-// The period's incidents as ticks along a line, oldest on the left. With no lower bound the line starts at the oldest.
-function Strip(props: { marks: AINC.Summary['marks']; since: number | null; now: number }) {
-	const { now } = props
-	const start = props.since ?? props.marks.at(-1)?.startTime ?? now
-	const span = Math.max(now - start, HOUR_MS)
+// The player details window's incidents tab: what the range's incidents add up to, then each of them by match
+export function AdminIncidentsPanel(props: { playerId: string; range: Range }) {
+	const since = sinceOf(props.range, useNow(HOUR_MS))
 	return (
-		<div aria-hidden className="relative my-0.5 h-2.5 rounded-sm bg-muted/40">
-			{props.marks.map((mark) => (
-				<span
-					key={mark.id}
-					className="absolute top-0 h-full w-0.5 rounded-full"
-					style={{ insetInlineStart: `${((mark.startTime - start) / span) * 100}%`, backgroundColor: KIND_COLORS[mark.kind] }}
-				/>
-			))}
+		<div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-2.5 py-2 text-xs">
+			<Summary playerId={props.playerId} since={since} />
+			<Timeline playerId={props.playerId} since={since} />
 		</div>
 	)
+}
+
+function Summary(props: { playerId: string; since: number | null }) {
+	const { data, isPending } = useQuery(summaryQueryOptions(props.playerId, props.since))
+	const summary = data?.code === 'ok' ? data : undefined
+	const counted = summary ? countedOf(summary) : []
+	const reasons = summary ? Object.entries(summary.reasons).sort((a, b) => b[1] - a[1]) : []
+	const canSearch = RbacClient.useAccess('history.query') === null
+
+	return (
+		<section aria-label={tr.text(AINC_Msgs.summaryTitle())} className="flex flex-col gap-1">
+			{isPending && <Spinner className="size-3" />}
+			{summary && counted.length === 0 && <div className="text-muted-foreground">{tr.text(AINC_Msgs.noneInRange())}</div>}
+			{counted.length > 0 && (
+				<ul className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+					{counted.map(([kind, n]) => (
+						<li key={kind} className="inline-flex items-center gap-1">
+							<KindDot kind={kind} />
+							{tr.text(AINC_Msgs.countOf(tr.text(AINC_Msgs.kindNames[kind]), n))}
+						</li>
+					))}
+				</ul>
+			)}
+			{reasons.length > 0 && (
+				<ul className="flex flex-wrap gap-x-2 gap-y-0.5 text-muted-foreground">
+					{reasons.map(([reason, n]) => (
+						<li key={reason}>
+							{canSearch ? (
+								<a
+									href={reasonSearchUrl(reason)}
+									target="_blank"
+									rel="noopener noreferrer"
+									title={tr.text(AINC_Msgs.searchAllPlayers(reason))}
+									className="hover:text-foreground hover:underline"
+								>
+									{tr.text(AINC_Msgs.countOf(reason, n))}
+								</a>
+							) : (
+								tr.text(AINC_Msgs.countOf(reason, n))
+							)}
+						</li>
+					))}
+				</ul>
+			)}
+		</section>
+	)
+}
+
+export function KindDot(props: { kind: AINC.IncidentKind }) {
+	return <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: KIND_COLORS[props.kind] }} />
 }
 
 // One incident. Opening it shows the activity around it in its own window; a burst of several actions expands to list
@@ -264,8 +254,8 @@ namespace Sel {
 	export const servers = (s: SettingsClient.PublicSettings | undefined) => s?.servers
 }
 
-export function AdminActionTimeline(props: { playerId: string; onBack: () => void }) {
-	const [range, setRange] = React.useState<Range>('all')
+function Timeline(props: { playerId: string; since: number | null }) {
+	const { since } = props
 	const [hidden, setHidden] = React.useState<ReadonlySet<AINC.IncidentKind>>(() => new Set())
 	const query = useInfiniteQuery(
 		RPC.orpc.adminIncidents.timeline.infiniteOptions({
@@ -274,7 +264,6 @@ export function AdminActionTimeline(props: { playerId: string; onBack: () => voi
 			getNextPageParam: (last) => (last.code === 'ok' ? (last.nextCursor ?? undefined) : undefined),
 		}),
 	)
-	const since = sinceOf(range, useNow(HOUR_MS))
 	const pages = (query.data?.pages ?? []).flatMap((page) => (page.code === 'ok' ? [page] : []))
 	const matches = new Map(pages.flatMap((page) => page.matches).map((match) => [match.matchId, match]))
 	const incidents = pages.flatMap((page) => page.incidents)
@@ -293,17 +282,13 @@ export function AdminActionTimeline(props: { playerId: string; onBack: () => voi
 			if (!next.delete(kind)) next.add(kind)
 			return next
 		})
+	const titleId = React.useId()
 
 	return (
-		<section aria-label={tr.text(AINC_Msgs.timelineTitle())} className="flex min-h-0 flex-1 flex-col gap-1 px-3 py-1.5 text-xs">
-			<div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-				<Button variant="ghost" size="sm" className="h-6 px-1.5 text-xs" onClick={props.onBack}>
-					<Icons.ChevronLeft className="h-3 w-3" />
-					{tr.text(AINC_Msgs.back())}
-				</Button>
-				<h3 className="fd-cond me-auto text-sm font-bold">{tr.text(AINC_Msgs.timelineTitle())}</h3>
-				<RangeToggle range={range} onChange={setRange} />
-			</div>
+		<section aria-labelledby={titleId} className="flex flex-col gap-1 border-t border-border/50 pt-2">
+			<h3 id={titleId} className="fd-lbl-k">
+				{tr.text(AINC_Msgs.timelineTitle())}
+			</h3>
 			<div role="group" aria-label={tr.text(AINC_Msgs.kindFilter())} className="flex flex-wrap gap-1">
 				{AINC.IncidentKindSchema.options.map((kind) => (
 					<button
@@ -318,35 +303,33 @@ export function AdminActionTimeline(props: { playerId: string; onBack: () => voi
 					</button>
 				))}
 			</div>
-			<div className="min-h-0 flex-1 overflow-y-auto">
-				{query.isPending && <Spinner className="size-4" />}
-				{!query.isPending && shown.length === 0 && <div className="text-muted-foreground">{tr.text(AINC_Msgs.noneInRange())}</div>}
-				{groups.map((group) => (
-					<section key={group.incidents[0].id} className="mb-1.5">
-						<IncidentMatchHeader
-							incident={group.incidents.at(-1)!}
-							match={group.matchId === null ? undefined : matches.get(group.matchId)}
-						/>
-						<ul className="flex flex-col">
-							{group.incidents.map((incident) => (
-								<IncidentEntry key={incident.id} incident={incident} />
-							))}
-						</ul>
-					</section>
-				))}
-				{query.hasNextPage && !reachedSince && (
-					<Button
-						variant="outline"
-						size="sm"
-						className="my-1"
-						disabled={query.isFetchingNextPage}
-						onClick={() => void query.fetchNextPage()}
-					>
-						{query.isFetchingNextPage && <Spinner className="size-3" />}
-						{tr.text(AINC_Msgs.loadOlder())}
-					</Button>
-				)}
-			</div>
+			{query.isPending && <Spinner className="size-4" />}
+			{!query.isPending && shown.length === 0 && <div className="text-muted-foreground">{tr.text(AINC_Msgs.noneInRange())}</div>}
+			{groups.map((group) => (
+				<section key={group.incidents[0].id} className="mb-1.5">
+					<IncidentMatchHeader
+						incident={group.incidents.at(-1)!}
+						match={group.matchId === null ? undefined : matches.get(group.matchId)}
+					/>
+					<ul className="flex flex-col">
+						{group.incidents.map((incident) => (
+							<IncidentEntry key={incident.id} incident={incident} />
+						))}
+					</ul>
+				</section>
+			))}
+			{query.hasNextPage && !reachedSince && (
+				<Button
+					variant="outline"
+					size="sm"
+					className="my-1 self-start"
+					disabled={query.isFetchingNextPage}
+					onClick={() => void query.fetchNextPage()}
+				>
+					{query.isFetchingNextPage && <Spinner className="size-3" />}
+					{tr.text(AINC_Msgs.loadOlder())}
+				</Button>
+			)}
 		</section>
 	)
 }

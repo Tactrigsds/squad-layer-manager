@@ -44,12 +44,12 @@ Shorthands can also be selected when an action is performed from the interface:
 
 ### Routine actions
 
-A routine action, such as kicking an AFK player to make room, can be left out of the player's admin action totals.
-Those totals are the counts in the player's details window, in `/stalk` and on the history page. The action still
-appears on the player's timeline.
+A routine action, such as kicking an AFK player to make room, is not counted as an admin incident.
+Incidents are counted in the player's details window, in `/stalk` and on the history page. The action still appears on
+the player's incident timeline.
 
-- Clear _Counts toward admin actions_ on a shorthand to leave out every action taken with it.
-- Clear _Counts toward admin actions_ in the kick or timeout dialog to leave out that one action.
+- Clear _Counts as an incident_ on a shorthand to leave out every action taken with it.
+- Clear _Counts as an incident_ in the kick or timeout dialog to leave out that one action.
 - Add `--uncounted` to an in-game kick or timeout command: `/kick Kestrel afk --uncounted`.
 
 The AFK Kicker plugin's kicks are always left out.

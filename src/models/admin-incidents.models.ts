@@ -242,8 +242,6 @@ export type Summary = {
 	since: number | null
 	kinds: Partial<Record<IncidentKind, number>>
 	reasons: Record<string, number>
-	// every counted incident in the period, newest first, for drawing it over time
-	marks: { id: number; startTime: number; kind: IncidentKind }[]
 	recent: TimelineIncident[]
 }
 

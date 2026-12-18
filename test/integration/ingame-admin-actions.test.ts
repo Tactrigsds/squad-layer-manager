@@ -199,7 +199,7 @@ describe('admin actions from in-game chat', () => {
 
 	// the warns above, read back: every shorthand warn to the member landed within a burst, so they are one incident,
 	// and the squad warn counts against the leader alone
-	it('summarizes the admin actions against a player', async () => {
+	it('summarizes the admin incidents against a player', async () => {
 		const stalkReply = (name: string) => warnsTo(admin).find((w) => w.includes(`${name}, last 30 days`))
 
 		app.emu.rcon.commandLog.length = 0
@@ -214,7 +214,7 @@ describe('admin actions from in-game chat', () => {
 		app.emu.rcon.commandLog.length = 0
 		app.emu.world.chat(admin, 'ChatAdmin', cmd('stalk bystander'))
 		await app.waitFor(() => stalkReply('bystander') !== undefined, { label: 'the summary of the bystander', timeoutMs: 20_000 })
-		expect(stalkReply('bystander')).toContain('no admin actions')
+		expect(stalkReply('bystander')).toContain('no admin incidents')
 
 		app.emu.rcon.commandLog.length = 0
 		app.emu.world.chat(admin, 'ChatAdmin', cmd('stalk squad_leader'))

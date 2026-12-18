@@ -177,7 +177,7 @@ describe('plugin host', () => {
 			kicks[0].id,
 		)
 		expect(kicked.map((r) => r.value)).toEqual([idler.eos])
-		// an AFK kick is routine, so it is kept out of the player's admin action counts
+		// an AFK kick is routine, so it is kept out of the player's admin incidents
 		expect(readRows<{ counted: number }>(`SELECT counted FROM adminIncidents WHERE playerId = ?`, idler.eos)).toEqual([{ counted: 0 }])
 
 		await client.plugins.setEnabled({ pluginId: 'afk-kicker', enabled: false })

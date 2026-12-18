@@ -515,7 +515,7 @@ export const orpcRouter = {
 				presetReasonLabel: z.string().min(1).optional(),
 				// set when the targets are a whole squad; exposed to reason templates as {{squadName}}
 				squadName: z.string().min(1).optional(),
-				// false leaves the kick out of the players' admin action counts
+				// false leaves the kick out of the players' admin incidents
 				counted: z.boolean(),
 			}),
 		)
