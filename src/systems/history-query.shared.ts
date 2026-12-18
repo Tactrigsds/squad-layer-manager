@@ -8,6 +8,7 @@ import { assertNever } from '@/lib/type-guards'
 import * as AINC from '@/models/admin-incidents.models'
 import type * as AppEvents from '@/models/app-events.models'
 import type * as EM from '@/models/event-meta.models'
+import * as ER from '@/models/event-redaction.models'
 import * as F from '@/models/filter.models'
 import * as HQ from '@/models/history.models'
 import * as L from '@/models/layer.models'
@@ -101,12 +102,14 @@ export type Bounds = {
 	to?: number
 	idMin?: number
 	idMax?: number
+	// app events the viewer may not see, left out of every read
+	redactions?: ER.Redaction[]
 }
 
-export function boundsOf(query: HQ.Query, visibleServerIds: string[]): Bounds {
+export function boundsOf(query: HQ.Query, visibleServerIds: string[], redactions?: ER.Redaction[]): Bounds {
 	const wanted = query.servers
 	const serverIds = wanted?.length ? visibleServerIds.filter((id) => wanted.includes(id)) : visibleServerIds
-	return { serverIds, from: query.from, to: query.to, idMin: query.idMin, idMax: query.idMax }
+	return { serverIds, from: query.from, to: query.to, idMin: query.idMin, idMax: query.idMax, redactions }
 }
 
 export function inJsonSet(col: E.SQL | E.AnyColumn, ids: readonly (number | string)[]): E.SQL {
@@ -566,6 +569,7 @@ export function appEventBoundsCond(bounds: Bounds): E.SQL | undefined {
 		bounds.serverIds ? inJsonSet(ae.serverId, bounds.serverIds) : undefined,
 		bounds.from !== undefined ? E.gte(ae.time, new Date(bounds.from)) : undefined,
 		bounds.to !== undefined ? E.lte(ae.time, new Date(bounds.to)) : undefined,
+		...(bounds.redactions ?? []).map((r) => sql`NOT (${ae.type} = ${r.type} AND ${inJsonSet(ae.serverId, r.serverIds)})`),
 	)
 }
 
@@ -644,6 +648,34 @@ function compileComp(comp: F.CompNode, col: E.SQL | E.AnyColumn, map: (v: F.Valu
 // comparison values reach sqlite through raw templates, so time stays epoch ms (how timestamp columns are
 // stored) rather than the Date a mapped drizzle operator would want
 const id = (v: F.Value) => v
+
+/**
+ * The guarded app event types that some event matching `node` could have, judged from the tree alone. Only
+ * event.type leaves narrow it, so the answer can include a type no stored event would match.
+ */
+export function reachableGuardedTypes(node: HQ.Node): Set<ER.GuardedType> {
+	const all = (): Set<ER.GuardedType> => new Set(ER.GUARDED_TYPES)
+	// the types for which the node can be true, and those for which it can be false
+	const walk = (node: HQ.Node): { yes: Set<ER.GuardedType>; no: Set<ER.GuardedType> } => {
+		if (HQ.isBlockNode(node)) {
+			const children = node.children.map(walk)
+			const semantics = F.BLOCK_TYPE_SEMANTICS[node.type]
+			const meet = (sets: Set<ER.GuardedType>[]) => new Set(ER.GUARDED_TYPES.filter((t) => sets.every((set) => set.has(t))))
+			const join = (sets: Set<ER.GuardedType>[]) => new Set(ER.GUARDED_TYPES.filter((t) => sets.some((set) => set.has(t))))
+			const yes = semantics.conjunction ? meet(children.map((c) => c.yes)) : join(children.map((c) => c.yes))
+			const no = semantics.conjunction ? join(children.map((c) => c.no)) : meet(children.map((c) => c.no))
+			return semantics.negated ? { yes: no, no: yes } : { yes, no }
+		}
+		if (!HQ.isCompNode(node)) return { yes: all(), no: all() }
+		const comp = node as F.CompNode
+		if (mustColumnKey(comp) !== 'event.type' || (comp.type !== 'eq' && comp.type !== 'in')) return { yes: all(), no: all() }
+		const values = new Set(stringValues(comp))
+		const named = new Set(ER.GUARDED_TYPES.filter((t) => values.has(t)))
+		const rest = new Set(ER.GUARDED_TYPES.filter((t) => !values.has(t)))
+		return comp.neg ? { yes: rest, no: named } : { yes: named, no: rest }
+	}
+	return walk(node).yes
+}
 
 function combineBlock(type: F.BlockType, children: (E.SQL | undefined)[]): E.SQL | undefined {
 	const present = children.filter((c): c is E.SQL => c !== undefined)

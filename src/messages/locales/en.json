@@ -2390,6 +2390,7 @@
 	"Skipped (already timed out): {players}": "Skipped (already timed out): {players}",
 	"Smileys & People": "Smileys & People",
 	"Some additional actions are available by clicking the <ellipsis></ellipsis>, or by right clicking anywhere on the queue item.": "Some additional actions are available by clicking the <ellipsis></ellipsis>, or by right clicking anywhere on the queue item.",
+	"Some events may have been hidden because you lack the permissions to view them.": "Some events may have been hidden because you lack the permissions to view them.",
 	"Some of these constraints cannot be written as search text. Typing a new search clears them.": "Some of these constraints cannot be written as search text. Typing a new search clears them.",
 	"Someone else saved this repeat ruleset since you started editing it. Saving replaces their rules with yours.": "Someone else saved this repeat ruleset since you started editing it. Saving replaces their rules with yours.",
 	"Someone is editing the queue in SLM. Try again once they have saved.": "Someone is editing the queue in SLM. Try again once they have saved.",

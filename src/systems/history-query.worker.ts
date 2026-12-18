@@ -10,6 +10,7 @@ import { assertNever } from '@/lib/type-guards'
 import * as AINC from '@/models/admin-incidents.models'
 import * as CHAT from '@/models/chat.models'
 import * as CS from '@/models/context-shared.models'
+import * as ER from '@/models/event-redaction.models'
 import type * as HQ from '@/models/history.models'
 import type * as C from '@/server/context'
 import * as DB from '@/server/db'
@@ -500,8 +501,9 @@ export type EventPage = { events: CHAT.Wire.Batch | null; matches: SchemaModels.
 async function loadEventPage(
 	ctx: C.Db & CS.Log & CS.AbortSignal,
 	hits: EventHit[],
-	opts: { chat: CHAT.InterpolationOptions; includeMatchBoundaries: boolean; order: EventOrder },
+	opts: { chat: CHAT.InterpolationOptions; includeMatchBoundaries: boolean; order: EventOrder; bounds: Bounds },
 ): Promise<EventPage> {
+	const redactions = opts.bounds.redactions ?? []
 	if (hits.length === 0) return { events: null, matches: [] }
 	const matchIds = [...new Set(hits.map((h) => h.matchId))]
 	const matchRows = DB.all(ctx, Q.matchesByIds({ ids: matchIds }))
@@ -546,7 +548,7 @@ async function loadEventPage(
 	const uncached: SchemaModels.MatchHistory[] = []
 	for (const row of ordered) {
 		const feed = cachedFeed(row.id)
-		if (feed) kept.set(row.id, CHAT.groupBursts(feed.filter(isHit)))
+		if (feed) kept.set(row.id, CHAT.groupBursts(ER.unwrapRedacted(feed, redactions).filter(isHit)))
 		else uncached.push(row)
 	}
 	for (let i = 0; i < uncached.length; i += FEED_READ_BATCH) {
@@ -559,7 +561,7 @@ async function loadEventPage(
 		for (const row of batch) {
 			const feed = MatchEventsCache.enrichMatchFeed(feeds.get(row.id) ?? [], opts.chat)
 			if (row.ordinal < (newestOrdinal.get(row.serverId) ?? row.ordinal)) cacheFeed(row.id, feed)
-			kept.set(row.id, CHAT.groupBursts(feed.filter(isHit)))
+			kept.set(row.id, CHAT.groupBursts(ER.unwrapRedacted(feed, redactions).filter(isHit)))
 		}
 	}
 

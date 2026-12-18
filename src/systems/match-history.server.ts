@@ -15,6 +15,7 @@ import type { Parts } from '@/lib/types'
 import { z } from '@/lib/zod'
 import * as CHAT from '@/models/chat.models'
 import type * as CS from '@/models/context-shared.models'
+import * as ER from '@/models/event-redaction.models'
 import * as L from '@/models/layer.models'
 import type * as MEC from '@/models/match-events-cache.models'
 import * as MH from '@/models/match-history.models'
@@ -34,6 +35,7 @@ import * as MatchEventsCache from '@/systems/match-events-cache.server'
 import * as MatchPopulation from '@/systems/match-population.server'
 import * as MatchTallies from '@/systems/match-tallies.server'
 import * as PlayerUsernames from '@/systems/player-usernames.server'
+import * as Rbac from '@/systems/rbac.server'
 import * as Settings from '@/systems/settings.server'
 import * as SquadServer from '@/systems/squad-server.server'
 import * as Users from '@/systems/users.server'
@@ -406,8 +408,10 @@ export const matchHistoryRouter = {
 			match = MH.matchHistoryEntryToMatchDetails(matchRaw, false)
 		}
 
+		const redactions = ER.redactionsFor(await Rbac.getUserAccessCheck(ctx), [ctx.serverId])
+		const events = ER.unwrapRedacted(await getMatchEvents(ctx, match.historyEntryId), redactions)
 		// Wire-encoded because enrichment embeds a player object per event, which is most of what a busy match costs to send.
-		return { events: CHAT.Wire.encode(await getMatchEvents(ctx, match.historyEntryId)) }
+		return { events: CHAT.Wire.encode(events) }
 	}),
 
 	getPlayerDetails: orpcBase
@@ -479,7 +483,11 @@ export const matchHistoryRouter = {
 			// the whole match is replayed and then filtered, rather than the squad's events being selected out
 			// first: a slice replays against a partial roster, and the match is already the unit everything else
 			// reads and caches.
-			const enriched = await MatchEventsCache.getEnrichedEventsForMatches(ctx, Settings.GLOBAL_SETTINGS.chat, squadRow.matchId)
+			const redactions = ER.redactionsFor(await Rbac.getUserAccessCheck(ctx), [ctx.serverId])
+			const enriched = ER.unwrapRedacted(
+				await MatchEventsCache.getEnrichedEventsForMatches(ctx, Settings.GLOBAL_SETTINGS.chat, squadRow.matchId),
+				redactions,
+			)
 
 			return {
 				squad: squadRow,

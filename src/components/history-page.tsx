@@ -8,6 +8,7 @@ import HistoryAdvancedEditor from '@/components/history-advanced-editor'
 import HistoryEvents from '@/components/history-events'
 import HistoryQueryBar, { HistoryQueryBounds } from '@/components/history-query-bar'
 import { useHistoryRenderCtx } from '@/components/history/use-history-render-ctx'
+import { RedactionNotice } from '@/components/redaction-notice'
 import { Button } from '@/components/ui/button'
 import { ButtonGroup } from '@/components/ui/button-group'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -497,7 +498,12 @@ function PlayersResults(props: { query: HQ.Query; onRun: (query: HQ.Query) => vo
 	return (
 		<div className="flex min-h-0 flex-col gap-1">
 			<ResultNotices res={res} error={error} />
-			{ok && <div className="text-xs text-muted-foreground">{tr.text(HistoryMsgs.results(ok.total))}</div>}
+			{ok && (
+				<div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+					{tr.text(HistoryMsgs.results(ok.total))}
+					{ok.mayBeRedacted && <RedactionNotice />}
+				</div>
+			)}
 			{loading && <ResultsLoading />}
 			<div className="min-h-0 overflow-y-auto" hidden={loading}>
 				<table aria-label={tr.text(HistoryMsgs.playerResults())} className="w-full border-collapse text-xs">
@@ -537,7 +543,12 @@ function MatchesResults(props: { query: HQ.Query; onRun: (query: HQ.Query) => vo
 	return (
 		<div className="flex min-h-0 flex-col gap-1">
 			<ResultNotices res={res} error={error} />
-			{ok && <div className="text-xs text-muted-foreground">{tr.text(HistoryMsgs.results(ok.total))}</div>}
+			{ok && (
+				<div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+					{tr.text(HistoryMsgs.results(ok.total))}
+					{ok.mayBeRedacted && <RedactionNotice />}
+				</div>
+			)}
 			{loading && <ResultsLoading />}
 			<div className="min-h-0 overflow-y-auto" hidden={loading}>
 				<table aria-label={tr.text(HistoryMsgs.matchResults())} className="w-full border-collapse text-xs">
