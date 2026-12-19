@@ -31,7 +31,7 @@ function taskJob(task: Task) {
 		catchUp: '1m',
 		when: (_cfg: Config, serverId) => (serverId !== null && task.servers.includes(serverId) ? specOf(task.trigger) : null),
 		run: async (sctx: P.ServerCtx<typeof manifest>, run) => {
-			const playerCount = SquadServer.getCurrTeams(sctx)?.players.size ?? 0
+			const playerCount = SquadServer.getCurrTeams(sctx)?.teams.players.size ?? 0
 			if (!run.manual && playerCount < task.minPlayers) {
 				sctx.log.info('skipping %s: %d players, %d required', task.name, playerCount, task.minPlayers)
 				return

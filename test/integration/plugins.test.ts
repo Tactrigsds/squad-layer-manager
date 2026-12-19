@@ -57,7 +57,7 @@ async function rollToNext() {
 	await app.waitFor(() => (latestMatch(app).id > oldMatch.id ? true : undefined), {
 		label: 'the roll producing a new match history row',
 	})
-	// let the roll settle (post-roll roster RESET) before a test acts on the new match
+	// let the roll settle (the post-roll ROSTER_SYNCED) before a test acts on the new match
 	await app.waitForRosterSync()
 }
 

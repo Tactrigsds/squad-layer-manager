@@ -151,6 +151,14 @@ describe('population sampler', () => {
 		expect(total(samples, m(5.5))).toBe(2)
 	})
 
+	it('resumes sampling when the roster syncs after a reconnect, with no one connecting', () => {
+		const a = makePlayer('a')
+		const synced = { type: 'ROSTER_SYNCED', source: 'rcon-reconnected', ...base(m(5)) } as CHAT.EventEnriched
+		const samples = Pop.sampleMatch([connected(0, a), rconDisconnected(m(1)), synced, polled(m(6))])
+		expect(total(samples, m(3))).toBeUndefined()
+		expect(total(samples, m(5.5))).toBe(1)
+	})
+
 	it('replays events collapsed under an app event in the order they happened', () => {
 		const a = makePlayer('a', { teamId: 1 })
 		const samples = Pop.sampleMatch([reset(0, [a]), appEvent(10, [changedTeam(S + 1, a, 2)]), disconnected(3 * S + 1, a)])

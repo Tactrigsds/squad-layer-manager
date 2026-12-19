@@ -50,10 +50,10 @@ export type NewGame = {
 	type: 'NEW_GAME'
 	source: 'slm-started' | 'rcon-reconnected' | 'server-roll' | 'new-game-detected'
 	layerId: L.LayerId
-	// DEPRECATED payload. NEW_GAME is now a roster-less match-boundary marker; the definitive roster arrives on the
-	// following RESET (the first teams poll after the boundary). Kept optional for backward compatibility: matches
-	// recorded before the split carry the roster here and are still replayed correctly. Read rosters via
-	// getInitialRoster / eventRoster rather than this field directly. Do not populate it on newly emitted events.
+	// The roster the match starts with, which a replay of the match begins from. After a roll it holds the players
+	// who stayed connected, with no team and no squad; when SLM could not follow the server into the match it is
+	// empty. The first teams poll fills in the rest as `resync` events. Absent on matches recorded while a RESET
+	// carried the roster instead, which start empty. Read rosters through eventRoster.
 	state?: SM.UniqueTeams
 } & Base
 export const NEW_GAME_META = meta<NewGame>({
@@ -78,8 +78,7 @@ export function newGameIsRoll(source: NewGame['source']): boolean {
 	}
 }
 
-// RESET carries the definitive team roster: "the roster is now exactly this". Emitted on the first teams poll after
-// a match boundary (a NEW_GAME / server roll) and on a same-match RCON reconnect.
+// "The roster is now exactly this", from the first teams poll after a match boundary or a same-match RCON reconnect.
 export type Reset = {
 	type: 'RESET'
 	source: 'slm-started' | 'rcon-reconnected' | 'server-roll'
@@ -87,26 +86,28 @@ export type Reset = {
 } & Base
 
 export const RESET_META = meta<Reset>({
+	deprecated: 'NEW_GAME.state and resync events closed by ROSTER_SYNCED',
 	players: [{ assocType: 'game-participant', get: (e) => e.state.players }],
 	squads: [{ get: (e) => e.state.squads }],
 })
 
-// Canonical, backward-compatible accessor for the roster an event carries, if any. RESET always carries one;
-// NEW_GAME carries one only for pre-split (legacy) matches. Centralizes the "which events seed the roster" rule.
+// The roster an event replaces the current one with, if any: a NEW_GAME's starting roster, or a legacy RESET's.
 export function eventRoster(event: { type: string; state?: SM.UniqueTeams }): SM.UniqueTeams | undefined {
 	return event.type === 'NEW_GAME' || event.type === 'RESET' ? event.state : undefined
 }
 
-// The first definitive team roster for a match, from its events in chronological order. For post-split matches this
-// is the roster on the first RESET; for legacy matches it is the roster that was stored on NEW_GAME. Use this to
-// answer "what was the starting roster" without caring which event carries it.
-export function getInitialRoster(events: Iterable<{ type: string; state?: SM.UniqueTeams }>): SM.UniqueTeams | undefined {
-	for (const event of events) {
-		const roster = eventRoster(event)
-		if (roster) return roster
-	}
-	return undefined
-}
+// Closes the `resync` events a teams poll produced after a match boundary or an RCON reconnect. Until it lands the
+// roster SLM holds is not confirmed against the server: after a roll nobody has a team yet, and after a reconnect
+// anything may have changed while SLM was not watching.
+export type RosterSynced = {
+	type: 'ROSTER_SYNCED'
+	source: 'slm-started' | 'rcon-reconnected' | 'server-roll'
+} & Base
+export const ROSTER_SYNCED_META = meta<RosterSynced>()
+
+// Set on a roster change SLM did not see happen, but found when it confirmed the roster against a teams poll after a
+// match boundary or an RCON reconnect (see RosterSynced). The change itself is real; its time is when SLM learned of it.
+type Resync = { resync?: true }
 
 export type RconConnected = {
 	type: 'RCON_CONNECTED'
@@ -141,6 +142,7 @@ export const ROUND_ENDED_META = meta<RoundEnded>({
 export type PlayerConnected<P = SM.Player> = {
 	type: 'PLAYER_CONNECTED'
 } & SM.PlayerAssoc<'player', P> &
+	Resync &
 	Base
 export const PLAYER_CONNECTED_META = meta<PlayerConnected<SM.Player>>({ players: [{ assocType: 'player', get: (e) => e.player }] })
 
@@ -151,12 +153,14 @@ export const PLAYER_CONNECTED_META = meta<PlayerConnected<SM.Player>>({ players:
 export type PlayerReconciled<P = SM.Player> = {
 	type: 'PLAYER_RECONCILED'
 } & SM.PlayerAssoc<'player', P> &
+	Resync &
 	Base
 export const PLAYER_RECONCILED_META = meta<PlayerReconciled<SM.Player>>({ players: [{ assocType: 'player', get: (e) => e.player }] })
 
 export type PlayerDisconnected<P = SM.PlayerId> = {
 	type: 'PLAYER_DISCONNECTED'
 } & SM.PlayerAssoc<'player', P> &
+	Resync &
 	Base
 export const PLAYER_DISCONNECTED_META = meta<PlayerDisconnected<AnyPlayer>>({ players: [{ assocType: 'player', get: (e) => e.player }] })
 
@@ -169,7 +173,8 @@ export type SquadCreated = {
 	synthesized?: true
 	// the creator, when they had not taken part in the match before it (see Seen)
 	seen?: SM.RecentPlayer
-} & Base
+} & Resync &
+	Base
 
 export const SQUAD_CREATED_META = meta<SquadCreated>({
 	squads: [{ get: (e) => e.squad }],
@@ -209,6 +214,7 @@ export type PlayerDetailsChanged<P = SM.PlayerId> = {
 	details: Pick<SM.Player, (typeof SM.PLAYER_DETAILS)[number]>
 	newUsername?: string
 } & SM.PlayerAssoc<'player', P> &
+	Resync &
 	Base
 export const PLAYER_DETAILS_CHANGED_META = meta<PlayerDetailsChanged<AnyPlayer>>({
 	players: [{ assocType: 'player', get: (e) => e.player }],
@@ -220,6 +226,7 @@ export type PlayerChangedTeam<P = SM.PlayerId> = {
 	// present when an admin forced the change (parsed from the log); absent for organic switches inferred from team polling
 	source?: ActionSource
 } & SM.PlayerAssoc<'player', P> &
+	Resync &
 	Base
 export const PLAYER_CHANGED_TEAM_META = meta<PlayerChangedTeam<AnyPlayer>>({ players: [{ assocType: 'player', get: (e) => e.player }] })
 
@@ -230,6 +237,7 @@ export type PlayerLeftSquad<P = SM.PlayerId> = {
 	// present when an admin removed the player / disbanded their squad (parsed from the log); absent for organic leaves inferred from team polling
 	source?: ActionSource
 } & SM.PlayerAssoc<'player', P> &
+	Resync &
 	Base
 export const PLAYER_LEFT_SQUAD_META = meta<PlayerLeftSquad<AnyPlayer>>({
 	players: [{ assocType: 'player', get: (e) => e.player }],
@@ -242,7 +250,8 @@ export type SquadDisbanded = {
 	uniqueId: number
 	// present when an admin disbanded the squad (parsed from the log); absent when inferred from team polling
 	source?: ActionSource
-} & Base
+} & Resync &
+	Base
 export const SQUAD_DISBANDED_META = meta<SquadDisbanded>({ squads: [{ get: (e) => e.uniqueId }] })
 
 export type SquadDetailsChanged = {
@@ -251,7 +260,8 @@ export type SquadDetailsChanged = {
 	details: {
 		locked?: boolean
 	}
-} & Base
+} & Resync &
+	Base
 export const SQUAD_DETAILS_CHANGED_META = meta<SquadDetailsChanged>({ squads: [{ get: (e) => e.uniqueId }] })
 
 export type SquadRenamed = {
@@ -271,6 +281,7 @@ export type PlayerJoinedSquad<P = SM.PlayerId> = {
 	type: 'PLAYER_JOINED_SQUAD'
 	uniqueId: number
 } & SM.PlayerAssoc<'player', P> &
+	Resync &
 	Base
 export const PLAYER_JOINED_SQUAD_META = meta<PlayerJoinedSquad<AnyPlayer>>({
 	players: [{ assocType: 'player', get: (e) => e.player }],
@@ -281,6 +292,7 @@ export type PlayerPromotedToLeader<P = SM.PlayerId> = {
 	type: 'PLAYER_PROMOTED_TO_LEADER'
 	uniqueId: number
 } & SM.PlayerAssoc<'player', P> &
+	Resync &
 	Base
 export const PLAYER_PROMOTED_TO_LEADER_META = meta<PlayerPromotedToLeader<AnyPlayer>>({
 	players: [{ assocType: 'player', get: (e) => e.player }],
@@ -610,6 +622,7 @@ export type Event<P = SM.PlayerId> =
 	| IngameVoteStarted
 	| NewGame
 	| Reset
+	| RosterSynced
 	| RconConnected
 	| RconDisconnected
 	| RoundEnded
@@ -685,6 +698,10 @@ export const ResetSchema = event('RESET', {
 	source: ZodUtils.internedEnum(['slm-started', 'rcon-reconnected', 'server-roll']),
 	state: SM.UniqueTeamsSchema,
 })
+export const RosterSyncedSchema = event('ROSTER_SYNCED', {
+	source: ZodUtils.internedEnum(['slm-started', 'rcon-reconnected', 'server-roll']),
+})
+const resync = { resync: z.literal(true).optional() }
 export const RconConnectedSchema = event('RCON_CONNECTED', { reconnected: z.boolean() })
 export const RconDisconnectedSchema = event('RCON_DISCONNECTED', {})
 export const RoundEndedSchema = event('ROUND_ENDED', {
@@ -696,13 +713,14 @@ export const RoundEndedSchema = event('ROUND_ENDED', {
 		])
 		.optional(),
 })
-export const PlayerConnectedSchema = event('PLAYER_CONNECTED', { player: SM.PlayerSchema })
-export const PlayerReconciledSchema = event('PLAYER_RECONCILED', { player: SM.PlayerSchema })
-export const PlayerDisconnectedSchema = event('PLAYER_DISCONNECTED', { player: SM.PlayerIdSchema })
+export const PlayerConnectedSchema = event('PLAYER_CONNECTED', { player: SM.PlayerSchema, ...resync })
+export const PlayerReconciledSchema = event('PLAYER_RECONCILED', { player: SM.PlayerSchema, ...resync })
+export const PlayerDisconnectedSchema = event('PLAYER_DISCONNECTED', { player: SM.PlayerIdSchema, ...resync })
 export const SquadCreatedSchema = event('SQUAD_CREATED', {
 	squad: SM.UniqueSquadSchema,
 	synthesized: z.literal(true).optional(),
 	seen: SM.RecentPlayerSchema.optional(),
+	...resync,
 })
 export const ChatMessageSchema = event('CHAT_MESSAGE', {
 	message: z.string(),
@@ -798,21 +816,25 @@ export const PlayerDetailsChangedSchema = event('PLAYER_DETAILS_CHANGED', {
 	details: SM.PlayerSchema.pick({ role: true, isAdmin: true, partyId: true, vehicle: true }),
 	newUsername: z.string().optional(),
 	player: SM.PlayerIdSchema,
+	...resync,
 })
 export const PlayerChangedTeamSchema = event('PLAYER_CHANGED_TEAM', {
 	newTeamId: SM.TeamIdSchema.nullable(),
 	source: ActionSourceSchema.optional(),
 	player: SM.PlayerIdSchema,
+	...resync,
 })
 export const PlayerLeftSquadSchema = event('PLAYER_LEFT_SQUAD', {
 	uniqueId: z.number(),
 	source: ActionSourceSchema.optional(),
 	player: SM.PlayerIdSchema,
+	...resync,
 })
-export const SquadDisbandedSchema = event('SQUAD_DISBANDED', { uniqueId: z.number(), source: ActionSourceSchema.optional() })
+export const SquadDisbandedSchema = event('SQUAD_DISBANDED', { uniqueId: z.number(), source: ActionSourceSchema.optional(), ...resync })
 export const SquadDetailsChangedSchema = event('SQUAD_DETAILS_CHANGED', {
 	uniqueId: z.number(),
 	details: z.object({ locked: z.boolean().optional() }),
+	...resync,
 })
 export const SquadRenamedSchema = event('SQUAD_RENAMED', {
 	uniqueId: z.number(),
@@ -820,8 +842,12 @@ export const SquadRenamedSchema = event('SQUAD_RENAMED', {
 	newSquadName: z.string(),
 	source: ActionSourceSchema.optional(),
 })
-export const PlayerJoinedSquadSchema = event('PLAYER_JOINED_SQUAD', { uniqueId: z.number(), player: SM.PlayerIdSchema })
-export const PlayerPromotedToLeaderSchema = event('PLAYER_PROMOTED_TO_LEADER', { uniqueId: z.number(), player: SM.PlayerIdSchema })
+export const PlayerJoinedSquadSchema = event('PLAYER_JOINED_SQUAD', { uniqueId: z.number(), player: SM.PlayerIdSchema, ...resync })
+export const PlayerPromotedToLeaderSchema = event('PLAYER_PROMOTED_TO_LEADER', {
+	uniqueId: z.number(),
+	player: SM.PlayerIdSchema,
+	...resync,
+})
 export const PlayerPromotedToCommanderSchema = event('PLAYER_PROMOTED_TO_COMMANDER', {
 	uniqueId: z.number(),
 	player: SM.PlayerIdSchema,
@@ -843,6 +869,7 @@ export const EventSchema = z.discriminatedUnion('type', [
 	IngameVoteStartedSchema,
 	NewGameSchema,
 	ResetSchema,
+	RosterSyncedSchema,
 	RconConnectedSchema,
 	RconDisconnectedSchema,
 	RoundEndedSchema,
@@ -895,6 +922,7 @@ export const EVENT_META = {
 	INGAME_VOTE_STARTED: INGAME_VOTE_STARTED_META,
 	NEW_GAME: NEW_GAME_META,
 	RESET: RESET_META,
+	ROSTER_SYNCED: ROSTER_SYNCED_META,
 	RCON_CONNECTED: RCON_CONNECTED_META,
 	RCON_DISCONNECTED: RCON_DISCONNECTED_META,
 	ROUND_ENDED: ROUND_ENDED_META,

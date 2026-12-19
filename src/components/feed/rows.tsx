@@ -1106,6 +1106,7 @@ function drawRow({ ctx, event }: { ctx: RC.RenderCtx; event: CHAT.EventEnriched 
 		case 'APP_EVENT':
 		case 'PLAYER_RECONCILED':
 		case 'RESET':
+		case 'ROSTER_SYNCED':
 		case 'PLAYER_DETAILS_CHANGED':
 		case 'TEAMS_POLLED_UPDATE':
 		case 'TICKETS_CHANGED':

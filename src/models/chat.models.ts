@@ -267,6 +267,7 @@ export type EventEnriched =
 	| SE.IngameVoteStarted
 	| SE.NewGame
 	| SE.Reset
+	| SE.RosterSynced
 	| SE.RconConnected
 	| SE.RconDisconnected
 	| EnrichedRoundEnded
@@ -360,14 +361,15 @@ export type BurstMembers = { [K in BurstKind]: { kind: K; events: BurstableEvent
 const RENDERS_IN_FEED = {
 	CHAT_MESSAGE: (event) => event.player.teamId !== null,
 	ADMIN_BROADCAST: () => true,
-	PLAYER_CONNECTED: () => true,
+	// a `resync` event restates a change SLM did not see happen, so it is state only, like the RESET it replaced
+	PLAYER_CONNECTED: (event) => !event.resync,
 	// roster backfill from the teams poll -- state only, never surfaced
 	PLAYER_RECONCILED: () => false,
-	PLAYER_DISCONNECTED: () => true,
+	PLAYER_DISCONNECTED: (event) => !event.resync,
 	POSSESSED_ADMIN_CAMERA: () => true,
 	UNPOSSESSED_ADMIN_CAMERA: () => true,
 	PLAYER_KICKED: () => true,
-	SQUAD_CREATED: () => true,
+	SQUAD_CREATED: (event) => !event.resync,
 	PLAYER_BANNED: () => true,
 	PLAYER_WARNED: () => true,
 	BURST: () => true,
@@ -376,16 +378,18 @@ const RENDERS_IN_FEED = {
 	NEW_GAME: () => true,
 	// reseeds the roster for a boundary NEW_GAME has already announced
 	RESET: () => false,
+	ROSTER_SYNCED: () => false,
 	ROUND_ENDED: () => true,
 	PLAYER_DETAILS_CHANGED: () => false,
 	// the only detail with a line of its own is the lock, and only when it actually changed
-	SQUAD_DETAILS_CHANGED: (event) => event.details.locked !== undefined && event.details.locked !== event.prevDetails.locked,
+	SQUAD_DETAILS_CHANGED: (event) =>
+		!event.resync && event.details.locked !== undefined && event.details.locked !== event.prevDetails.locked,
 	SQUAD_RENAMED: () => true,
-	PLAYER_CHANGED_TEAM: () => true,
-	PLAYER_LEFT_SQUAD: () => true,
-	SQUAD_DISBANDED: () => true,
-	PLAYER_JOINED_SQUAD: () => true,
-	PLAYER_PROMOTED_TO_LEADER: () => true,
+	PLAYER_CHANGED_TEAM: (event) => !event.resync,
+	PLAYER_LEFT_SQUAD: (event) => !event.resync,
+	SQUAD_DISBANDED: (event) => !event.resync,
+	PLAYER_JOINED_SQUAD: (event) => !event.resync,
+	PLAYER_PROMOTED_TO_LEADER: (event) => !event.resync,
 	PLAYER_PROMOTED_TO_COMMANDER: () => true,
 	TEAMS_POLLED_UPDATE: () => false,
 	// drawn by the scoreline and Match History instead
@@ -472,6 +476,7 @@ export namespace Wire {
 		BURST: { nested: ['events'] },
 		NEW_GAME: { rosters: ['state'] },
 		RESET: { rosters: ['state'] },
+		ROSTER_SYNCED: {},
 		TEAMS_POLLED_UPDATE: {},
 		TICKETS_CHANGED: {},
 		QUEUE_CHANGED: {},
@@ -1061,9 +1066,9 @@ export function interpolateEvent(state: InterpolableState, event: SE.Event, opts
 			}
 			if (event.type === 'NEW_GAME') {
 				// a match boundary restarts participation: only whoever is on the roster right now counts as recent,
-				// and last match's scores go with it. NEW_GAME is the only boundary -- a RESET reseeds the roster for
-				// a boundary NEW_GAME already announced, but is ALSO emitted on a same-match rcon reconnect
-				// (source 'rcon-reconnected'), where wiping would cost the match its scores so far.
+				// and last match's scores go with it. NEW_GAME is the only boundary -- a legacy RESET reseeds the
+				// roster for a boundary NEW_GAME already announced, but was ALSO emitted on a same-match rcon
+				// reconnect (source 'rcon-reconnected'), where wiping would cost the match its scores so far.
 				const recentPlayers = new Map<SM.PlayerId, SM.RecentPlayer>()
 				for (const [id, player] of state.players) recentPlayers.set(id, SM.toRecentPlayer(player))
 				const recentSquads = new Map<number, SM.RecentSquad>()
@@ -1071,6 +1076,8 @@ export function interpolateEvent(state: InterpolableState, event: SE.Event, opts
 				InterpolableState.replace(state, 'playerStats', {})
 				InterpolableState.replace(state, 'recentPlayers', recentPlayers)
 				InterpolableState.replace(state, 'recentSquads', recentSquads)
+				// the new match's roster carries no admin camera information
+				if (state.adminCamPlayerIds.length > 0) state.adminCamPlayerIds = []
 			} else if (event.type === 'RESET') {
 				// RESET restates the roster from scratch and carries no admin camera information, so anyone we thought
 				// was in admin camera is no longer known to be
@@ -1079,6 +1086,13 @@ export function interpolateEvent(state: InterpolableState, event: SE.Event, opts
 				for (const player of state.players.values()) InterpolableState.recordRecentPlayer(state, player)
 				for (const squad of state.squads.values()) InterpolableState.recordRecentSquad(state, squad)
 			}
+			return event
+		}
+
+		case 'ROSTER_SYNCED': {
+			// the poll it closes carries no admin camera information, so after a reconnect anyone we thought was in
+			// admin camera is no longer known to be
+			if (event.source !== 'server-roll' && state.adminCamPlayerIds.length > 0) state.adminCamPlayerIds = []
 			return event
 		}
 

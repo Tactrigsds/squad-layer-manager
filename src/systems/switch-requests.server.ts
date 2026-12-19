@@ -95,15 +95,15 @@ export function initContext(ctx: SQS.Ctx & SR.Ctx & C.Db & C.ManagedServerCleanu
 					const ctx = SquadServer.eventCtx(evtCtx, signal)
 					const sr = ctx.switchRequests
 					if (!Arr.includesEnum(PendingEvents.TeamModifyingEventTypes.options, e.type) && e.type !== 'TEAMS_POLLED_UPDATE') return
-					if (e.type === 'PLAYER_CONNECTED') {
+					if (e.type === 'PLAYER_CONNECTED' && !e.resync) {
 						const playerId = SM.PlayerIds.getPlayerId(e.player.ids)
 						if (e.player.teamId === null) {
 							sr.pendingPlacement.add(playerId)
 							return
 						}
 						await pass(ctx, { connector: connectorFor(sr, playerId, e.player.teamId) })
-					} else if (e.type === 'PLAYER_RECONCILED') {
-						// a roster backfill of a player who was already present: not a fresh arrival, so never a connector
+					} else if (e.type === 'PLAYER_CONNECTED' || e.type === 'PLAYER_RECONCILED') {
+						// a player who was already present when SLM confirmed the roster: not a fresh arrival, so never a connector
 						sr.pendingPlacement.delete(SM.PlayerIds.getPlayerId(e.player.ids))
 						await pass(ctx)
 					} else if (e.type === 'PLAYER_CHANGED_TEAM') {
@@ -124,19 +124,23 @@ export function initContext(ctx: SQS.Ctx & SR.Ctx & C.Db & C.ManagedServerCleanu
 						})
 					} else if (e.type === 'NEW_GAME') {
 						// only a real roll resets the queue: an 'slm-started' NEW_GAME fires on boot, before the saved
-						// queue for the still-current match has been restored (see the RESET arm)
+						// queue for the still-current match has been restored (see the ROSTER_SYNCED arm)
 						if (SE.newGameIsRoll(e.source)) await clearForNewGame(ctx)
-					} else if (e.type === 'RESET') {
-						if (!SE.eventRoster(e)) return
+					} else if (e.type === 'ROSTER_SYNCED') {
 						if (!sr.haveReadFromDb) {
 							sr.haveReadFromDb = true
 							const match = await MatchHistory.getMatchById(ctx, e.matchId)
 							const saved = SquadServer.getServerState(ctx).switchRequests
 							if (saved && match && saved.matchHistoryEntryId === match.historyEntryId) {
+								// a restart's resync events arrive before this, so they have already removed anyone who left
 								await pass(ctx, {
 									mutate: (state) => {
-										state.requests = [...saved.requests]
-										state.disconnectedThisMatch = new Set(saved.disconnected)
+										const queued = new Set(state.requests.map((r) => r.playerId))
+										const restored = saved.requests.filter(
+											(r) => !state.disconnectedThisMatch.has(r.playerId) && !queued.has(r.playerId),
+										)
+										state.requests = [...restored, ...state.requests]
+										state.disconnectedThisMatch = new Set([...saved.disconnected, ...state.disconnectedThisMatch])
 									},
 								})
 								return
@@ -236,8 +240,9 @@ async function passLocked(ctx: PassCtx, opts?: PassOpts) {
 	}
 
 	const now = Date.now()
-	const players = SquadServer.getCurrTeams(ctx)?.players
-	const roster = players ? SRQ.rosterOf([...players.values()]) : null
+	// an unsettled roster may still show a player on the team they were just switched off, or on no team at all
+	const curr = SquadServer.getCurrTeams(ctx)
+	const roster = curr?.settled ? SRQ.rosterOf([...curr.teams.players.values()]) : null
 
 	// in-flight sweep: clear what landed (or left), re-fire what stalled, give up on what keeps failing
 	const failed: SM.PlayerId[] = []
@@ -323,7 +328,8 @@ async function passLocked(ctx: PassCtx, opts?: PassOpts) {
 	const requestsChanged =
 		sr.state.requests.length !== requestsBefore.length || sr.state.requests.some((r, i) => r.playerId !== requestsBefore[i].playerId)
 	const disconnectedChanged = sr.state.disconnectedThisMatch.size !== disconnectedSizeBefore
-	if (requestsChanged || disconnectedChanged) await persist(ctx)
+	// until the saved queue is restored, saving would overwrite it
+	if ((requestsChanged || disconnectedChanged) && ctx.switchRequests.haveReadFromDb) await persist(ctx)
 	if (requestsChanged || swappingKeysBefore !== [...sr.swapping.keys()].join(',')) emitUpdate(ctx)
 
 	// notifications last, once the state they describe is committed

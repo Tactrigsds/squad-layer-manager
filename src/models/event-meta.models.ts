@@ -46,6 +46,8 @@ export type EventMeta<E> = {
 	items: { get: (event: E) => AssocValues<string> }[]
 	// the vote a vote event is about. Only app events have one.
 	vote?: (event: E) => VoteFacts
+	// set on a type SLM no longer emits, naming what replaced it. Stored rows of the type still parse and replay.
+	deprecated?: string
 }
 
 export function* iterAssocValues<T>(values: AssocValues<T>): Generator<T> {
@@ -67,6 +69,7 @@ export function meta<E>(opts?: Partial<EventMeta<E>>): EventMeta<E> {
 		users: opts?.users ?? [],
 		items: opts?.items ?? [],
 		vote: opts?.vote,
+		deprecated: opts?.deprecated,
 	}
 }
 

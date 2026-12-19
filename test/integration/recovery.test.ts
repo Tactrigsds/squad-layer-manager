@@ -5,8 +5,8 @@ import { makePlayer } from '@/emulator'
 import * as L from '@/models/layer.models'
 
 import { type AppFixture, createAppFixture } from '../harness/app-fixture'
-import { LAYERS, queue } from '../harness/arrange'
-import { latestMatch, savedQueue } from '../harness/inspect'
+import { cmd, LAYERS, queue } from '../harness/arrange'
+import { latestMatch, savedQueue, warnsTo } from '../harness/inspect'
 import { rearrange } from '../harness/rearrange'
 
 // The failure modes a long-running server actually hits: the app itself is down when the map rolls, rcon
@@ -16,10 +16,16 @@ import { rearrange } from '../harness/rearrange'
 // One app carries all three, in that order: the missed roll needs the seeded head still unplayed, so it runs
 // before the faults that roll the map themselves.
 
+const ADMIN_STEAM_ID = '76561198000000001'
+
 let app: AppFixture
 
 beforeAll(async () => {
-	app = await createAppFixture({ layerQueue: queue(LAYERS.gorodokRaas, LAYERS.sumariSeed, LAYERS.skorpoRaas) })
+	app = await createAppFixture({
+		layerQueue: queue(LAYERS.gorodokRaas, LAYERS.sumariSeed, LAYERS.skorpoRaas),
+		admins: [ADMIN_STEAM_ID],
+		adminSteamIds: [ADMIN_STEAM_ID],
+	})
 }, 120_000)
 
 afterAll(async () => {
@@ -55,12 +61,87 @@ describe('a map roll that happened while the app was down', () => {
 	})
 })
 
-function resetsFromReconnect(): number {
+// the players queued in the saved switch requests
+function savedSwitchRequesters(): string[] {
 	const db = app.readDb()
 	try {
-		const row = db.prepare(`SELECT count(*) as n FROM serverEvents WHERE type = 'RESET' AND data LIKE ?`).get('%rcon-reconnected%') as {
-			n: number
-		}
+		const row = db.prepare(`SELECT switchRequests FROM servers`).get() as { switchRequests: string | null } | undefined
+		if (!row?.switchRequests) return []
+		return (JSON.parse(row.switchRequests) as { json: { requests: { playerId: string }[] } }).json.requests.map((r) => r.playerId)
+	} finally {
+		db.close()
+	}
+}
+
+function resyncDisconnectsOf(eos: string): number {
+	const db = app.readDb()
+	try {
+		const row = db
+			.prepare(
+				`SELECT count(*) as n FROM serverEvents WHERE type = 'PLAYER_DISCONNECTED' AND matchId = ?
+				 AND json_extract(data, '$.json.resync') = 1 AND data LIKE ?`,
+			)
+			.get(latestMatch(app).id, `%${eos}%`) as { n: number }
+		return row.n
+	} finally {
+		db.close()
+	}
+}
+
+// A restart within a match rebuilds the roster from the match's stored events, and the first poll reports only what
+// changed while the app was down. Everything else that follows the roster has to come back holding what it held.
+describe('a restart within a match', () => {
+	const admin = makePlayer({ name: ' restart_admin', steam: ADMIN_STEAM_ID, teamId: 1 })
+	const swapped = makePlayer({ name: ' restart_swapped', teamId: 2 })
+	const waiter = makePlayer({ name: 'restart_waiter', teamId: 1 })
+	const leaver = makePlayer({ name: 'restart_leaver', teamId: 1 })
+
+	it('keeps queued team swaps and switch requests, dropping only who left', async () => {
+		for (const player of [admin, swapped, waiter, leaver]) app.emu.world.connectPlayer(player)
+		// even teams, so a switch request queues instead of swapping at once
+		for (let i = 0; i < 2; i++) app.emu.world.connectPlayer(makePlayer({ name: `restart_filler_${i}`, teamId: 2 }))
+		await app.waitForRosterSync()
+
+		app.emu.world.chat(admin, 'ChatAdmin', cmd('swapnext restart_swapped'))
+		await app.waitFor(() => warnsTo(app, admin).some((w) => /^AdminWarn \S+ Queued /.test(w)), {
+			label: 'the swap queued',
+			timeoutMs: 20_000,
+		})
+		app.emu.world.chat(waiter, 'ChatAll', cmd('switch'))
+		await app.waitFor(() => warnsTo(app, waiter).some((w) => w.includes('#1 in line')), { label: 'waiter queued', timeoutMs: 20_000 })
+		app.emu.world.chat(leaver, 'ChatAll', cmd('switch'))
+		await app.waitFor(() => savedSwitchRequesters().includes(leaver.eos), { label: 'both requests persisted', timeoutMs: 20_000 })
+
+		await app.restart(() => {
+			app.emu.world.disconnectPlayer(leaver)
+		})
+		await app.waitForRosterSync()
+
+		await app.waitFor(() => savedSwitchRequesters().join() === waiter.eos, {
+			label: 'the saved requests restored without the player who left',
+			timeoutMs: 20_000,
+		})
+		expect(resyncDisconnectsOf(leaver.eos)).toBe(1)
+		// the feed state was rebuilt from the stored match, so the events after the restart agree with it
+		expect(fs.readFileSync(app.logFile, 'utf8')).not.toContain('as inconsistent')
+
+		// the swap survived the restart, so the next roll applies it
+		app.emu.rcon.commandLog.length = 0
+		app.emu.world.endMatch()
+		app.emu.world.startNewGame()
+		await app.emu.expectCommand(new RegExp(`^AdminForceTeamChange ${swapped.eos}$`), { timeoutMs: 30_000 })
+
+		for (const player of [admin, swapped, waiter]) app.emu.world.disconnectPlayer(player)
+		await app.waitForRosterSync()
+	})
+})
+
+function resyncsFromReconnect(): number {
+	const db = app.readDb()
+	try {
+		const row = db
+			.prepare(`SELECT count(*) as n FROM serverEvents WHERE type = 'ROSTER_SYNCED' AND json_extract(data, '$.json.source') = ?`)
+			.get('rcon-reconnected') as { n: number }
 		return row.n
 	} finally {
 		db.close()
@@ -91,12 +172,11 @@ describe('recovering from a broken squad server', () => {
 			{ label: 'the disconnect recorded as a server event', timeoutMs: 25_000 },
 		)
 
-		// The reconnect is not finished until the roster has been reseeded. Until that RESET lands the app is
-		// still syncing, and a log-derived join in that window is folded into the snapshot rather than reported
-		// as an arrival (see PLAYER_CONNECTED_CHAIN in pending-events.models.ts) -- which is exactly what the
-		// next test asserts on.
-		await app.waitFor(() => resetsFromReconnect() > 0, {
-			label: 'the roster reseeded after the reconnect',
+		// The reconnect is not finished until the roster has been resynced. Until that ROSTER_SYNCED lands the app is
+		// still syncing, and a log-derived join in that window is reported by the resync rather than as it happened
+		// (see PLAYER_CONNECTED_CHAIN in pending-events.models.ts) -- which is exactly what the next test asserts on.
+		await app.waitFor(() => resyncsFromReconnect() > 0, {
+			label: 'the roster resynced after the reconnect',
 			timeoutMs: 30_000,
 		})
 	})

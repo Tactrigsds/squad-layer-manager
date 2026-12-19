@@ -126,11 +126,13 @@ function applyEvent(sampler: Sampler, event: CHAT.EventEnriched) {
 			restateRoster(sampler, event.state.players, time)
 			break
 		case 'NEW_GAME':
-			// legacy matches carried the initial roster here; see server-events.models.ts
 			if (event.state) restateRoster(sampler, event.state.players, time)
 			break
 		case 'RCON_DISCONNECTED':
 			sampler.nextAt = null
+			break
+		case 'ROSTER_SYNCED':
+			if (sampler.players.size > 0) startSampling(sampler, time)
 			break
 		case 'QUEUE_CHANGED':
 			sampler.queue = event.publicQueue + event.reservedQueue
@@ -138,14 +140,17 @@ function applyEvent(sampler: Sampler, event: CHAT.EventEnriched) {
 		case 'PLAYER_CONNECTED':
 		case 'PLAYER_RECONCILED':
 		case 'PLAYER_DETAILS_CHANGED':
-			// a reconciled player SLM had not seen connect still arrived, as far as the roster can tell
-			if (event.type !== 'PLAYER_DETAILS_CHANGED' && sampler.nextAt !== null && !tracked(sampler, event.player)) sampler.joins++
+			// a reconciled player SLM had not seen connect still arrived, as far as the roster can tell. A resync connect
+			// arrived at some point SLM did not see, so it is no join of this sample's
+			if (event.type !== 'PLAYER_DETAILS_CHANGED' && !event.resync && sampler.nextAt !== null && !tracked(sampler, event.player))
+				sampler.joins++
 			// the enriched player is the roster's view after the event, squad and vehicle included
 			place(sampler, event.player)
 			if (event.type !== 'PLAYER_DETAILS_CHANGED') startSampling(sampler, time)
 			break
 		case 'PLAYER_DISCONNECTED':
-			if (sampler.players.delete(SM.PlayerIds.getPlayerId(event.player.ids)) && sampler.nextAt !== null) sampler.leaves++
+			if (sampler.players.delete(SM.PlayerIds.getPlayerId(event.player.ids)) && !event.resync && sampler.nextAt !== null)
+				sampler.leaves++
 			break
 		case 'PLAYER_CHANGED_TEAM': {
 			const entry = tracked(sampler, event.player)
@@ -155,6 +160,8 @@ function applyEvent(sampler: Sampler, event: CHAT.EventEnriched) {
 			break
 		}
 		case 'SQUAD_CREATED': {
+			// as in applyEventTeamMutations, the join and promote events that follow establish membership
+			if (event.synthesized || event.resync) break
 			const entry = sampler.players.get(event.squad.creator)
 			if (entry) entry.squadId = event.squad.squadId
 			break

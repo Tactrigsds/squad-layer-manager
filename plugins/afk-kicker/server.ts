@@ -67,8 +67,10 @@ type Reading = { afk: Afk.Afk[]; needed: number; now: number }
 
 async function read(ctx: Ctx, tracker: Afk.Tracker, cfg: Config): Promise<Reading | null> {
 	const [info, match] = await Promise.all([SquadRcon.getServerInfo(ctx), MatchHistory.getCurrentMatch(ctx)])
-	const teams = SquadServer.getCurrTeams(ctx)
-	if (!teams || info.code !== 'ok') return null
+	const curr = SquadServer.getCurrTeams(ctx)
+	// an unsettled roster shows players who are still loading in as squadless
+	if (!curr?.settled || info.code !== 'ok') return null
+	const teams = curr.teams
 	const now = Date.now()
 	Afk.observe(tracker, teams.players, now)
 	// nobody can join a squad or do anything between the round ending and the next one starting
@@ -91,8 +93,8 @@ async function read(ctx: Ctx, tracker: Afk.Tracker, cfg: Config): Promise<Readin
 async function evaluate(ctx: Ctx, tracker: Afk.Tracker) {
 	const cfg = PluginConfig.get(ctx)
 	if (!cfg.enabledServers.includes(ctx.serverId)) {
-		const roster = SquadServer.getCurrTeams(ctx)?.players
-		if (roster) Afk.observe(tracker, roster, Date.now())
+		const curr = SquadServer.getCurrTeams(ctx)
+		if (curr?.settled) Afk.observe(tracker, curr.teams.players, Date.now())
 		return
 	}
 	const reading = await read(ctx, tracker, cfg)

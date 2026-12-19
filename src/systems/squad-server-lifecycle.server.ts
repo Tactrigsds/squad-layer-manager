@@ -435,7 +435,7 @@ async function setupManagedServer(ctx: C.Db & CS.AbortSignal, serverState: SS.Se
 			SquadServer.log.debug(
 				'emitted event: %s %s',
 				event.type,
-				JSON.stringify(['NEW_GAME', 'RESET'].includes(event.type) ? Obj.omit(event as any, ['state']) : event),
+				JSON.stringify(event.type === 'NEW_GAME' ? Obj.omit(event, ['state']) : event),
 			)
 		}
 		server.emittedEvents.push(event)
@@ -446,16 +446,16 @@ async function setupManagedServer(ctx: C.Db & CS.AbortSignal, serverState: SS.Se
 	// answering permission checks from an older copy disagrees with it for up to an hour.
 	server.event$.pipe(Rx.filter(([, event]) => event.type === 'NEW_GAME')).subscribe(() => AdminList.invalidateAll(ctx))
 
-	// kick-timeout enforcement: fresh connects and full roster reseeds. PLAYER_RECONCILED (roster backfill of an
-	// already-present player) is deliberately excluded. RESET fires on every roll, doubling as a periodic sweep.
+	// kick-timeout enforcement: connects, and the players a NEW_GAME carries over a roll, which makes every roll a
+	// periodic sweep. PLAYER_RECONCILED (roster backfill of an already-present player) is deliberately excluded.
 	server.event$
 		.pipe(
-			Rx.filter(([_, event]) => event.type === 'PLAYER_CONNECTED' || event.type === 'RESET'),
+			Rx.filter(([_, event]) => event.type === 'PLAYER_CONNECTED' || event.type === 'NEW_GAME'),
 			Instr.durableSub('onPlayerConnectedEnforceTimeouts', { module }, async ([evtCtx, event], signal) => {
 				const playerIds =
 					event.type === 'PLAYER_CONNECTED'
 						? [SM.PlayerIds.getPlayerId(event.player.ids)]
-						: event.type === 'RESET'
+						: event.type === 'NEW_GAME'
 							? (SE.eventRoster(event)?.players.map((p) => SM.PlayerIds.getPlayerId(p.ids)) ?? [])
 							: []
 				if (playerIds.length === 0) return
@@ -776,6 +776,13 @@ const loadSavedEvents = Instr.spanOp('loadSavedEvents', { module }, async (ctx: 
 	const lastMatch = DB.get(ctx, Q.lastMatchOf({ serverId: ctx.serverId }))
 	const rows = lastMatch ? DB.all(ctx, Q.serverEventsOf({ matchId: lastMatch.id })) : []
 	server.emittedEvents = SE.fromEventRows({ ...ctx, log: SquadServer.log }, rows)
+	// a restart into a stored match then looks like an rcon reconnect: everything that follows the live events holds
+	// what it held before, and the first poll's resync events bring it up to date
+	PendingEvents.seedPersisted(server.eventState, server.emittedEvents)
+	for (const event of server.emittedEvents) {
+		CHAT.interpolateEvent(server.chatInterpolatedState, event)
+		Activity.note(server.activity, event)
+	}
 
 	const appEventRows = lastMatch ? DB.all(ctx, Q.appEventsOf({ matchId: lastMatch.id })) : []
 	// this buffer is the feed, so it has to hold what the live path would have pushed -- not every row the audit

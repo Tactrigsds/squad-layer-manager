@@ -56,9 +56,11 @@ describe('server rolling: what an event across the roll is attributed to', () =>
 		await app.waitForRosterSync()
 		const newMatch = await app.waitForNewMatch(oldMatch.id)
 
-		// every connected player's side flips as part of the roll (World.swapTeamsOnRoll), but that's folded
-		// into the wholesale RESET -- it must never surface as an individual team-change event for anyone
-		expect(app.countEventsFor('PLAYER_CHANGED_TEAM', stayer.eos, newMatch.id)).toBe(0)
+		// every connected player's side flips as part of the roll (World.swapTeamsOnRoll). The roll carries the stayer
+		// over with no team, so the resync places them straight on their new side: a stale poll completing the roll
+		// would instead place them back on their old side, and the side-swap would follow as a team change of its own
+		const oldTeam = stayer.teamId === 1 ? 2 : 1
+		expect(app.countEventsFor('PLAYER_CHANGED_TEAM', stayer.eos, newMatch.id, { newTeamId: oldTeam })).toBe(0)
 
 		// The sync above can complete on the roll's first poll, which reports the stayer team-less
 		// (World.sortTeamsLateOnRoll). A switch before the app sees the stayer placed can't be told from the placement.

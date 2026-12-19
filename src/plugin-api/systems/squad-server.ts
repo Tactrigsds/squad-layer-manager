@@ -49,6 +49,11 @@ export async function tryKickPlayers(ctx: PluginsSys.ServerCtx<any>, targets: SM
 /**
  * Every server event as it lands: connects, chat, squad changes, kills, round ends. Hot and unbuffered,
  * so a subscriber sees only what happens after it subscribes. Wrap it in `durableSub`.
+ *
+ * Every change to the roster arrives as its own event. A NEW_GAME carries the roster the match starts with: after a
+ * roll, the players who stayed connected, with no team or squad. Changes SLM did not see happen, because the server
+ * was rolling or RCON was down, arrive flagged `resync` when SLM next polls the roster, and a ROSTER_SYNCED follows
+ * them.
  */
 export function events$(ctx: SQS.Ctx & CS.ServerId): Rx.Observable<SE.Event> {
 	return ctx.server.event$.pipe(Rx.map(([_otel, event]) => event))

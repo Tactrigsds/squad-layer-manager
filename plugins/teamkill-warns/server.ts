@@ -24,7 +24,7 @@ export async function activate(ctx: P.Ctx<typeof manifest>) {
 						if (!cfg.enabledServers.includes(sctx.serverId)) return
 						const match = SquadServer.peekCurrentMatch(sctx)
 						if (!match || isTrainingLayer(match.layerId)) return
-						const players = SquadServer.getCurrTeams(sctx)?.players
+						const players = SquadServer.getCurrTeams(sctx)?.teams.players
 						if (!players) return
 						const attacker = players.get(e.attacker)
 						const victim = players.get(e.victim)

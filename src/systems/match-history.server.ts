@@ -452,7 +452,7 @@ export const matchHistoryRouter = {
 
 	// Player-specific events are drawn from the enriched events of the recent matches, cached or re-read per page.
 	// The current match is deliberately excluded: the client already has its events live via the chat feed. Pagination
-	// counts player-specific events (NEW_GAME/RESET have no player association so they don't count toward pageSize), but
+	// counts player-specific events (match-boundary events such as NEW_GAME don't count toward pageSize), but
 	// is aligned to match boundaries so pages never overlap. `cursor` is an exclusive upper-bound matchId.
 	getPopulation: orpcBase
 		.input(z.object({ serverId: z.string(), range: z.enum(Pop.RANGES) }))
