@@ -3,6 +3,12 @@
 <h2 id="for-users" class="docs-heading">For users<a href="#for-users" class="docs-heading-link" aria-label="Link to this section" data-pagefind-ignore=""><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-link size-3.5" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg></a><a href="https://github.com/Tactrigsds/squad-layer-manager/blob/main/changes#for-users" class="docs-heading-src" aria-label="View the source of this section" data-pagefind-ignore=""><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-code size-3.5" aria-hidden="true"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>source</a></h2>
 <ul>
 <li>
+<p><strong>Added:</strong> AI assistants and scripts can use SLM through access tokens. An MCP client such as Claude Desktop or Claude Code connects to <code>/mcp</code>, and a script calls the REST API under <code>/api/v1</code>. Both act as the user who created the token, with the permissions that user&#x27;s roles grant.</p>
+<p>Open the user menu and choose <em>Access Tokens</em> to create, list and revoke tokens. SLM shows a new token once, when it is
+created. The list shows the first characters of each token, so a token in a config file can be matched to its row.
+The <em>MCP and the REST API</em> page of the guide describes how to connect a client.</p>
+</li>
+<li>
 <p><strong>Added:</strong> The players result on the history page can filter by a player&#x27;s own kills, deaths and teamkills. The kill, death and wound ranges that count every player in a match are now labelled <em>Match kills</em>, <em>Match deaths</em> and <em>Match wounds</em>.</p>
 </li>
 <li>
@@ -110,7 +116,7 @@ own line.</p>
 app event that SLM records for the same action is <code>SLM_PLAYER_KICKED</code>, and so on.</p>
 </li>
 <li>
-<p><strong>Breaking:</strong> A plugin of your own needs <code>apiVersion: &#x27;^6.0&#x27;</code> in its manifest, or SLM refuses to start it. In plugin API 6.0, a player&#x27;s <code>role</code> is the full name Squad reports, such as <code>USA_Rifleman_01</code>, rather than the short name <code>Rifleman</code>. Events SLM recorded before this version keep the short name, so a plugin that reads <code>role</code> from past events must handle both forms.</p>
+<p><strong>Breaking:</strong> A plugin of your own needs <code>apiVersion: &#x27;^6.1&#x27;</code> in its manifest, or SLM refuses to start it. In plugin API 6.0, a player&#x27;s <code>role</code> is the full name Squad reports, such as <code>USA_Rifleman_01</code>, rather than the short name <code>Rifleman</code>. Events SLM recorded before this version keep the short name, so a plugin that reads <code>role</code> from past events must handle both forms.</p>
 </li>
 <li>
 <p><strong>Breaking:</strong> A plugin of your own that kicks players with <code>kickPlayers</code> or <code>tryKickPlayers</code> must pass <code>{ counted, reason }</code> in place of the reason. <code>counted: false</code> leaves the kick out of the players&#x27; admin incident counts.</p>
@@ -124,6 +130,9 @@ earlier action by an admin as counted.</p>
 a plugin can build on it, and reports which generator runs now. A generated queue item&#x27;s <code>source</code> names the plugin
 that generated it in <code>pluginId</code>. The server setting <code>queue.mainPool.generator</code> chooses the generator, and defaults to
 <code>{ type: &#x27;auto&#x27; }</code>.</p>
+</li>
+<li>
+<p><strong>Added:</strong> Plugin API 6.1 adds the <code>SLM_API_TOKEN_CHANGED</code> app event, recorded when a user creates or revokes an access token. A plugin of your own that switches over an app event&#x27;s <code>type</code> needs a default branch rather than <code>assertNever()</code>, since later versions may add event types without a major version. <code>editSaved</code> in <code>slm/systems/layer-queue</code> now also returns the queue&#x27;s new <code>version</code> when it succeeds.</p>
 </li>
 <li>
 <p><strong>Changed:</strong> The upgrade rewrites the recorded player names and cannot be undone. Back up the database before upgrading.</p>
