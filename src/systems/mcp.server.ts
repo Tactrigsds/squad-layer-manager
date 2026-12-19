@@ -6,7 +6,7 @@ import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import type { CallToolResult, Tool } from '@modelcontextprotocol/sdk/types.js'
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js'
-import type * as Http from 'node:http'
+import type * as http from 'node:http'
 
 import * as Prom from '@/lib/promise-utils'
 import type * as C from '@/server/context'
@@ -35,7 +35,7 @@ function listTools(): Tool[] {
 	return tools
 }
 
-export async function handleRequest(ctx: C.OrpcBase, req: Http.IncomingMessage, res: Http.ServerResponse, body: unknown) {
+export async function handleRequest(ctx: C.OrpcBase, req: http.IncomingMessage, res: http.ServerResponse, body: unknown) {
 	const server = new Server(SERVER_INFO, { capabilities: { tools: {} }, instructions: INSTRUCTIONS })
 	server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: listTools() }))
 	server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
