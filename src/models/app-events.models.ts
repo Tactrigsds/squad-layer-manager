@@ -172,27 +172,25 @@ export const RconCommandRunSchema = event('SLM_RCON_COMMAND_RUN', {
 })
 export type RconCommandRun = z.infer<typeof RconCommandRunSchema>
 
-// a plain kick: the players are removed from the server and may rejoin immediately. A kick with an attached
-// timeout is SLM_PLAYER_TIMED_OUT instead.
-export const PlayerKickedSchema = event('SLM_PLAYER_KICKED', {
-	...countedShape,
-	targets: z.array(SM.PlayerIdSchema),
-	reason: AppliedActionReasonSchema.optional(),
-})
-export type PlayerKicked = z.infer<typeof PlayerKickedSchema>
-
-// a kick with an attached timeout: the player is re-kicked on join from any SLM server until expiresAt.
-// enforcement kicks attribute their PLAYER_KICKED server events to this event (no per-enforcement app event).
-export const PlayerTimedOutSchema = event('SLM_PLAYER_TIMED_OUT', {
-	...countedShape,
-	target: SM.PlayerIdSchema,
+// the player is re-kicked on join from any SLM server until expiresAt. Enforcement kicks attribute their
+// PLAYER_KICKED server events to the kick that set the timeout, with no app event of their own.
+export const KickTimeoutSchema = z.object({
 	timeoutId: z.string(),
 	durationMs: z.number(),
 	expiresAt: z.number(),
+})
+export type KickTimeout = z.infer<typeof KickTimeoutSchema>
+
+// the players are removed from the server. Without a timeout they may rejoin immediately. A kick with a timeout
+// names exactly one target.
+export const PlayerKickedSchema = event('SLM_PLAYER_KICKED', {
+	...countedShape,
+	targets: z.array(SM.PlayerIdSchema),
 	// snapshot of the applied reason; custom reasons have no label
 	reason: AppliedActionReasonSchema.optional(),
+	timeout: KickTimeoutSchema.optional(),
 })
-export type PlayerTimedOut = z.infer<typeof PlayerTimedOutSchema>
+export type PlayerKicked = z.infer<typeof PlayerKickedSchema>
 
 export const TimeoutCancelledSchema = event('SLM_TIMEOUT_CANCELLED', {
 	target: SM.PlayerIdSchema,
@@ -671,7 +669,6 @@ export const AppEventSchema = z.discriminatedUnion('type', [
 	BroadcastSentSchema,
 	RconCommandRunSchema,
 	PlayerKickedSchema,
-	PlayerTimedOutSchema,
 	TimeoutCancelledSchema,
 	MatchEndedSchema,
 	VoteStartedSchema,
@@ -739,7 +736,6 @@ export const APP_EVENT_META = {
 	SLM_PLAYER_KICKED: EM.meta<PlayerKicked>({ players: [{ assocType: 'player', get: (e) => e.targets }] }),
 	SLM_SQUAD_DISBANDED: EM.meta<SquadDisbanded>({ players: [{ assocType: 'player', get: (e) => e.members }] }),
 	SLM_COMMANDER_DEMOTED: EM.meta<CommanderDemoted>({ players: [{ assocType: 'player', get: (e) => e.target }] }),
-	SLM_PLAYER_TIMED_OUT: EM.meta<PlayerTimedOut>({ players: [{ assocType: 'player', get: (e) => e.target }] }),
 	SLM_TIMEOUT_CANCELLED: EM.meta<TimeoutCancelled>({ players: [{ assocType: 'player', get: (e) => e.target }] }),
 	SLM_PLAYER_FLAGS_UPDATED: EM.meta<PlayerFlagsUpdated>({ players: [{ assocType: 'player', get: (e) => e.playerId }] }),
 	SLM_PLAYER_NOTE_ADDED: EM.meta<PlayerNoteAdded>({ players: [{ assocType: 'player', get: (e) => e.playerId }] }),
@@ -1275,7 +1271,6 @@ function actionFacts(e: AppEvent): [ActionFactRole, string][] {
 		case 'SLM_PLAYER_KILLED':
 			return e.reasonLabel ? [['reason', e.reasonLabel]] : []
 		case 'SLM_PLAYER_KICKED':
-		case 'SLM_PLAYER_TIMED_OUT':
 		case 'SLM_PLAYER_REMOVED_FROM_SQUAD':
 		case 'SLM_COMMANDER_DEMOTED':
 			return e.reason?.label ? [['reason', e.reason.label]] : []

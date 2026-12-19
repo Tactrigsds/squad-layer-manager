@@ -20,8 +20,8 @@ import * as UPClient from '@/systems/user-presence.client'
 import { AddPlayerFlagsMenuItem } from './bm-flag-workflows'
 import { AddNoteMenuItem } from './bm-note-workflows'
 import { PermissionDeniedTooltip } from './permission-denied-tooltip'
-import { contextMenuSlots, type MenuSlots, PlayerCopyIdsSub, PlayerOpenLinksSub, TimeoutDialogContent } from './player-context-menu-options'
-import { CountActionCheckbox, ReasonPicker } from './reason-picker'
+import { contextMenuSlots, type MenuSlots, PlayerCopyIdsSub, PlayerOpenLinksSub, KickDialogContent } from './player-context-menu-options'
+import { ReasonPicker } from './reason-picker'
 import { ContextMenuShortcut } from './ui/context-menu'
 import { useAlertDialog, useCloseAlertDialog } from './ui/lazy-alert-dialog'
 
@@ -82,6 +82,7 @@ export default function PlayerBulkContextMenuOptions({
 	const warnDenied = RbacClient.usePermsCheck(RBAC.perm('squad-server:warn-players', { serverId: serverId }))
 	const kickDenied = RbacClient.usePermsCheck(RBAC.perm('squad-server:kick-players', { serverId: serverId }))
 	const timeoutDenied = RbacClient.usePermsCheck(SM.Grants.anyTimeout(serverId))
+	const kickItemDenied = kickDenied && timeoutDenied
 	const canSwapNow = Zus.useStore(stores.squadServer, TSWClient.Sel.canSwapNow(playerIds))
 	const canQueue = Zus.useStore(stores.squadServer, TSWClient.Sel.someCanQueue(playerIds))
 
@@ -184,6 +185,7 @@ export default function PlayerBulkContextMenuOptions({
 	}
 
 	async function kick() {
+		timeoutDurationRef.current = ''
 		customReasonRef.current = ''
 		presetReasonRef.current = ''
 		countedRef.current = true
@@ -196,62 +198,14 @@ export default function PlayerBulkContextMenuOptions({
 				content: (
 					<div className="grid gap-3 py-2">
 						{selectedPlayerList()}
-						<ReasonPicker
-							action="kick"
-							presetRef={presetReasonRef}
-							customRef={customReasonRef}
-							required={kickReasonRequired}
-							squadName={fullSquad?.squadName}
-						/>
-						<CountActionCheckbox countedRef={countedRef} />
-					</div>
-				),
-				buttons: [{ id: 'confirm', label: msg.confirmLabel }],
-			})
-			if (result !== 'confirm') return
-			const input = SquadServerClient.readReasonInput({
-				action: 'kick',
-				required: kickReasonRequired,
-				presetRef: presetReasonRef,
-				customRef: customReasonRef,
-			})
-			if (!input) return
-			const res = await kickMutation.mutateAsync({
-				serverId,
-				playerIds,
-				squadName: fullSquad?.squadName,
-				counted: countedRef.current,
-				...input,
-			})
-			if (res.code !== 'ok') {
-				toast.error(...tr.toast(SM_Msgs.kickFailed('msg' in res && res.msg ? res.msg : res.code)))
-				return
-			}
-			toast(...tr.toast(SM_Msgs.kick(msgTarget)))
-		})
-	}
-
-	async function timeout() {
-		timeoutDurationRef.current = ''
-		customReasonRef.current = ''
-		presetReasonRef.current = ''
-		countedRef.current = true
-		await UPClient.Actions.withPlayerDialogue('SWITCHING_PLAYERS', async () => {
-			const msg = tr.confirm(SM_Msgs.timeout(msgTarget))
-			const result = await openDialog({
-				title: msg.title,
-				variant: 'destructive',
-				description: msg.description,
-				content: (
-					<div className="grid gap-3 py-2">
-						{selectedPlayerList()}
-						<TimeoutDialogContent
+						<KickDialogContent
 							durationRef={timeoutDurationRef}
 							customReasonRef={customReasonRef}
 							presetReasonRef={presetReasonRef}
 							countedRef={countedRef}
 							maxTimeout={maxTimeout}
-							required={timeoutReasonRequired}
+							canKick={!kickDenied}
+							reasonRequired={{ kick: kickReasonRequired, timeout: timeoutReasonRequired }}
 							squadName={fullSquad?.squadName}
 						/>
 					</div>
@@ -259,21 +213,19 @@ export default function PlayerBulkContextMenuOptions({
 				buttons: [{ id: 'confirm', label: msg.confirmLabel }],
 			})
 			if (result !== 'confirm') return
-			const input = SquadServerClient.readReasonInput({
-				action: 'timeout',
-				required: timeoutReasonRequired,
-				presetRef: presetReasonRef,
-				customRef: customReasonRef,
-			})
-			if (!input) return
-			await TimeoutsClient.timeoutPlayers(timeoutMutation.mutateAsync, {
+			await TimeoutsClient.submitKick({
+				kick: kickMutation.mutateAsync,
+				timeout: timeoutMutation.mutateAsync,
 				serverId,
 				playerIds,
+				target: msgTarget,
 				durationText: timeoutDurationRef.current,
 				maxTimeout,
 				counted: countedRef.current,
+				reasonRequired: { kick: kickReasonRequired, timeout: timeoutReasonRequired },
+				presetRef: presetReasonRef,
+				customRef: customReasonRef,
 				squadName: fullSquad?.squadName,
-				...input,
 			})
 		})
 	}
@@ -386,22 +338,13 @@ export default function PlayerBulkContextMenuOptions({
 					{tr.text(SM_Msgs.killLabel())}
 				</Item>
 			</PermissionDeniedTooltip>
-			<PermissionDeniedTooltip denied={kickDenied}>
+			<PermissionDeniedTooltip denied={kickItemDenied}>
 				<Item
 					className="bg-destructive text-destructive-foreground space-x-1 focus:bg-danger"
 					onClick={kick}
-					disabled={!!kickDenied || playerIds.length === 0}
+					disabled={!!kickItemDenied || playerIds.length === 0}
 				>
 					{tr.text(SM_Msgs.kickLabel())}
-				</Item>
-			</PermissionDeniedTooltip>
-			<PermissionDeniedTooltip denied={timeoutDenied}>
-				<Item
-					className="bg-destructive text-destructive-foreground space-x-1 focus:bg-danger"
-					onClick={timeout}
-					disabled={!!timeoutDenied || playerIds.length === 0}
-				>
-					{tr.text(SM_Msgs.timeoutLabel())}
 				</Item>
 			</PermissionDeniedTooltip>
 			<PermissionDeniedTooltip denied={manageDenied}>

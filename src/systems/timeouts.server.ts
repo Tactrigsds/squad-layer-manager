@@ -208,16 +208,14 @@ export async function kickWithTimeout(
 	const currentMatch = await MatchHistory.getCurrentMatch(ctx)
 	const timeoutId = createId(16)
 	const expiresAt = new Date(Date.now() + opts.durationMs)
-	const appEvent = AppEvents.create<AppEvents.PlayerTimedOut>({
-		type: 'SLM_PLAYER_TIMED_OUT',
+	const appEvent = AppEvents.create<AppEvents.PlayerKicked>({
+		type: 'SLM_PLAYER_KICKED',
 		actor: opts.actor,
 		serverId: ctx.serverId,
 		matchId: currentMatch?.historyEntryId ?? null,
 		causeId: null,
-		target: targetId,
-		timeoutId,
-		durationMs: opts.durationMs,
-		expiresAt: expiresAt.getTime(),
+		targets: [targetId],
+		timeout: { timeoutId, durationMs: opts.durationMs, expiresAt: expiresAt.getTime() },
 		reason: opts.reason,
 		counted: opts.counted,
 	})

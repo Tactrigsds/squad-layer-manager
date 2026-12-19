@@ -347,10 +347,11 @@ describe('timing out a player who has left', () => {
 		await app.emu.expectCommand(new RegExp(`^AdminKick "${departed.eos}"`), { timeoutMs: 20_000 })
 	})
 
-	// a timeout is an app event with no server event of its own, so only the app event can give the player a row
+	// the player had left, so the kick that set the timeout has no server event of its own, and only the app event can
+	// give the player a row
 	it('lists a timed-out player on the players result', async () => {
 		const client = await createOrpcClient(app)
-		const res = await client.history.query({ query: { type: 'players', types: ['SLM_PLAYER_TIMED_OUT'], minMatches: 1 } })
+		const res = await client.history.query({ query: { type: 'players', types: ['SLM_PLAYER_KICKED'], minMatches: 1 } })
 		if (res.code !== 'ok' || res.type !== 'players') throw new Error(`expected a players page, got ${res.code}`)
 		expect(res.rowsHtml.some((html) => html.includes('target_departed'))).toBe(true)
 	})

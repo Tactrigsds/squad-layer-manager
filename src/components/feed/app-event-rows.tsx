@@ -641,7 +641,7 @@ export function AppEventRow(props: { ctx: RC.RenderCtx; event: AppEventEntry }):
 			</Atoms.EventLine>
 		)
 	}
-	if (appEvent.type === 'SLM_PLAYER_TIMED_OUT') {
+	if (appEvent.type === 'SLM_PLAYER_KICKED' && appEvent.timeout) {
 		const target = event.targetPlayers[0]
 		return (
 			<Atoms.EventLine time={event.time} icon={<EventIcon name="UserX" className="text-danger" />}>
@@ -653,7 +653,7 @@ export function AppEventRow(props: { ctx: RC.RenderCtx; event: AppEventEntry }):
 						) : (
 							tr.text(AppEvents_Msgs.aPlayer())
 						),
-						ZodUtils.formatHumanTime(appEvent.durationMs),
+						ZodUtils.formatHumanTime(appEvent.timeout.durationMs),
 						appEvent.reason?.label,
 					),
 				)}
