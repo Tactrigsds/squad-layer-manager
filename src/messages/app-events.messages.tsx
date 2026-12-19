@@ -540,9 +540,8 @@ export function describeAppEvent(e: AppEvents.AppEvent, playerName?: (id: SM.Pla
 			// preset broadcasts embed nothing extra; the label is implicit in the configured message
 			return `broadcast: "${e.message}"`
 		case 'SLM_PLAYER_KICKED':
+			if (e.timeout) return `timed out 1 player for ${ZodUtils.formatHumanTime(e.timeout.durationMs)}${forReason(e.reason)}`
 			return `kicked ${players(e.targets.length)}${forReason(e.reason)}`
-		case 'SLM_PLAYER_TIMED_OUT':
-			return `timed out 1 player for ${ZodUtils.formatHumanTime(e.durationMs)}${forReason(e.reason)}`
 		case 'SLM_TIMEOUT_CANCELLED':
 			return `cancelled a player's timeout`
 		case 'SLM_MATCH_ENDED':

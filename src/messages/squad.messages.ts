@@ -1,5 +1,7 @@
+import type React from 'react'
+
 import * as Tgt from '@/messages/target'
-import { def, raw, t, type TString } from '@/models/messages.models'
+import { def, raw, rt, t, type TString } from '@/models/messages.models'
 import type * as SM from '@/models/squad.models'
 
 // a supplied reason is already the fully-rendered verbatim message; only the no-reason case gets a default
@@ -36,9 +38,10 @@ export const killFailed = def((reason: string) => ({
 export const kick = def((target: Tgt.Target) => ({
 	confirm: {
 		title: t('Kick {targetNoun}', { targetNoun: Tgt.noun(target) }),
-		description: t('Kick {targetSubject} from the server? They may rejoin immediately.', {
-			targetSubject: Tgt.subject(target),
-		}),
+		description: t(
+			'Kick {targetSubject} from the server? Without a timeout they may rejoin immediately. With one, they are kicked again whenever they join an SLM-managed server, until it expires.',
+			{ targetSubject: Tgt.subject(target) },
+		),
 		confirmLabel: t('Kick'),
 	},
 	toast: [t('Kicked {targetAffected}', { targetAffected: Tgt.affected(target) })],
@@ -46,16 +49,6 @@ export const kick = def((target: Tgt.Target) => ({
 
 export const kickFailed = def((reason: string) => ({
 	toast: [t('Kick failed'), { description: raw(reason) }],
-}))
-
-export const timeout = def((target: Tgt.Target) => ({
-	confirm: {
-		title: t('Timeout {targetNoun}', { targetNoun: Tgt.noun(target) }),
-		description: t('Kick {targetSubject}? They will be re-kicked on join from any SLM-managed server until the timeout expires.', {
-			targetSubject: Tgt.subject(target),
-		}),
-		confirmLabel: t('Timeout'),
-	},
 }))
 
 export const timedOut = def((target: Tgt.Target, duration: string) => ({
@@ -242,8 +235,6 @@ export const killLabel = def('Kill')
 
 export const kickLabel = def('Kick')
 
-export const timeoutLabel = def('Timeout')
-
 export const deleteSwapLabel = def('Delete Swap')
 
 export const deleteSwapsLabel = def('Delete Swaps')
@@ -265,8 +256,6 @@ export const swapSquadNowLabel = def('Swap Squad Now')
 export const killSquadLabel = def('Kill Squad')
 
 export const kickSquadLabel = def('Kick Squad')
-
-export const timeoutSquadLabel = def('Timeout Squad')
 
 export const warnSquadLabel = def('Warn Squad')
 
@@ -344,10 +333,10 @@ export const selectSquadShortcutHint = def('Shortcut: shift+click the Squad cell
 
 // -------- the timeout dialog --------
 
-export const timeoutDurationLabel = def('Timeout duration')
+export const kickTimeoutLabel = def((qualifier: React.ReactNode) => rt('Timeout {qualifier}', { qualifier }))
 
 export const timeoutDurationPlaceholder = def(
-	'{capped, select, yes {e.g. 30m, 2h (max {max})} other {e.g. 30m, 2h, 1d}}',
+	'{capped, select, yes {A duration, such as 30m or 2h (max {max})} other {A duration, such as 30m, 2h or 1d}}',
 	(max?: string) => ({ max, capped: max === undefined ? 'no' : 'yes' }),
 )
 

@@ -32,7 +32,6 @@ export const BURST_WINDOW_MS = 2 * 60 * 1000
 export const ADMIN_ACTION_EVENT_TYPES = [
 	'SLM_PLAYER_WARNED',
 	'SLM_PLAYER_KICKED',
-	'SLM_PLAYER_TIMED_OUT',
 	'SLM_PLAYER_KILLED',
 	'SLM_PLAYER_REMOVED_FROM_SQUAD',
 	'SLM_COMMANDER_DEMOTED',
@@ -82,9 +81,7 @@ export function contributions(e: AppEvents.AppEvent, uncountedReasons: ReadonlyS
 		case 'SLM_PLAYER_WARNED':
 			return warnContributions(e, each)
 		case 'SLM_PLAYER_KICKED':
-			return each(e.targets, 'kick', e.reason?.label)
-		case 'SLM_PLAYER_TIMED_OUT':
-			return each([e.target], 'timeout', e.reason?.label)
+			return each(e.targets, e.timeout ? 'timeout' : 'kick', e.reason?.label)
 		case 'SLM_PLAYER_KILLED':
 			return each(e.targets, 'kill', e.reasonLabel)
 		case 'SLM_PLAYER_REMOVED_FROM_SQUAD':
