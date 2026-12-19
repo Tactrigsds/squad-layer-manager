@@ -262,7 +262,7 @@ export const timeouts = sqliteTable(
 		createdAt: timestamp('createdAt')
 			.$defaultFn(() => new Date())
 			.notNull(),
-		// the PLAYER_TIMED_OUT app event recorded at creation; enforcement kicks attribute to it
+		// the SLM_PLAYER_KICKED app event that set the timeout; enforcement kicks attribute to it
 		appEventId: text('appEventId').references(() => appEvents.id, { onDelete: 'set null' }),
 		issuedServerId: text('issuedServerId').references(() => servers.id, { onDelete: 'set null' }),
 		reasonLabel: text('reasonLabel'),

@@ -6,6 +6,7 @@ import * as SquadServerFrame from '@/frames/squad-server.frame'
 import { toast } from '@/lib/toast'
 import * as ZodUtils from '@/lib/zod-utils'
 import * as Zus from '@/lib/zustand'
+import * as AMS_Msgs from '@/messages/admin-message-shorthands.messages'
 import * as SM_Msgs from '@/messages/squad.messages'
 import type * as Tgt from '@/messages/target'
 import * as TSW_Msgs from '@/messages/teamswaps.messages'
@@ -42,7 +43,7 @@ import {
 } from './ui/context-menu'
 import { Input } from './ui/input'
 import { Label } from './ui/label'
-import { useAlertDialog, useCloseAlertDialog } from './ui/lazy-alert-dialog'
+import { useAlertDialog, useBlockDialogSubmit, useCloseAlertDialog } from './ui/lazy-alert-dialog'
 
 export type MenuSlots = {
 	Item: React.ComponentType<{ onClick?: () => void; disabled?: boolean; className?: string; children?: React.ReactNode }>
@@ -253,55 +254,81 @@ function CopyIdsSubView({ players, slots }: { players: PlayerLinkIds[]; slots: M
 	)
 }
 
-// the Timeout dialog body: the duration input is kept in state (in addition to the ref the confirm handler reads) so
-// the ReasonPicker's message preview can resolve {{duration}} live as the admin types. Shared with the bulk and squad
-// timeout dialogs.
-export function TimeoutDialogContent({
+// The Kick dialog body, shared with the bulk and squad menus. A duration turns the kick into a timeout, so the reason
+// picker offers the timeout's reasons while one is entered. Switching between the two drops a picked preset, since a
+// preset may exist for only one of them. The duration is kept in state as well as in the ref the confirm handler
+// reads, so the reason preview can resolve {{duration}} as the admin types.
+export function KickDialogContent({
 	durationRef,
 	customReasonRef,
 	presetReasonRef,
 	countedRef,
 	maxTimeout,
-	required,
+	canKick,
+	reasonRequired,
 	squadName,
 }: {
 	durationRef: React.MutableRefObject<string>
 	customReasonRef: React.MutableRefObject<string>
 	presetReasonRef: React.MutableRefObject<string>
 	countedRef: React.MutableRefObject<boolean>
+	// undefined when the user may not time players out, which hides the duration
 	maxTimeout: number | null | undefined
-	required?: boolean
-	// for squad timeouts: the target squad's name, forwarded to the reason preview
+	// false when the user may only time players out, which makes the duration required
+	canKick: boolean
+	reasonRequired: { kick: boolean; timeout: boolean }
+	// for squad kicks: the target squad's name, forwarded to the reason preview
 	squadName?: string
 }) {
 	const [durationText, setDurationText] = React.useState(() => durationRef.current)
-	const durationMs = ZodUtils.tryParseHumanTimeToken(durationText.trim())
+	// the reason list opens with the dialog, but not when a remount follows typing a duration
+	const [durationTouched, setDurationTouched] = React.useState(false)
+	const action = durationText.trim() === '' ? 'kick' : 'timeout'
+	const durationMs = action === 'timeout' ? ZodUtils.tryParseHumanTimeToken(durationText.trim()) : undefined
+	const canTimeout = maxTimeout !== undefined
+	useBlockDialogSubmit(!canKick && action === 'kick')
 	return (
 		<div className="grid gap-3 py-2">
-			<div className="grid gap-2">
-				<Label htmlFor="timeout-duration">{tr.text(SM_Msgs.timeoutDurationLabel())}</Label>
-				<Input
-					id="timeout-duration"
-					autoComplete="off"
-					placeholder={tr.text(
-						SM_Msgs.timeoutDurationPlaceholder(maxTimeout == null ? undefined : ZodUtils.formatHumanTime(maxTimeout)),
-					)}
-					defaultValue={durationRef.current}
-					onChange={(e) => {
-						durationRef.current = e.target.value
-						setDurationText(e.target.value)
-					}}
-				/>
-			</div>
 			<ReasonPicker
-				action="timeout"
+				key={action}
+				action={action}
 				presetRef={presetReasonRef}
 				customRef={customReasonRef}
-				required={required}
+				required={reasonRequired[action]}
 				durationMs={durationMs}
 				squadName={squadName}
-				autoOpen={false}
+				autoOpen={!durationTouched}
 			/>
+			{canTimeout && (
+				<div className="grid gap-2">
+					<Label htmlFor="kick-timeout-duration">
+						{tr.richText(
+							SM_Msgs.kickTimeoutLabel(
+								canKick ? (
+									<span className="text-muted-foreground">{tr.text(AMS_Msgs.reasonOptional())}</span>
+								) : (
+									<span className="text-destructive">{tr.text(AMS_Msgs.reasonRequired())}</span>
+								),
+							),
+						)}
+					</Label>
+					<Input
+						id="kick-timeout-duration"
+						autoComplete="off"
+						placeholder={tr.text(
+							SM_Msgs.timeoutDurationPlaceholder(maxTimeout === null ? undefined : ZodUtils.formatHumanTime(maxTimeout)),
+						)}
+						defaultValue={durationRef.current}
+						onChange={(e) => {
+							durationRef.current = e.target.value
+							const nextAction = e.target.value.trim() === '' ? 'kick' : 'timeout'
+							if (nextAction !== action) presetReasonRef.current = ''
+							setDurationText(e.target.value)
+							setDurationTouched(true)
+						}}
+					/>
+				</div>
+			)}
 			<CountActionCheckbox countedRef={countedRef} />
 		</div>
 	)
@@ -512,6 +539,7 @@ function FramedPlayerMenuItems({
 	}
 
 	async function kick() {
+		timeoutDurationRef.current = ''
 		customReasonRef.current = ''
 		presetReasonRef.current = ''
 		countedRef.current = true
@@ -522,76 +550,32 @@ function FramedPlayerMenuItems({
 				variant: 'destructive',
 				description: msg.description,
 				content: (
-					<div className="grid gap-3 py-2">
-						<ReasonPicker action="kick" presetRef={presetReasonRef} customRef={customReasonRef} required={kickReasonRequired} />
-						<CountActionCheckbox countedRef={countedRef} />
-					</div>
-				),
-				buttons: [{ id: 'confirm', label: msg.confirmLabel }],
-			})
-			if (result !== 'confirm') return
-			const input = SquadServerClient.readReasonInput({
-				action: 'kick',
-				required: kickReasonRequired,
-				presetRef: presetReasonRef,
-				customRef: customReasonRef,
-			})
-			if (!input) return
-			const res = await kickMutation.mutateAsync({ serverId, playerIds: [playerId], counted: countedRef.current, ...input })
-			if (res.code !== 'ok') {
-				toast.error(...tr.toast(SM_Msgs.kickFailed('msg' in res && res.msg ? res.msg : res.code)))
-				return
-			}
-			toast(...tr.toast(SM_Msgs.kick(msgTarget)))
-		})
-	}
-
-	async function timeout() {
-		timeoutDurationRef.current = ''
-		customReasonRef.current = ''
-		presetReasonRef.current = ''
-		countedRef.current = true
-		await UPClient.Actions.withPlayerDialogue('SWITCHING_PLAYERS', async () => {
-			const msg = tr.confirm(SM_Msgs.timeout(msgTarget))
-			const result = await openDialog({
-				title: msg.title,
-				variant: 'destructive',
-				description: msg.description,
-				content: (
-					<TimeoutDialogContent
+					<KickDialogContent
 						durationRef={timeoutDurationRef}
 						customReasonRef={customReasonRef}
 						presetReasonRef={presetReasonRef}
 						countedRef={countedRef}
 						maxTimeout={maxTimeout}
-						required={timeoutReasonRequired}
+						canKick={canKick}
+						reasonRequired={{ kick: kickReasonRequired, timeout: timeoutReasonRequired }}
 					/>
 				),
 				buttons: [{ id: 'confirm', label: msg.confirmLabel }],
 			})
 			if (result !== 'confirm') return
-			const durationMs = ZodUtils.tryParseHumanTimeToken(timeoutDurationRef.current.trim())
-			if (durationMs === undefined) {
-				toast.error(...tr.toast(SM_Msgs.invalidTimeoutDuration()))
-				return
-			}
-			if (typeof maxTimeout === 'number' && durationMs > maxTimeout) {
-				toast.error(...tr.toast(SM_Msgs.timeoutTooLong(ZodUtils.formatHumanTime(maxTimeout))))
-				return
-			}
-			const input = SquadServerClient.readReasonInput({
-				action: 'timeout',
-				required: timeoutReasonRequired,
+			await TimeoutsClient.submitKick({
+				kick: kickMutation.mutateAsync,
+				timeout: timeoutMutation.mutateAsync,
+				serverId,
+				playerIds: [playerId],
+				target: msgTarget,
+				durationText: timeoutDurationRef.current,
+				maxTimeout,
+				counted: countedRef.current,
+				reasonRequired: { kick: kickReasonRequired, timeout: timeoutReasonRequired },
 				presetRef: presetReasonRef,
 				customRef: customReasonRef,
 			})
-			if (!input) return
-			const res = await timeoutMutation.mutateAsync({ serverId, playerId, durationMs, counted: countedRef.current, ...input })
-			if (res.code !== 'ok') {
-				toast.error(...tr.toast(SM_Msgs.timeoutFailed('msg' in res && res.msg ? res.msg : res.code)))
-				return
-			}
-			toast(...tr.toast(SM_Msgs.timedOut(msgTarget, ZodUtils.formatHumanTime(durationMs))))
 		})
 	}
 
@@ -726,6 +710,9 @@ function FramedPlayerMenuItems({
 	}
 
 	const isOnServer = playerInfo !== null
+	// a player who left can still be timed out, but not kicked
+	const canKick = isOnServer && !kickDenied
+	const kickItemDenied = canKick || !timeoutDenied ? null : isOnServer ? kickDenied : timeoutDenied
 	const inSquad = isOnServer && playerInfo.squadId !== null
 
 	// The select-type items for a given scope: 'team' selects only the clicked player's team, 'all' selects
@@ -886,17 +873,10 @@ function FramedPlayerMenuItems({
 						</Item>
 					</PermissionDeniedTooltip>
 				),
-				isOnServer && (
-					<PermissionDeniedTooltip key="kick" denied={kickDenied}>
-						<Item className={DESTRUCTIVE_ITEM} onClick={kick} disabled={!!kickDenied}>
-							{tr.text(SM_Msgs.kickLabel())}
-						</Item>
-					</PermissionDeniedTooltip>
-				),
 				(isOnServer || recentPlayer) && (
-					<PermissionDeniedTooltip key="timeout" denied={timeoutDenied}>
-						<Item className={DESTRUCTIVE_ITEM} onClick={timeout} disabled={!!timeoutDenied}>
-							{tr.text(SM_Msgs.timeoutLabel())}
+					<PermissionDeniedTooltip key="kick" denied={kickItemDenied}>
+						<Item className={DESTRUCTIVE_ITEM} onClick={kick} disabled={!!kickItemDenied}>
+							{tr.text(SM_Msgs.kickLabel())}
 						</Item>
 					</PermissionDeniedTooltip>
 				),
