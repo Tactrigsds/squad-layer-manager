@@ -86,7 +86,8 @@ With a client configured by JSON:
 ```
 
 `/mcp/tools.json` lists every tool with its description and input schema, and can be opened in a browser without a
-token. _MCP/API Access_ links to it.
+token. _MCP/API Access_ links to it. The [tool list for this version of
+SLM](../../api/mcp-tools.json) can also be read here, without a server.
 
 Each tool's description names the permissions the tool requires. A tool that reads a live value, such as a server's
 status or the next layer, answers with the value at the time of the call.
@@ -97,7 +98,8 @@ The REST API is served under `/api/v1`. Send an access token, or an OAuth client
 header.
 `/api/v1/openapi.json` describes every endpoint, and can be loaded into an OpenAPI client or code generator. It can be
 opened in a browser without a token, and _MCP/API Access_ links to it. `/api/v1/version` returns the version of SLM
-and of its plugin API.
+and of its plugin API. The [OpenAPI description for this version of SLM](../../api/openapi.json) can also be read
+here, without a server.
 
 ```sh
 curl -H "Authorization: Bearer slm_pat_..." https://slm.example.com/api/v1/servers/my-server/queue

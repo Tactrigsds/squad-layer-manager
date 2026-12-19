@@ -2,6 +2,8 @@ import { execSync } from 'node:child_process'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 
+import * as DS from '@/models/docs-site.models'
+
 // Checks every link in the project's markdown for a target that does not exist. Run with `pnpm docs:lint`.
 //
 // Docs go stale silently: renaming a file or a heading breaks every link into it, and nothing at build time reads
@@ -99,6 +101,7 @@ for (const file of docs) {
 		const fragment = hashAt === -1 ? '' : target.slice(hashAt + 1)
 		const resolved = rel ? path.normalize(path.join(dir, decodeURIComponent(rel))) : path.normalize(file)
 
+		if (DS.isGeneratedFile(resolved)) continue
 		if (!fs.existsSync(resolved)) {
 			diagnostics.push({ file, line, col, message: `missing file: ${target}` })
 			continue

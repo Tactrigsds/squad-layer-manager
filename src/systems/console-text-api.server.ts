@@ -58,7 +58,11 @@ export function register(instance: FastifyInstance, requestCtx: (req: FastifyReq
 		handler: (req, reply) => session(requestCtx(req), req, reply),
 	})
 	instance.get(`${EXP.REST_PREFIX}/servers/:serverId/console/logs`, (req, reply) => logs(requestCtx(req), req, reply))
+	describeOperations()
+}
 
+// adds the console endpoints to the OpenAPI description, which the docs build publishes too
+export function describeOperations() {
 	const serverId = { name: 'serverId', in: 'path', required: true, schema: { type: 'string' } }
 	const format = { name: 'format', in: 'query', required: false, schema: { type: 'string', enum: FORMATS, default: 'text' } }
 	const backlog = {

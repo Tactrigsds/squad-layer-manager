@@ -296,8 +296,9 @@ const LAYER_IDS_PARAMETER = {
 	schema: { type: 'string', enum: ['text', 'dense'], default: 'text' },
 }
 
-function openApiDocument(): string {
-	if (openApi) return openApi
+export function openApiDocument(version: string = Changelog.version): string {
+	if (openApi && version === Changelog.version) return openApi
+	if (routes.length === 0) routes = buildRoutes()
 	const schemas: Record<string, unknown> = {}
 	const paths: Record<string, Record<string, unknown>> = {}
 	for (const route of routes) {
@@ -349,9 +350,9 @@ function openApiDocument(): string {
 		}
 	}
 	for (const [path, operations] of Object.entries(extraOperations)) paths[path] = { ...paths[path], ...operations }
-	openApi = ApiJson.stringify({
+	const document = ApiJson.stringify({
 		openapi: '3.1.0',
-		info: { title: 'Squad Layer Manager', version: Changelog.version },
+		info: { title: 'Squad Layer Manager', version },
 		security: [{ bearer: [] }],
 		components: {
 			securitySchemes: { bearer: { type: 'http', scheme: 'bearer' } },
@@ -360,7 +361,8 @@ function openApiDocument(): string {
 		},
 		paths,
 	})
-	return openApi
+	if (version === Changelog.version) openApi = document
+	return document
 }
 
 // moves a schema's $defs into components.schemas under names unique to the operation, and points its refs there

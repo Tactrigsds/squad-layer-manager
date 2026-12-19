@@ -16,7 +16,7 @@ import * as ExposedApi from '@/systems/exposed-api.server'
 
 const INSTRUCTIONS = [
 	'Squad Layer Manager (SLM) manages the layer queue, votes, players and settings of Squad game servers.',
-	"Tools act as the user who created the access token, with that user's permissions.",
+	"Tools act as the user who created the access token or connected this client, with at most that user's permissions.",
 	'Most tools take a serverId: list_servers names the servers the user can see.',
 	'Layers are named by layer text such as "Gorodok_RAAS_v1:USA+CombinedArms:RGF+Armored" (the layer, then the faction and unit of each team). A denied call answers with err:permission-denied and the permissions that were missing.',
 ].join('\n')
@@ -36,12 +36,12 @@ function listTools(): Tool[] {
 }
 
 // what initialize and tools/list answer with, for reading without an MCP client
-function serverInfo() {
-	return { name: 'squad-layer-manager', version: Changelog.version }
+function serverInfo(version: string = Changelog.version) {
+	return { name: 'squad-layer-manager', version }
 }
 
-export function describe() {
-	return { serverInfo: serverInfo(), instructions: INSTRUCTIONS, tools: listTools() }
+export function describe(version?: string) {
+	return { serverInfo: serverInfo(version), instructions: INSTRUCTIONS, tools: listTools() }
 }
 
 export async function handleRequest(ctx: C.OrpcBase, req: http.IncomingMessage, res: http.ServerResponse, body: unknown) {

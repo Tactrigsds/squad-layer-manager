@@ -46,6 +46,12 @@ const callsByName = new Map<string, Call>()
 
 export function setup() {
 	log = module.getLogger()
+	loadCalls()
+	log.info('exposing %d procedures', calls.length)
+}
+
+// resolves the exposed procedures without the logger, so the docs build can describe them
+export function loadCalls() {
 	calls = []
 	for (const [path, entry] of Object.entries(PROCEDURE_EXPOSURE) as [PA.ProcedurePath, Expose.Entry<any>][]) {
 		if (Expose.isExcluded(entry)) continue
@@ -55,7 +61,6 @@ export function setup() {
 		if (callsByName.has(resolved.name)) throw new Error(`two exposed procedures share the tool name ${resolved.name}`)
 		callsByName.set(resolved.name, resolved)
 	}
-	log.info('exposing %d procedures', calls.length)
 }
 
 export function list(): readonly Call[] {
