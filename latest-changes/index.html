@@ -116,13 +116,16 @@ own line.</p>
 app event that SLM records for the same action is <code>SLM_PLAYER_KICKED</code>, and so on.</p>
 </li>
 <li>
-<p><strong>Breaking:</strong> A plugin of your own needs <code>apiVersion: &#x27;^6.1&#x27;</code> in its manifest, or SLM refuses to start it. In plugin API 6.0, a player&#x27;s <code>role</code> is the full name Squad reports, such as <code>USA_Rifleman_01</code>, rather than the short name <code>Rifleman</code>. Events SLM recorded before this version keep the short name, so a plugin that reads <code>role</code> from past events must handle both forms.</p>
+<p><strong>Breaking:</strong> A plugin of your own needs <code>apiVersion: &#x27;^6.2&#x27;</code> in its manifest, or SLM refuses to start it. In plugin API 6.0, a player&#x27;s <code>role</code> is the full name Squad reports, such as <code>USA_Rifleman_01</code>, rather than the short name <code>Rifleman</code>. Events SLM recorded before this version keep the short name, so a plugin that reads <code>role</code> from past events must handle both forms.</p>
 </li>
 <li>
 <p><strong>Breaking:</strong> A plugin of your own that kicks players with <code>kickPlayers</code> or <code>tryKickPlayers</code> must pass <code>{ counted, reason }</code> in place of the reason. <code>counted: false</code> leaves the kick out of the players&#x27; admin incident counts.</p>
 <p>Every kick, warn and other action against players now records whether it counts against them, and actions by plugins
 appear on the player&#x27;s timeline. The upgrade marks every earlier action by a plugin or by SLM as uncounted, and every
 earlier action by an admin as counted.</p>
+</li>
+<li>
+<p><strong>Added:</strong> Plugin API 6.2 adds <code>AlertDialog</code> and its parts to <code>slm/components/ui</code>, so a plugin can ask for confirmation before an action runs.</p>
 </li>
 <li>
 <p><strong>Added:</strong> Plugins can replace SLM&#x27;s layer generator.</p>
