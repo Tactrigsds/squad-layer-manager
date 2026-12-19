@@ -88,6 +88,7 @@
 		"@dnd-kit/collision": "0.1.21",
 		"@dnd-kit/dom": "0.1.21",
 		"@lezer/highlight": "^1.2.3",
+		"@modelcontextprotocol/sdk": "^1.32.3",
 		"@opentelemetry/api": "^1.9.1",
 		"@opentelemetry/api-logs": "^0.220.0",
 		"@opentelemetry/auto-instrumentations-node": "^0.78.0",

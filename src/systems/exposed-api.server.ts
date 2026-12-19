@@ -3,7 +3,7 @@
 // procedure's own middleware: the layer data check, PROCEDURE_ACCESS, and the denial app event. Inputs are validated by
 // the procedure's own schema.
 
-import { call, isProcedure } from '@orpc/server'
+import { call, isProcedure, ORPCError } from '@orpc/server'
 import type { AnyProcedure } from '@orpc/server'
 
 import { createId } from '@/lib/id'
@@ -198,3 +198,48 @@ export async function authenticate(ctx: C.FastifyRequestFull): Promise<{ code: '
 
 // never expires on its own: revoking the token is what ends it
 const NO_EXPIRY = new Date(8_640_000_000_000_000)
+
+// What a call came to, in the form both the MCP server and the REST API answer with. A procedure refuses by
+// returning an `err:*` code rather than throwing, so the code decides the status.
+export type Outcome = { ok: true; value: unknown } | { ok: false; status: number; body: { code: string; [key: string]: unknown } }
+
+export function outcomeOf(value: unknown): Outcome {
+	const code = (value as { code?: unknown } | null)?.code
+	if (typeof code !== 'string' || !code.startsWith('err:')) return { ok: true, value }
+	return { ok: false, status: statusOfErrCode(code), body: value as { code: string } }
+}
+
+function statusOfErrCode(code: string) {
+	if (code === 'err:permission-denied') return 403
+	if (code === 'err:not-found' || code.startsWith('err:unknown-') || code.endsWith('-not-found')) return 404
+	if (code === 'err:stale-version') return 412
+	if (code === 'err:unsaved-edits' || code.startsWith('err:conflict') || code.endsWith('-exists')) return 409
+	if (code.startsWith('err:rate-limit') || code === 'err:too-many-streams') return 429
+	return 422
+}
+
+export function outcomeOfThrown(err: unknown): Outcome {
+	if (err instanceof ORPCError) {
+		const body: { code: string; [key: string]: unknown } = {
+			code: `err:${err.code.toLowerCase().replaceAll('_', '-')}`,
+			msg: err.message,
+		}
+		if (err.code === 'BAD_REQUEST') body.issues = (err.cause as { issues?: unknown } | undefined)?.issues ?? err.data
+		return { ok: false, status: err.status, body }
+	}
+	if (err instanceof Error && err.name === 'AbortError') return { ok: false, status: 499, body: { code: 'err:aborted' } }
+	log.error({ err }, 'an exposed procedure failed')
+	return { ok: false, status: 500, body: { code: 'err:internal' } }
+}
+
+// JSON for a procedure's output. Discord ids are bigints, and some outputs carry Maps and Sets.
+export function toJson(value: unknown, space?: number) {
+	return JSON.stringify(value, jsonReplacer, space)
+}
+
+function jsonReplacer(_key: string, value: unknown) {
+	if (typeof value === 'bigint') return value.toString()
+	if (value instanceof Map) return Object.fromEntries(value)
+	if (value instanceof Set) return [...value]
+	return value
+}

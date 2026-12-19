@@ -36,10 +36,12 @@ import { initModule } from '@/server/logger'
 import * as ORPCServer from '@/server/orpc-handler'
 import * as CleanupSys from '@/systems/cleanup.server'
 import * as Discord from '@/systems/discord.server'
+import * as ExposedApi from '@/systems/exposed-api.server'
 import * as History from '@/systems/history.server'
 import * as Landing from '@/systems/landing.server'
 import * as LayerData from '@/systems/layer-data.server'
 import * as LayerEngine from '@/systems/layer-engine.server'
+import * as Mcp from '@/systems/mcp.server'
 import * as NavLinkIcons from '@/systems/nav-link-icons.server'
 import * as ApiRegistry from '@/systems/plugin-api-registry.server'
 import * as PluginsSys from '@/systems/plugins.server'
@@ -418,6 +420,20 @@ export const setup = Instr.spanOp('setup', { module }, async () => {
 		})
 	})
 
+	// -------- MCP --------
+	instance.post(AR.route('/mcp'), async (req, reply) => {
+		const auth = await ExposedApi.authenticate(buildFastifyRequestContext(req))
+		if (auth.code !== 'ok') return sendApiUnauthorized(reply, auth)
+		reply.hijack()
+		await Mcp.handleRequest(auth.ctx, req.raw, reply.raw, req.body)
+	})
+	// the MCP server is stateless, so there is no session stream to open or session to end
+	instance.route({
+		method: ['GET', 'DELETE'],
+		url: AR.route('/mcp'),
+		handler: async (_req, reply) => reply.code(405).header('Allow', 'POST').send(),
+	})
+
 	// -------- webpage serving --------
 	async function getHtmlResponse(req: FastifyRequest, res: FastifyReply) {
 		for (const [key, value] of Object.entries(BASE_HEADERS)) {
@@ -603,6 +619,11 @@ function isAllowedOrigin(origin: string, host: string | undefined): boolean {
 }
 
 const LOOPBACK_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]'])
+
+function sendApiUnauthorized(reply: FastifyReply, auth: ExposedApi.Unauthorized) {
+	if (auth.code === 'err:permission-denied') return reply.code(403).send(auth)
+	return reply.code(401).header('WWW-Authenticate', 'Bearer realm="slm"').send({ code: auth.code })
+}
 
 function historySearchOf(req: FastifyRequest): HQ.Search {
 	return HQ.parseSearchParams(new URL(req.url, 'http://localhost').searchParams)
