@@ -28,7 +28,7 @@ import {
 	ExternalLinkIcon,
 } from '@radix-ui/react-icons'
 import * as React from 'react'
-import { createPortal } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 
 import * as Browser from '@/lib/browser'
 import * as UI_Msgs from '@/messages/ui.messages'
@@ -54,6 +54,10 @@ const RESIZE_HANDLES: { dir: ResizeDir; className: string }[] = [
 	{ dir: 'sw', className: 'bottom-0 inset-s-0 h-2 w-2 cursor-nesw-resize' },
 ]
 
+const BAR_CONTROLS_SELECTOR = 'button, a, input, [role="button"]'
+// how far a press on a maximized window's drag bar moves before it restores the window and drags it
+const RESTORE_DRAG_THRESHOLD_PX = 4
+
 type WindowMeasure = { size: { width: number; height: number }; dragBarHeight: number }
 
 function clampMoved(pos: { x: number; y: number }, m: WindowMeasure) {
@@ -74,6 +78,8 @@ function DraggableWindowInstance({ window: windowState, definition }: DraggableW
 		null,
 	)
 	const isDraggingRef = React.useRef(false)
+	// a press on a maximized window's drag bar, which becomes a drag once it moves far enough
+	const restoreGrabRef = React.useRef<{ mouseX: number; mouseY: number } | null>(null)
 	const isResizingRef = React.useRef(false)
 	const [dragBarNode, setDragBarNode] = React.useState<HTMLElement | null>(null)
 
@@ -270,32 +276,57 @@ function DraggableWindowInstance({ window: windowState, definition }: DraggableW
 		const content = contentRef.current
 		if (!dragBarNode || !content || phone) return
 
+		const isMaximized = () => content.dataset.maximized !== undefined
+		// a window can be maximized only when it shows a maximize toggle
+		const canMaximize = () => content.querySelector('[data-window-control="maximize"]') !== null
+
+		const startDrag = (mouseX: number, mouseY: number, elementPos: { x: number; y: number }, windowMeasure: WindowMeasure) => {
+			isDraggingRef.current = true
+			content.classList.add('select-none')
+			dragStartRef.current = { mouseX, mouseY, elementX: elementPos.x, elementY: elementPos.y, measure: windowMeasure }
+		}
+
 		const handleMouseDown = (e: MouseEvent) => {
 			if (!positionRef.current) return
 			if (e.button !== 0) return
-			if (content.dataset.maximized !== undefined) return
 			// a press on the bar's own controls is theirs. Taken as a drag, its mouseup would pin the window before the
 			// pin toggle's click unpinned it again.
-			if ((e.target as Element).closest('button, a, input, [role="button"]')) {
+			if ((e.target as Element).closest(BAR_CONTROLS_SELECTOR)) {
 				bringToFront()
 				return
 			}
 
 			e.preventDefault()
-			isDraggingRef.current = true
-			content.classList.add('select-none')
 			bringToFront()
-
-			dragStartRef.current = {
-				mouseX: e.clientX,
-				mouseY: e.clientY,
-				elementX: positionRef.current.x,
-				elementY: positionRef.current.y,
-				measure: measure(),
+			if (isMaximized()) {
+				restoreGrabRef.current = { mouseX: e.clientX, mouseY: e.clientY }
+				return
 			}
+			startDrag(e.clientX, e.clientY, positionRef.current, measure())
+		}
+
+		// Restores the window under the cursor, keeping the cursor at the same relative spot along the drag bar, and
+		// carries on the press as a drag.
+		const restoreIntoDrag = (grab: { mouseX: number; mouseY: number }, e: MouseEvent) => {
+			const maximizedRect = content.getBoundingClientRect()
+			const grabRatioX = (grab.mouseX - maximizedRect.left) / maximizedRect.width
+			const grabOffsetY = grab.mouseY - maximizedRect.top
+			// flushed so the restored size can be measured before the first move is applied
+			flushSync(() => setIsMaximized(false))
+			const windowMeasure = measure()
+			const pos = clampMoved({ x: e.clientX - grabRatioX * windowMeasure.size.width, y: e.clientY - grabOffsetY }, windowMeasure)
+			applyPosition(pos)
+			startDrag(e.clientX, e.clientY, pos, windowMeasure)
 		}
 
 		const handleMouseMove = (e: MouseEvent) => {
+			const grab = restoreGrabRef.current
+			if (grab) {
+				if (Math.hypot(e.clientX - grab.mouseX, e.clientY - grab.mouseY) < RESTORE_DRAG_THRESHOLD_PX) return
+				restoreGrabRef.current = null
+				restoreIntoDrag(grab, e)
+				return
+			}
 			if (!isDraggingRef.current || !dragStartRef.current) return
 
 			const deltaX = e.clientX - dragStartRef.current.mouseX
@@ -313,6 +344,7 @@ function DraggableWindowInstance({ window: windowState, definition }: DraggableW
 		}
 
 		const handleMouseUp = () => {
+			restoreGrabRef.current = null
 			if (!isDraggingRef.current) return
 			isDraggingRef.current = false
 			content.classList.remove('select-none')
@@ -322,16 +354,24 @@ function DraggableWindowInstance({ window: windowState, definition }: DraggableW
 			dragStartRef.current = null
 		}
 
+		const handleDoubleClick = (e: MouseEvent) => {
+			if (e.button !== 0 || !canMaximize()) return
+			if ((e.target as Element).closest(BAR_CONTROLS_SELECTOR)) return
+			setIsMaximized(!isMaximized())
+		}
+
 		dragBarNode.addEventListener('mousedown', handleMouseDown)
+		dragBarNode.addEventListener('dblclick', handleDoubleClick)
 		document.addEventListener('mousemove', handleMouseMove)
 		document.addEventListener('mouseup', handleMouseUp)
 
 		return () => {
 			dragBarNode.removeEventListener('mousedown', handleMouseDown)
+			dragBarNode.removeEventListener('dblclick', handleDoubleClick)
 			document.removeEventListener('mousemove', handleMouseMove)
 			document.removeEventListener('mouseup', handleMouseUp)
 		}
-	}, [dragBarNode, bringToFront, applyPosition, measure, setIsPinned, phone])
+	}, [dragBarNode, bringToFront, applyPosition, measure, setIsPinned, setIsMaximized, phone])
 
 	const handleMouseDown = React.useCallback(() => {
 		bringToFront()
