@@ -211,14 +211,14 @@ them in your server half and pass the result to the client through your rpc.
 
 SLM lends a plugin some of its own components. Each renders exactly as it does in SLM and fetches its own data.
 
-| Import                                | Exports                                                                                                                           |
-| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `slm/components/ui`                   | `Alert`, `AlertTitle`, `AlertDescription`, `Badge`, `Button`, `Card` and its parts, `Tooltip`, `TooltipTrigger`, `TooltipContent` |
-| `slm/components/pickers`              | `FilterSelect`, `FilterMultiSelect`, `ServerSelect`, `ServerMultiSelect`, `DiscordChannelSelect`, `DiscordChannelMultiSelect`     |
-| `slm/components/combo-box`            | `ComboBox`, `ComboBoxMulti`, `LOADING`                                                                                            |
-| `slm/components/layer`                | `LayerName`                                                                                                                       |
-| `slm/components/plugin-settings-link` | `PluginSettingsLink`                                                                                                              |
-| `slm/components/icons`                | `Icons`                                                                                                                           |
+| Import                                | Exports                                                                                                                                                        |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `slm/components/ui`                   | `Alert`, `AlertTitle`, `AlertDescription`, `AlertDialog` and its parts, `Badge`, `Button`, `Card` and its parts, `Tooltip`, `TooltipTrigger`, `TooltipContent` |
+| `slm/components/pickers`              | `FilterSelect`, `FilterMultiSelect`, `ServerSelect`, `ServerMultiSelect`, `DiscordChannelSelect`, `DiscordChannelMultiSelect`                                  |
+| `slm/components/combo-box`            | `ComboBox`, `ComboBoxMulti`, `LOADING`                                                                                                                         |
+| `slm/components/layer`                | `LayerName`                                                                                                                                                    |
+| `slm/components/plugin-settings-link` | `PluginSettingsLink`                                                                                                                                           |
+| `slm/components/icons`                | `Icons`                                                                                                                                                        |
 
 ### Primitives
 
@@ -244,6 +244,30 @@ import { Alert, AlertDescription, AlertTitle, Badge, Button } from 'slm/componen
 
 The host renders a decoration as an `Alert` with a tint. SLM draws the match history and queue panels with `Card`.
 `Tooltip` wraps a `TooltipTrigger` and a `TooltipContent`, and positions itself.
+
+`AlertDialog` asks the user to confirm an action before it runs. Wrap the button in an `AlertDialogTrigger` with
+`asChild`, and run the action from the `AlertDialogAction`. Give the action `variant="destructive"` when it cannot be
+undone.
+
+```tsx
+<AlertDialog>
+	<AlertDialogTrigger asChild>
+		<Button variant="outline">End match</Button>
+	</AlertDialogTrigger>
+	<AlertDialogContent>
+		<AlertDialogHeader>
+			<AlertDialogTitle>End the match?</AlertDialogTitle>
+			<AlertDialogDescription>Every player on the server is moved to the next layer.</AlertDialogDescription>
+		</AlertDialogHeader>
+		<AlertDialogFooter>
+			<AlertDialogCancel>Cancel</AlertDialogCancel>
+			<AlertDialogAction variant="destructive" onClick={endMatch}>
+				End match
+			</AlertDialogAction>
+		</AlertDialogFooter>
+	</AlertDialogContent>
+</AlertDialog>
+```
 
 ### Pickers
 
