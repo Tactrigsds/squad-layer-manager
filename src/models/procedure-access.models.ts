@@ -267,6 +267,10 @@ export const PROCEDURE_ACCESS = {
 	'changelog.getStatus': Access.SELF,
 	'changelog.markSeen': Access.SELF,
 	'changelog.setPrefs': Access.SELF,
+
+	'apiTokens.list': Access.SELF,
+	'apiTokens.create': Access.SELF,
+	'apiTokens.revoke': Access.SELF,
 } satisfies { [P in ProcedurePath]: RBAC.Access<ProcedureInput<P>> }
 
 // What a client that loaded no layer data may call (C.LayerDataSession): the procedures the server console popout

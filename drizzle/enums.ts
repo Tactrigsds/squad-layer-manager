@@ -103,6 +103,7 @@ export const APP_EVENT_TYPE = z.enum([
 	'SLM_FILTER_BROKEN',
 	'SLM_LAYER_GENERATED_WITHOUT_FILTERS',
 	'SLM_LAYER_GENERATOR_FAILED',
+	'SLM_API_TOKEN_CHANGED',
 ])
 export type AppEventType = z.infer<typeof APP_EVENT_TYPE>
 

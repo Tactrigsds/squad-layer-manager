@@ -685,6 +685,8 @@ export function describeAppEvent(e: AppEvents.AppEvent, playerName?: (id: SM.Pla
 			if (e.nickname === undefined) return 'updated their nickname'
 			return e.nickname === null ? 'cleared their nickname' : `set their nickname to "${e.nickname}"`
 		}
+		case 'SLM_API_TOKEN_CHANGED':
+			return e.action === 'created' ? `created the access token "${e.name}"` : `revoked the access token "${e.name}"`
 		case 'SLM_PLAYER_FLAGS_UPDATED': {
 			const describe = (sign: string) => (f: { name: string; reason?: string }) => `${sign}${f.name}${f.reason ? ` (${f.reason})` : ''}`
 			const changes = [...e.added.map(describe('+')), ...e.removed.map(describe('−'))].join(', ')

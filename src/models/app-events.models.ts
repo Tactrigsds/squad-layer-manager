@@ -465,6 +465,15 @@ export const UserAccountChangedSchema = event('SLM_USER_ACCOUNT_CHANGED', {
 })
 export type UserAccountChanged = z.infer<typeof UserAccountChangedSchema>
 
+// a user creating or revoking one of their own access tokens. Names the token by its name and display prefix, never
+// any of its secret
+export const ApiTokenChangedSchema = event('SLM_API_TOKEN_CHANGED', {
+	action: z.enum(['created', 'revoked']),
+	name: z.string(),
+	displayPrefix: z.string(),
+})
+export type ApiTokenChanged = z.infer<typeof ApiTokenChangedSchema>
+
 export const PlayerFlagsUpdatedSchema = event('SLM_PLAYER_FLAGS_UPDATED', {
 	playerId: SM.PlayerIdSchema,
 	// the flags added and removed by this action (id + name resolved from the org's flag list), each with the reason
@@ -694,6 +703,7 @@ export const AppEventSchema = z.discriminatedUnion('type', [
 	RotationChangedSchema,
 	RotationContributorChangedSchema,
 	UserAccountChangedSchema,
+	ApiTokenChangedSchema,
 	PlayerFlagsUpdatedSchema,
 	PlayerNoteAddedSchema,
 	AppStartedSchema,
@@ -817,6 +827,7 @@ export const APP_EVENT_META = {
 	SLM_ROTATION_CHANGED: EM.meta<RotationChanged>(),
 	SLM_ROTATION_CONTRIBUTOR_CHANGED: EM.meta<RotationContributorChanged>(),
 	SLM_USER_ACCOUNT_CHANGED: EM.meta<UserAccountChanged>(),
+	SLM_API_TOKEN_CHANGED: EM.meta<ApiTokenChanged>(),
 	SLM_APP_STARTED: EM.meta<AppStarted>(),
 	SLM_APP_RESTARTED: EM.meta<AppRestarted>(),
 	SLM_ANNOUNCEMENT_SENT: EM.meta<AnnouncementSent>(),
