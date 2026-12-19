@@ -1,10 +1,11 @@
 import { type EmuPlayer, makePlayer } from '@/emulator'
+import type * as AppEvents from '@/models/app-events.models'
 import * as HQ from '@/models/history.models'
 
 import { type AppFixture, createAppFixture } from '../harness/app-fixture'
 import { LAYERS, queue } from '../harness/arrange'
 import * as Dash from '../harness/dashboard'
-import { appEventTypes, incidentsOf } from '../harness/inspect'
+import { appEventData, appEventTypes, incidentsOf } from '../harness/inspect'
 import { createOrpcClient, type TestOrpcClient } from '../harness/orpc-client'
 import { expect, test } from './fixtures'
 
@@ -455,6 +456,36 @@ test.describe('admin actions from the teams panel', () => {
 			label: "the kick's incident",
 		})
 		expect(kickIncident.counted).toBe(false)
+	})
+
+	test('a duration in the kick dialog times the player out, with the timeout reasons in place of the kick reasons', async ({ page }) => {
+		const panel = Dash.teamsSection(page)
+
+		const row = panel.getByRole('row', { name: /e2e_swapee/ })
+		await expect(row).toBeVisible({ timeout: 20_000 })
+		await row.click({ button: 'right' })
+		await page.getByRole('menuitem', { name: 'Kick' }).click()
+
+		const dialog = page.getByRole('alertdialog', { name: 'Kick Player' })
+		const confirm = dialog.getByRole('button', { name: 'Kick', exact: true })
+		// Toxicity has no timeout text, so the duration drops it, and a timeout needs no reason in this file
+		await page.getByRole('option', { name: 'Toxicity', exact: true }).click()
+		await dialog.getByRole('textbox', { name: /^Timeout/ }).fill('15m')
+		await expect(confirm).toBeEnabled()
+		await confirm.click()
+
+		await app.emu.expectCommand(new RegExp(`^AdminKick "${swapee.eos}"`), { timeoutMs: 20_000 })
+		const [timeout] = await app.waitFor(
+			() => {
+				const kicks = appEventData<AppEvents.PlayerKicked>(app, 'SLM_PLAYER_KICKED').filter((e) => e.targets.includes(swapee.eos))
+				return kicks.length > 0 ? kicks : undefined
+			},
+			{ label: "the timeout's app event" },
+		)
+		expect(timeout.timeout?.durationMs).toBe(15 * 60_000)
+		// superjson writes a missing reason as null in the raw json
+		expect(timeout.reason ?? null).toBeNull()
+		await app.waitFor(() => incidentsOf(app, swapee.eos).find((i) => i.kind === 'timeout'), { label: "the timeout's incident" })
 	})
 
 	test('disbanding a squad', async ({ page }) => {

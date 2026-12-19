@@ -49,7 +49,7 @@ Incidents are counted in the player's details window, in `/stalk` and on the his
 the player's incident timeline.
 
 - Clear _Counts as an incident_ on a shorthand to leave out every action taken with it.
-- Clear _Counts as an incident_ in the kick or timeout dialog to leave out that one action.
+- Clear _Counts as an incident_ in the _Kick_ dialog to leave out that one kick or timeout.
 - Add `--uncounted` to an in-game kick or timeout command: `/kick Kestrel afk --uncounted`.
 
 The AFK Kicker plugin's kicks are always left out.

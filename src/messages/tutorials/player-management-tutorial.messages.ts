@@ -399,7 +399,7 @@ export namespace Kick {
 		body: def((player: string) =>
 			rt(
 				`<p><em>{player}</em> has been abusive in all chat. You can see it in the activity log.</p>
-<p>Right-click <em>{player}</em> and pick <em>Kick</em>. Adding a reason is optional, and message shorthands are available.</p>`,
+<p>Right-click <em>{player}</em> and pick <em>Kick</em>. Leave <em>Timeout</em> empty, so the player can rejoin straight away. Adding a reason is optional, and message shorthands are available.</p>`,
 				{ player },
 			),
 		),
@@ -416,7 +416,7 @@ export namespace Timeouts {
 		body: def((player: string) =>
 			rt(
 				`<p><em>{player}</em> was already warned for teamkilling. A timeout kicks a player, and kicks them again whenever they rejoin any server SLM manages, until it runs out.</p>
-<p>Right-click <em>{player}</em>, pick <em>Timeout</em>, and time them out for <code>15m</code>.</p>`,
+<p>Right-click <em>{player}</em>, pick <em>Kick</em>, and enter <code>15m</code> under <em>Timeout</em>.</p>`,
 				{ player },
 			),
 		),

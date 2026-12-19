@@ -264,7 +264,6 @@ function reasonOf(event: AppEvents.AppEvent): string | null {
 		case 'SLM_PLAYER_KILLED':
 			return event.reasonLabel ?? null
 		case 'SLM_PLAYER_KICKED':
-		case 'SLM_PLAYER_TIMED_OUT':
 		case 'SLM_PLAYER_REMOVED_FROM_SQUAD':
 		case 'SLM_COMMANDER_DEMOTED':
 			return event.reason?.label ?? null
@@ -280,7 +279,6 @@ function shownText(event: AppEvents.AppEvent): string | null {
 		case 'SLM_PLAYER_KILLED':
 			return event.reason ?? null
 		case 'SLM_PLAYER_KICKED':
-		case 'SLM_PLAYER_TIMED_OUT':
 		case 'SLM_PLAYER_REMOVED_FROM_SQUAD':
 		case 'SLM_COMMANDER_DEMOTED':
 			return event.reason ? AMS.renderAppliedReason(event.reason) : null

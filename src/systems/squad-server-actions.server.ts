@@ -121,7 +121,7 @@ async function sendReasonFollowUpWarn(
 }
 
 // kicks a single player, attributing the resulting PLAYER_KICKED server event to `source` (the app event that
-// caused it: SLM_PLAYER_TIMED_OUT for timeout kicks and their later enforcement, SLM_PLAYER_KICKED for plain kicks).
+// caused it: the SLM_PLAYER_KICKED that set a timeout, for the kick itself and its later enforcement, or a plain kick's).
 // The primitive both kick paths bottom out in; it emits no app event of its own.
 export async function kickPlayerAction(
 	ctx: SQS.Ctx & SR.Ctx.Rcon & C.Db & CS.AbortSignal,

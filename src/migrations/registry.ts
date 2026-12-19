@@ -107,6 +107,7 @@ import * as m0152 from './0152_counted_admin_actions'
 import * as m0153 from './0153_slm_app_event_prefix'
 import * as m0154 from './0154_history_feed_notable'
 import * as m0155 from './0155_api_tokens'
+import * as m0156 from './0156_timeouts_as_kicks'
 
 export const tsMigrations: TsMigration[] = [
 	{ name: '0062_filter_nodes_operator_model', up: m0062.up },
@@ -201,4 +202,5 @@ export const tsMigrations: TsMigration[] = [
 	{ name: '0153_slm_app_event_prefix', up: m0153.up },
 	{ name: '0154_history_feed_notable', up: m0154.up },
 	{ name: '0155_api_tokens', up: m0155.up },
+	{ name: '0156_timeouts_as_kicks', up: m0156.up },
 ]

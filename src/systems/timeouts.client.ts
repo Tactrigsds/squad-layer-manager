@@ -1,13 +1,16 @@
 import { useMutation } from '@tanstack/react-query'
+import type React from 'react'
 
 import * as ReactRx from '@/lib/react-rxjs'
 import { toast } from '@/lib/toast'
 import * as ZodUtils from '@/lib/zod-utils'
 import * as SM_Msgs from '@/messages/squad.messages'
+import type * as Tgt from '@/messages/target'
 import type * as SM from '@/models/squad.models'
 import * as RPC from '@/orpc.client'
 import * as RBAC from '@/rbac.models'
 import { tr } from '@/systems/messages.client'
+import * as SquadServerClient from '@/systems/squad-server.client'
 import * as UsersClient from '@/systems/users.client'
 
 export const [useActiveTimeouts, activeTimeouts$] = ReactRx.bindWithDefault(
@@ -23,7 +26,7 @@ export function useCancelTimeoutMutation() {
 	return useMutation(RPC.orpc.timeouts.cancelTimeout.mutationOptions())
 }
 
-type TimeoutResult = { code: string }
+type TimeoutResult = { code: string; msg?: string }
 type TimeoutInput = {
 	serverId: string
 	playerId: SM.PlayerId
@@ -34,24 +37,56 @@ type TimeoutInput = {
 	squadName?: string
 }
 
-// the timeout endpoint is single-target, so bulk/squad timeouts fan out one call per player. Validates the shared
-// duration once (mirroring the single-player dialog) and reports the outcome via toast. Individual failures are
-// expected and non-fatal (e.g. a player already holds a timeout), so they're counted rather than thrown.
-export async function timeoutPlayers(
-	mutateAsync: (input: TimeoutInput) => Promise<TimeoutResult>,
-	opts: {
-		serverId: string
-		playerIds: SM.PlayerId[]
-		durationText: string
-		maxTimeout: number | null | undefined
-		counted: boolean
-		reason?: string
-		presetReasonLabel?: string
-		// set when the targets are a whole squad; exposed to reason templates as {{squadName}}
-		squadName?: string
-	},
-): Promise<void> {
-	const durationMs = ZodUtils.tryParseHumanTimeToken(opts.durationText.trim())
+type KickResult = { code: string; msg?: string }
+type KickInput = {
+	serverId: string
+	playerIds: SM.PlayerId[]
+	counted: boolean
+	reason?: string
+	presetReasonLabel?: string
+	squadName?: string
+}
+
+// Submits the Kick dialog. A duration makes it a timeout and an empty one a plain kick. The timeout endpoint is
+// single-target, so a timeout of several players fans out one call per player, and individual failures (a player
+// already holding a timeout) are counted rather than thrown.
+export async function submitKick(opts: {
+	kick: (input: KickInput) => Promise<KickResult>
+	timeout: (input: TimeoutInput) => Promise<TimeoutResult>
+	serverId: string
+	playerIds: SM.PlayerId[]
+	target: Tgt.Target
+	durationText: string
+	maxTimeout: number | null | undefined
+	counted: boolean
+	reasonRequired: { kick: boolean; timeout: boolean }
+	presetRef: React.MutableRefObject<string>
+	customRef: React.MutableRefObject<string>
+	// set when the targets are a whole squad; exposed to reason templates as {{squadName}}
+	squadName?: string
+}): Promise<void> {
+	const durationText = opts.durationText.trim()
+	const action = durationText === '' ? 'kick' : 'timeout'
+	const input = SquadServerClient.readReasonInput({
+		action,
+		required: opts.reasonRequired[action],
+		presetRef: opts.presetRef,
+		customRef: opts.customRef,
+	})
+	if (!input) return
+	const shared = { serverId: opts.serverId, counted: opts.counted, squadName: opts.squadName, ...input }
+
+	if (action === 'kick') {
+		const res = await opts.kick({ ...shared, playerIds: opts.playerIds })
+		if (res.code !== 'ok') {
+			toast.error(...tr.toast(SM_Msgs.kickFailed(res.msg || res.code)))
+			return
+		}
+		toast(...tr.toast(SM_Msgs.kick(opts.target)))
+		return
+	}
+
+	const durationMs = ZodUtils.tryParseHumanTimeToken(durationText)
 	if (durationMs === undefined) {
 		toast.error(...tr.toast(SM_Msgs.invalidTimeoutDuration()))
 		return
@@ -60,28 +95,20 @@ export async function timeoutPlayers(
 		toast.error(...tr.toast(SM_Msgs.timeoutTooLong(ZodUtils.formatHumanTime(opts.maxTimeout))))
 		return
 	}
-	const results = await Promise.allSettled(
-		opts.playerIds.map((playerId) =>
-			mutateAsync({
-				serverId: opts.serverId,
-				playerId,
-				durationMs,
-				counted: opts.counted,
-				reason: opts.reason,
-				presetReasonLabel: opts.presetReasonLabel,
-				squadName: opts.squadName,
-			}),
-		),
-	)
-	let timedOut = 0
-	let failed = 0
-	for (const r of results) {
-		if (r.status === 'fulfilled' && r.value.code === 'ok') timedOut++
-		else failed++
-	}
+	const results = await Promise.allSettled(opts.playerIds.map((playerId) => opts.timeout({ ...shared, playerId, durationMs })))
+	const failures = results.filter((r) => r.status === 'rejected' || r.value.code !== 'ok')
 	const duration = ZodUtils.formatHumanTime(durationMs)
-	if (timedOut > 0) toast(...tr.toast(SM_Msgs.timedOut({ kind: 'players', count: timedOut }, duration)))
-	if (failed > 0) toast.error(...tr.toast(SM_Msgs.someTimeoutsFailed(failed)))
+	if (failures.length < results.length) {
+		const target: Tgt.Target = failures.length === 0 ? opts.target : { kind: 'players', count: results.length - failures.length }
+		toast(...tr.toast(SM_Msgs.timedOut(target, duration)))
+	}
+	if (failures.length === 0) return
+	const [only] = failures
+	if (results.length === 1 && only.status === 'fulfilled') {
+		toast.error(...tr.toast(SM_Msgs.timeoutFailed(only.value.msg || only.value.code)))
+		return
+	}
+	toast.error(...tr.toast(SM_Msgs.someTimeoutsFailed(failures.length)))
 }
 
 // the logged-in user's effective max timeout: undefined = cannot issue timeouts, null = unlimited,
