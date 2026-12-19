@@ -63,6 +63,9 @@ its CSV exports, the <em>Counts as an incident</em> checkbox, and <code>/stalk</
 <p><strong>Changed:</strong> Repeat rules treat RAAS and FRAAS as one gamemode, <code>(F)RAAS</code>. A FRAAS layer now repeats a RAAS one, and <em>Target Values</em> offers <code>(F)RAAS</code> as a single entry.</p>
 </li>
 <li>
+<p><strong>Changed:</strong> Kicking and timing out share one <em>Kick</em> dialog. Enter a duration under <em>Timeout</em> to time the player out, or leave it empty for a plain kick. The in-game commands are unchanged.</p>
+</li>
+<li>
 <p><strong>Fixed:</strong> Players keep their clan tag, and the groups that depend on it, when a new match starts or when they join.</p>
 <p>Squad reports a player without their tag for up to 30 seconds after they join or a map loads. SLM now keeps the
 tag it last saw for them through that time. A player who removes their tag loses it in SLM about a minute later.</p>
@@ -111,12 +114,15 @@ own line.</p>
 <h2 id="for-operators" class="docs-heading">For operators<a href="#for-operators" class="docs-heading-link" aria-label="Link to this section" data-pagefind-ignore=""><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-link size-3.5" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg></a><a href="https://github.com/Tactrigsds/squad-layer-manager/blob/main/changes#for-operators" class="docs-heading-src" aria-label="View the source of this section" data-pagefind-ignore=""><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-code size-3.5" aria-hidden="true"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>source</a></h2>
 <ul>
 <li>
+<p><strong>Breaking:</strong> A plugin or script of your own that matches the <code>SLM_PLAYER_TIMED_OUT</code> app event must match <code>SLM_PLAYER_KICKED</code> instead. A timeout is now a kick with a <code>timeout</code> property, holding <code>timeoutId</code>, <code>durationMs</code> and <code>expiresAt</code>, and its one player is in <code>targets</code>. The upgrade converts the timeouts SLM has already recorded. A saved history query that named the timeout event now names the kick event, so it also lists plain kicks.</p>
+</li>
+<li>
 <p><strong>Breaking:</strong> A plugin or script of your own that matches an SLM app event by its <code>type</code> must use the new names. Every app event type starts with <code>SLM_</code>, such as <code>SLM_QUEUE_UPDATED</code> for <code>QUEUE_UPDATED</code>, and no app event shares a name with a server event. The upgrade renames the events SLM has already recorded.</p>
 <p><code>PLAYER_KICKED</code>, <code>PLAYER_WARNED</code>, <code>MAP_SET</code>, <code>SQUAD_DISBANDED</code> and <code>SQUAD_RENAMED</code> now name only the server event. The
 app event that SLM records for the same action is <code>SLM_PLAYER_KICKED</code>, and so on.</p>
 </li>
 <li>
-<p><strong>Breaking:</strong> A plugin of your own needs <code>apiVersion: &#x27;^6.2&#x27;</code> in its manifest, or SLM refuses to start it. In plugin API 6.0, a player&#x27;s <code>role</code> is the full name Squad reports, such as <code>USA_Rifleman_01</code>, rather than the short name <code>Rifleman</code>. Events SLM recorded before this version keep the short name, so a plugin that reads <code>role</code> from past events must handle both forms.</p>
+<p><strong>Breaking:</strong> A plugin of your own needs <code>apiVersion: &#x27;^7.0&#x27;</code> in its manifest, or SLM refuses to start it. In this plugin API, a player&#x27;s <code>role</code> is the full name Squad reports, such as <code>USA_Rifleman_01</code>, rather than the short name <code>Rifleman</code>. Events SLM recorded before this version keep the short name, so a plugin that reads <code>role</code> from past events must handle both forms.</p>
 </li>
 <li>
 <p><strong>Breaking:</strong> A plugin of your own that kicks players with <code>kickPlayers</code> or <code>tryKickPlayers</code> must pass <code>{ counted, reason }</code> in place of the reason. <code>counted: false</code> leaves the kick out of the players&#x27; admin incident counts.</p>
@@ -125,7 +131,7 @@ appear on the player&#x27;s timeline. The upgrade marks every earlier action by 
 earlier action by an admin as counted.</p>
 </li>
 <li>
-<p><strong>Added:</strong> Plugin API 6.2 adds <code>AlertDialog</code> and its parts to <code>slm/components/ui</code>, so a plugin can ask for confirmation before an action runs.</p>
+<p><strong>Added:</strong> Plugin API 7.0 adds <code>AlertDialog</code> and its parts to <code>slm/components/ui</code>, so a plugin can ask for confirmation before an action runs.</p>
 </li>
 <li>
 <p><strong>Added:</strong> Plugins can replace SLM&#x27;s layer generator.</p>
@@ -135,7 +141,7 @@ that generated it in <code>pluginId</code>. The server setting <code>queue.mainP
 <code>{ type: &#x27;auto&#x27; }</code>.</p>
 </li>
 <li>
-<p><strong>Added:</strong> Plugin API 6.1 adds the <code>SLM_API_TOKEN_CHANGED</code> app event, recorded when a user creates or revokes an access token. A plugin of your own that switches over an app event&#x27;s <code>type</code> needs a default branch rather than <code>assertNever()</code>, since later versions may add event types without a major version. <code>editSaved</code> in <code>slm/systems/layer-queue</code> now also returns the queue&#x27;s new <code>version</code> when it succeeds.</p>
+<p><strong>Added:</strong> Plugin API 7.0 adds the <code>SLM_API_TOKEN_CHANGED</code> app event, recorded when a user creates or revokes an access token. A plugin of your own that switches over an app event&#x27;s <code>type</code> needs a default branch rather than <code>assertNever()</code>, since later versions may add event types without a major version. <code>editSaved</code> in <code>slm/systems/layer-queue</code> now also returns the queue&#x27;s new <code>version</code> when it succeeds.</p>
 </li>
 <li>
 <p><strong>Changed:</strong> The upgrade rewrites the recorded player names and cannot be undone. Back up the database before upgrading.</p>
