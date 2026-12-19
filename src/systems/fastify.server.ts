@@ -566,7 +566,7 @@ export function createOrpcSessionBase(ctx: C.FastifyRequestFull & C.AuthedUser, 
 	if (clientLayerData === LayerData.hash) layerData = 'current'
 	else if (clientLayerData === AR.NO_LAYER_DATA) layerData = 'none'
 
-	const wsCtx: C.OrpcBase = {
+	const wsCtx: C.OrpcBase & C.Websocket = {
 		wsClientId,
 		...ctx,
 		ws: websocket,

@@ -370,7 +370,7 @@ export const matchHistoryRouter = {
 		.meta({ logLevel: 'trace' })
 		.input(z.object({ serverId: z.string() }))
 		.handler(async function* ({ signal, context: _ctx, input }) {
-			const state$ = SquadServer.stream$(_ctx.wsClientId, input.serverId, (ctx) =>
+			const state$ = SquadServer.stream$(_ctx, input.serverId, (ctx) =>
 				Rx.defer(() => {
 					// a full state first, then only the entries each update changed
 					let sent: MH.MatchDetails[] | null = null

@@ -33,7 +33,7 @@ export type OrpcAppRouter = typeof orpcAppRouter
 export const orpcAppRouter = {
 	battlemetrics: Battlemetrics.router,
 	squadServer: SquadServerRouter.orpcRouter,
-	layerQueue: LayerQueue.router,
+	layerQueue: { ...LayerQueue.router, ...LayerQueue.apiRouter },
 	vote: Vote.router,
 	config: Config.router,
 	settings: Settings.router,

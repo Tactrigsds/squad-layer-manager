@@ -43,13 +43,16 @@ export type { QueueEntry } from '@/systems/layer-queue.server'
 export async function editSaved(
 	ctx: PluginsSys.ServerCtx<any>,
 	mutate: (entries: LayerQueue.QueueEntry[]) => (LayerQueue.QueueEntry | L.LayerId)[],
-) {
+	// err:stale-version answers only a caller that names an expected version, which a plugin cannot
+): Promise<Exclude<Awaited<ReturnType<typeof LayerQueue.editSaved>>, { code: 'err:stale-version' }>> {
 	// ServerCtx names only the domains slm/* exposes functions over, and the queue's save path reaches the
 	// vote payload, which is not one of them. The runtime object is the whole managed server (see
 	// plugins.server ServerCtx), so it is there; only the type declines to say so.
-	return await LayerQueue.editSaved(
+	const res = await LayerQueue.editSaved(
 		ctx as unknown as Parameters<typeof LayerQueue.editSaved>[0],
 		{ source: { type: 'plugin', pluginId: ctx.plugin.id } },
 		mutate,
 	)
+	if (res.code === 'err:stale-version') throw new Error('editSaved refused a version a plugin never named')
+	return res
 }

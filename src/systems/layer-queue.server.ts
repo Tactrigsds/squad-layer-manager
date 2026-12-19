@@ -585,6 +585,10 @@ export function getSavedQueue(ctx: LQ.Ctx) {
 	return ctx.layerQueue.session.state.savedList
 }
 
+// `expectedVersion` is the saved queue's version (its editWindowSeqId) the caller read. The edit is refused when the
+// queue has been saved or reset since.
+type EditSavedOpts = { source: LL.Source; expectedVersion?: number }
+
 /** One entry of the saved queue, as `editSaved` presents it. */
 export type QueueEntry = {
 	itemId: string
@@ -609,9 +613,14 @@ export type QueueEntry = {
  */
 export async function editSaved(
 	ctx: SideEffectCtx,
-	opts: { source: LL.Source },
+	opts: EditSavedOpts,
 	mutate: (entries: QueueEntry[]) => (QueueEntry | L.LayerId)[],
-): Promise<{ code: 'ok' } | { code: 'err:unsaved-edits' } | { code: 'err:unknown-item'; itemId: string }> {
+): Promise<
+	| { code: 'ok'; version: number }
+	| { code: 'err:unsaved-edits' }
+	| { code: 'err:unknown-item'; itemId: string }
+	| { code: 'err:stale-version'; version: number }
+> {
 	return await retryAfterGeneration(ctx, () => editSavedNow(ctx, opts, mutate))
 }
 
@@ -697,12 +706,19 @@ const editSavedNow = Instr.spanOp(
 	{ module, mutexes: (ctx) => [ctx.layerQueue.updateLayerMtx, ctx.matchHistory.mtx] },
 	async (
 		ctx: SideEffectCtx,
-		opts: { source: LL.Source },
+		opts: EditSavedOpts,
 		mutate: (entries: QueueEntry[]) => (QueueEntry | L.LayerId)[],
 	): Promise<
-		{ code: 'ok' } | { code: 'err:unsaved-edits' } | { code: 'err:unknown-item'; itemId: string } | { code: 'generating-queue-item' }
+		| { code: 'ok'; version: number }
+		| { code: 'err:unsaved-edits' }
+		| { code: 'err:unknown-item'; itemId: string }
+		| { code: 'err:stale-version'; version: number }
+		| { code: 'generating-queue-item' }
 	> => {
 		const state = () => ctx.layerQueue.session.state
+		if (opts.expectedVersion !== undefined && opts.expectedVersion !== state().editWindowSeqId) {
+			return { code: 'err:stale-version', version: state().editWindowSeqId }
+		}
 		if (SLL.hasMutations(state())) return { code: 'err:unsaved-edits' }
 		if (state().requestingGeneratedQueueItem) return { code: 'generating-queue-item' }
 
@@ -735,7 +751,7 @@ const editSavedNow = Instr.spanOp(
 			await dispatchOp(ctx, { op: 'add', items: next, index: { outerIndex: 0, innerIndex: null }, ...opBase() })
 		}
 		await dispatchOp(ctx, { op: 'save', ...opBase() })
-		return { code: 'ok' }
+		return { code: 'ok', version: state().editWindowSeqId }
 	},
 )
 
@@ -1286,7 +1302,7 @@ export const router = {
 		.meta({ logLevel: 'trace' })
 		.input(z.object({ serverId: z.string() }))
 		.handler(async function* ({ context, signal, input }) {
-			const obs = SquadServer.stream$(context.wsClientId, input.serverId, (ctx) => ctx.layerQueue.nextLayerSyncState$).pipe(
+			const obs = SquadServer.stream$(context, input.serverId, (ctx) => ctx.layerQueue.nextLayerSyncState$).pipe(
 				// every sync ends by re-announcing its outcome, so without this a save that changed nothing still
 				// pushes a fresh object to every client
 				Rx.Ext.distinctDeepEquals(),
@@ -1299,9 +1315,7 @@ export const router = {
 		.meta({ logLevel: 'trace' })
 		.input(z.object({ serverId: z.string() }))
 		.handler(async function* ({ context, signal, input }) {
-			const obs = SquadServer.stream$(context.wsClientId, input.serverId, (ctx) => ctx.layerQueue.ingameVote$).pipe(
-				Rx.Ext.withAbortSignal(signal!),
-			)
+			const obs = SquadServer.stream$(context, input.serverId, (ctx) => ctx.layerQueue.ingameVote$).pipe(Rx.Ext.withAbortSignal(signal!))
 			yield* Rx.Ext.toAsyncGenerator(obs)
 		}),
 
@@ -1335,7 +1349,7 @@ export const router = {
 		.meta({ logLevel: 'trace' })
 		.input(z.object({ serverId: z.string() }))
 		.handler(async function* ({ context, input, signal }) {
-			const updateForServer$ = SquadServer.stream$(context.wsClientId, input.serverId, (ctx) => {
+			const updateForServer$ = SquadServer.stream$(context, input.serverId, (ctx) => {
 				const initial: SLL.Update = {
 					code: 'init',
 					state: ctx.layerQueue.session.state,
@@ -1390,48 +1404,8 @@ export const router = {
 					if (noteRes) return noteRes
 				}
 
-				// Two checks on the layers an op introduces, in order of severity. A layer whose mod the server does not
-				// have cannot load at all, so it is refused outright, no permission involved. Being out of the configured
-				// pool is a policy call, and additionally requires queue:force-write -- checked only when the user lacks
-				// it, to keep the common path cheap.
-				const forceWriteCandidates = getForceWriteCandidateLayerIds(ctx.layerQueue.session.state, op)
-				if (forceWriteCandidates.length > 0) {
-					const serverState = SquadServer.getServerState(ctx)
-					const { installedMods } = serverState.settings
-					const unsupported = forceWriteCandidates.filter((layerId) => {
-						const collection = L.toLayer(layerId).Collection
-						return !!collection && !installedMods.includes(collection)
-					})
-					if (unsupported.length > 0) {
-						return {
-							code: 'err:mods-not-installed' as const,
-							layerIds: unsupported,
-							msg: `This server does not have the mods these layers need: ${unsupported.join(', ')}`,
-						}
-					}
-
-					const forceWriteDenied = await Rbac.tryDenyPermissionsForUser(
-						ctx,
-						RBAC.perm('queue:force-write', { serverId: ctx.serverId }),
-					)
-					if (forceWriteDenied) {
-						const poolConstraints = SETTINGS.getPoolMembershipConstraints(serverState.settings)
-						const layerCtx = await LayerQueries.resolveLayerQueryCtx(ctx)
-						const poolRes = await LayerQueriesShared.getLayersOutOfPool({
-							ctx: layerCtx,
-							input: { layerIds: forceWriteCandidates, constraints: poolConstraints },
-						})
-						// a pool filter that cannot be applied admits every layer, so it never blocks a queue edit
-						if (poolRes.problems.length > 0) {
-							log.warn(
-								{ [ATTRS.SquadServer.ID]: ctx.serverId },
-								'force-write pool check skipped filters that cannot be applied:\n%s',
-								describeProblems(poolRes.problems),
-							)
-						}
-						if (poolRes.outOfPool.length > 0) return forceWriteDenied
-					}
-				}
+				const introducedRes = await checkIntroducedLayers(ctx, getForceWriteCandidateLayerIds(ctx.layerQueue.session.state, op))
+				if (introducedRes) return introducedRes
 
 				// The op joins the shared session here, so what it sets off runs for the life of the server rather than of
 				// this request. A save that its client left mid-way would otherwise never send save-completed, and the queue
@@ -1449,7 +1423,168 @@ export const router = {
 		),
 }
 
+// The saved queue as API callers see it: layer ids as text, which outlives a layer data update where a dense id does not
+function toApiItem(item: LL.Item) {
+	const base = { itemId: item.itemId, layer: L.toLayerText(item.layerId), source: item.source }
+	if (item.type === 'vote-list-item') return { ...base, type: 'vote' as const, choices: item.choices.map((c) => L.toLayerText(c.layerId)) }
+	return { ...base, type: 'layer' as const, tags: item.tags ?? [] }
+}
+
+// Applies one edit to the saved queue for an API caller and saves it, refusing what dispatchOp would refuse of the same
+// edit. `introduced` are the layers the edit adds, which the mods and pool checks apply to.
+async function editSavedForCaller(
+	caller: C.OrpcBase,
+	input: { serverId: string; expectedVersion?: number },
+	introduced: L.LayerId[],
+	mutate: (entries: QueueEntry[]) => (QueueEntry | L.LayerId)[] | { code: 'err:unknown-item'; itemId: string },
+) {
+	const ctxRes = await SquadServer.tryCtx(caller, input.serverId)
+	if (ctxRes.code !== 'ok') return ctxRes
+	const ctx = ctxRes.ctx
+	const introducedRes = await checkIntroducedLayers(ctx, introduced)
+	if (introducedRes) return introducedRes
+	let refused: { code: 'err:unknown-item'; itemId: string } | null = null
+	const serverCtx = SquadServer.resolveCtx({ ...ctx, signal: CleanupSys.shutdownSignal }, input.serverId)
+	const res = await editSaved(
+		serverCtx,
+		{ source: { type: 'manual', userId: ctx.user.discordId }, expectedVersion: input.expectedVersion },
+		(entries) => {
+			const next = mutate(entries)
+			if (Array.isArray(next)) return next
+			refused = next
+			return entries
+		},
+	)
+	return refused ?? res
+}
+
+function findEntry(entries: QueueEntry[], itemId: string) {
+	const index = entries.findIndex((e) => e.itemId === itemId)
+	return index === -1 ? null : index
+}
+
+const ExpectedVersion = z.number().int().nonnegative().optional()
+
+// Single-call edits of the saved queue, for MCP and REST callers. The web app edits through dispatchOp's op protocol.
+export const apiRouter = {
+	getQueue: orpcBase.input(z.object({ serverId: z.string() })).handler(async ({ context, input }) => {
+		const ctxRes = await SquadServer.tryCtx(context, input.serverId)
+		if (ctxRes.code !== 'ok') return ctxRes
+		const state = ctxRes.ctx.layerQueue.session.state
+		return { code: 'ok' as const, version: state.editWindowSeqId, items: state.savedList.map(toApiItem) }
+	}),
+
+	addItems: orpcBase
+		.meta({ type: 'mutation' })
+		.input(
+			z.object({
+				serverId: z.string(),
+				layerIds: z.array(L.LayerIdSchema).min(1).max(20),
+				// where the first new item goes; the end of the queue when absent
+				position: z.number().int().nonnegative().optional(),
+				expectedVersion: ExpectedVersion,
+			}),
+		)
+		.handler(({ context, input }) =>
+			editSavedForCaller(context, input, input.layerIds, (entries) => {
+				const at = Math.min(input.position ?? entries.length, entries.length)
+				return [...entries.slice(0, at), ...input.layerIds, ...entries.slice(at)]
+			}),
+		),
+
+	moveItem: orpcBase
+		.meta({ type: 'mutation' })
+		.input(
+			z.object({
+				serverId: z.string(),
+				itemId: LL.ItemIdSchema,
+				position: z.number().int().nonnegative(),
+				expectedVersion: ExpectedVersion,
+			}),
+		)
+		.handler(({ context, input }) =>
+			editSavedForCaller(context, input, [], (entries) => {
+				const from = findEntry(entries, input.itemId)
+				if (from === null) return { code: 'err:unknown-item', itemId: input.itemId }
+				const rest = entries.filter((_, i) => i !== from)
+				const at = Math.min(input.position, rest.length)
+				return [...rest.slice(0, at), entries[from], ...rest.slice(at)]
+			}),
+		),
+
+	// replaces the item's layer with a new item; a vote item cannot be edited this way
+	editItem: orpcBase
+		.meta({ type: 'mutation' })
+		.input(z.object({ serverId: z.string(), itemId: LL.ItemIdSchema, layerId: L.LayerIdSchema, expectedVersion: ExpectedVersion }))
+		.handler(({ context, input }) =>
+			editSavedForCaller(context, input, [input.layerId], (entries) => {
+				const at = findEntry(entries, input.itemId)
+				if (at === null || entries[at].isVote) return { code: 'err:unknown-item', itemId: input.itemId }
+				return entries.map((e, i) => (i === at ? input.layerId : e))
+			}),
+		),
+
+	removeItem: orpcBase
+		.meta({ type: 'mutation' })
+		.input(z.object({ serverId: z.string(), itemId: LL.ItemIdSchema, expectedVersion: ExpectedVersion }))
+		.handler(({ context, input }) =>
+			editSavedForCaller(context, input, [], (entries) => {
+				if (findEntry(entries, input.itemId) === null) return { code: 'err:unknown-item', itemId: input.itemId }
+				return entries.filter((e) => e.itemId !== input.itemId)
+			}),
+		),
+
+	clear: orpcBase
+		.meta({ type: 'mutation' })
+		.input(z.object({ serverId: z.string(), expectedVersion: ExpectedVersion }))
+		.handler(({ context, input }) => editSavedForCaller(context, input, [], () => [])),
+}
+
 const clientOpLanes = OrderedLanes.create()
+
+// Two checks on the layers an edit introduces, in order of severity. A layer whose mod the server does not have cannot
+// load at all, so it is refused outright, no permission involved. Being out of the configured pool is a policy call,
+// and additionally requires queue:force-write -- checked only when the user lacks it, to keep the common path cheap.
+async function checkIntroducedLayers(
+	ctx: C.Db & USR.Ctx & LQ.Ctx & MH.Ctx & SETTINGS.Ctx & CS.ServerId & CS.AbortSignal,
+	forceWriteCandidates: L.LayerId[],
+) {
+	if (forceWriteCandidates.length > 0) {
+		const serverState = SquadServer.getServerState(ctx)
+		const { installedMods } = serverState.settings
+		const unsupported = forceWriteCandidates.filter((layerId) => {
+			const collection = L.toLayer(layerId).Collection
+			return !!collection && !installedMods.includes(collection)
+		})
+		if (unsupported.length > 0) {
+			return {
+				code: 'err:mods-not-installed' as const,
+				layerIds: unsupported,
+				msg: `This server does not have the mods these layers need: ${unsupported.join(', ')}`,
+			}
+		}
+
+		const forceWriteDenied = await Rbac.tryDenyPermissionsForUser(ctx, RBAC.perm('queue:force-write', { serverId: ctx.serverId }))
+		if (forceWriteDenied) {
+			const poolConstraints = SETTINGS.getPoolMembershipConstraints(serverState.settings)
+			const layerCtx = await LayerQueries.resolveLayerQueryCtx(ctx)
+			const poolRes = await LayerQueriesShared.getLayersOutOfPool({
+				ctx: layerCtx,
+				input: { layerIds: forceWriteCandidates, constraints: poolConstraints },
+			})
+			// a pool filter that cannot be applied admits every layer, so it never blocks a queue edit
+			if (poolRes.problems.length > 0) {
+				log.warn(
+					{ [ATTRS.SquadServer.ID]: ctx.serverId },
+					'force-write pool check skipped filters that cannot be applied:\n%s',
+					describeProblems(poolRes.problems),
+				)
+			}
+			if (poolRes.outOfPool.length > 0) return forceWriteDenied
+		}
+	}
+	return null
+}
 
 type TemplateCheck = { code: 'ok' } | { code: 'err:no-solutions' } | { code: 'err:invalid-filter'; errors: F.NodeValidationError[] }
 

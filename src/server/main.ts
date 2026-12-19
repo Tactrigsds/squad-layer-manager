@@ -18,6 +18,7 @@ import * as ControlSocket from '@/systems/control-socket.server'
 import * as CoreRcon from '@/systems/core-rcon.server'
 import * as Discord from '@/systems/discord.server'
 import * as EventArchive from '@/systems/event-archive.server'
+import * as ExposedApi from '@/systems/exposed-api.server'
 import * as Fastify from '@/systems/fastify.server'
 import * as FilterEdit from '@/systems/filter-edit.server'
 import * as FilterEntity from '@/systems/filter-entity.server'
@@ -127,6 +128,7 @@ await Instr.spanOp('main', { module }, async () => {
 	Teamswaps.setup()
 	Users.setup()
 	ApiTokens.setup()
+	ExposedApi.setup()
 	Vote.setup()
 	WsSessionSys.setup()
 	// resolves the artifact pair and its etag. The artifact itself is not decompressed into wasm memory until
