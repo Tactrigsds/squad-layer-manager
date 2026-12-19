@@ -12,6 +12,7 @@ import { z } from '@/lib/zod'
 import type * as CS from '@/models/context-shared.models'
 import * as PA from '@/models/procedure-access.models'
 import { Expose, PROCEDURE_EXPOSURE } from '@/models/procedure-exposure.models'
+import type * as USR from '@/models/users.models'
 import * as RBAC from '@/rbac.models'
 import type * as C from '@/server/context'
 import { initModule } from '@/server/logger'
@@ -185,17 +186,22 @@ export type Unauthorized =
 export async function authenticate(ctx: C.FastifyRequestFull): Promise<{ code: 'ok'; ctx: C.OrpcBase; tokenId: string } | Unauthorized> {
 	const auth = await ApiTokens.authenticate(ctx, ctx.req.headers.authorization)
 	if (auth.code !== 'ok') return auth
-	const callCtx: C.OrpcBase = {
+	const callCtx = callContext(ctx, auth.user, `api-token:${auth.tokenId}`, ApiTokens.revocationSignal(auth.tokenId))
+	return { code: 'ok', ctx: callCtx, tokenId: auth.tokenId }
+}
+
+// `caller` names the token in logs, in the streams a call opens, and as its session
+export function callContext(ctx: C.FastifyRequestFull, user: USR.User, caller: string, revoked?: AbortSignal): C.OrpcBase {
+	return {
 		...ctx,
-		// names this call in logs and in the streams it opens; it is never registered as a connected client
-		wsClientId: `api:${auth.tokenId}:${createId(12)}`,
-		user: auth.user,
-		sessionId: `api-token:${auth.tokenId}`,
+		// never registered as a connected client
+		wsClientId: `${caller}:${createId(12)}`,
+		user,
+		sessionId: caller,
 		expiresAt: NO_EXPIRY,
 		layerData: 'current',
-		signal: Prom.anySignal(ctx.signal, ApiTokens.revocationSignal(auth.tokenId))!,
+		signal: revoked ? Prom.anySignal(ctx.signal, revoked)! : ctx.signal,
 	}
-	return { code: 'ok', ctx: callCtx, tokenId: auth.tokenId }
 }
 
 // never expires on its own: revoking the token is what ends it

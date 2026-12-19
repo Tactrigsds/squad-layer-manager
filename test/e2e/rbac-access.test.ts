@@ -1,4 +1,4 @@
-import { mcpCall, restCall } from '../harness/api-clients'
+import { mcpCall, restCall, restTextStream } from '../harness/api-clients'
 import { ADMIN_USER, type AppFixture, createAppFixture, type TestUser } from '../harness/app-fixture'
 import { role } from '../harness/arrange'
 import { savedQueue } from '../harness/inspect'
@@ -264,6 +264,41 @@ test.describe('an access token', () => {
 		expect(JSON.stringify(dense.body)).toMatch(denseLayerId)
 
 		expect((await restCall(app, adminToken, 'GET', '/app-events?layerIds=nope')).status).toBe(400)
+	})
+
+	test('runs console commands over a text session, answering each while the input is still open', async () => {
+		const session = restTextStream(app, adminToken, 'PUT', `/servers/${app.serverId}/console/session`)
+		expect(await session.status).toBe(200)
+		session.write('ShowCurrentMap\n')
+		expect(await session.received(/Current level is/)).toMatch(/^> ShowCurrentMap\nCurrent level is /)
+		session.write('ShowNextMap')
+		session.end()
+		expect(await session.finished).toMatch(/\n> ShowNextMap\nNext level is [^\n]+\n$/)
+
+		const json = restTextStream(app, adminToken, 'POST', `/servers/${app.serverId}/console/session?format=json`)
+		json.write('ShowCurrentMap\n')
+		json.end()
+		const lines = (await json.finished)
+			.trim()
+			.split('\n')
+			.map((line) => JSON.parse(line))
+		expect(lines).toEqual([
+			{ type: 'response', command: 'ShowCurrentMap', ok: true, response: expect.stringMatching(/^Current level is /) },
+		])
+
+		const denied = restTextStream(app, viewerToken, 'PUT', `/servers/${app.serverId}/console/session`)
+		denied.write('ShowCurrentMap\n')
+		denied.end()
+		expect(await denied.finished).toMatch(/^> ShowCurrentMap\n! err:permission-denied/)
+		expect((await restCall(app, viewerToken, 'GET', `/servers/${app.serverId}/console/logs`)).status).toBe(403)
+	})
+
+	test('tails the log as bare lines', async () => {
+		const tail = restTextStream(app, adminToken, 'GET', `/servers/${app.serverId}/console/logs`)
+		expect(await tail.status).toBe(200)
+		const first = (await tail.received(/\n/)).split('\n')[0]
+		expect(first).toMatch(/^\[\d{4}\.\d{2}\.\d{2}-/)
+		tail.close()
 	})
 
 	test('is refused once revoked', async ({ page }) => {

@@ -6,6 +6,8 @@ import * as SC_Msgs from '@/messages/server-console.messages'
 import type { ConsoleEvent } from '@/models/server-console.models'
 import * as SC from '@/models/server-console.models'
 import * as RPC from '@/orpc.client'
+import * as ClientOnlySettings from '@/systems/client-only-settings.client'
+import * as Clipboard from '@/systems/clipboard.client'
 import { tr } from '@/systems/messages.client'
 
 import { frameManager } from './frame-manager'
@@ -38,6 +40,8 @@ export type Store = {
 	// while recalling
 	historyCursor: number | null
 	historyDraft: string
+	// the terminal token last minted for this window's server, reused while it has time left
+	terminalToken: { token: string; expiresAt: number } | null
 }
 
 function createKey(frameId: symbol, input: Input): Types['key'] {
@@ -59,6 +63,7 @@ function setup(args: FRM.SetupArgs<Input, Store>) {
 		executeError: null,
 		historyCursor: null,
 		historyDraft: '',
+		terminalToken: null,
 	} satisfies Store)
 
 	args.cleanup.push(
@@ -219,6 +224,36 @@ export namespace Actions {
 		s.setState({ historyCursor: cursor, historyDraft: draft })
 		input.value = cursor === null ? draft : commandHistory[cursor]
 		input.setSelectionRange(input.value.length, input.value.length)
+	}
+
+	export function setTerminalShell(shell: SC.TerminalShell) {
+		ClientOnlySettings.Actions.setTerminalShell(shell)
+	}
+
+	export function copyTerminalCommand(command: string) {
+		void Clipboard.copy(command, tr.text(SC_Msgs.commandNoun()))
+	}
+
+	// Copies `command` preceded by setting $SLM_TOKEN to a terminal token, or only the setting when `command` is null
+	export function copyWithTerminalToken(stores: KeyProp, command: string | null) {
+		const shell = ClientOnlySettings.Sel.terminalShell(ClientOnlySettings.Store.getState())
+		const text = terminalToken(stores).then((token) =>
+			command === null ? SC.setTokenCommand(shell, token) : SC.withToken(shell, token, command),
+		)
+		void Clipboard.copy(text, tr.text(SC_Msgs.commandWithTokenNoun()))
+	}
+
+	// a pasted command should outlast the time it takes to run it, so a token near its end is replaced
+	const TERMINAL_TOKEN_MIN_LEFT_MS = 5 * 60_000
+
+	async function terminalToken(stores: KeyProp): Promise<string> {
+		const s = store(stores)
+		const held = s.getState().terminalToken
+		if (held && held.expiresAt - Date.now() > TERMINAL_TOKEN_MIN_LEFT_MS) return held.token
+		const res = await RPC.orpc.serverConsole.createTerminalToken.call({ serverId: s.getState().serverId })
+		if (res.code !== 'ok') throw new Error(res.code)
+		s.setState({ terminalToken: { token: res.token, expiresAt: res.expiresAt } })
+		return res.token
 	}
 
 	// Clears the input once the server has the command. On failure the input keeps the command so it can be retried.

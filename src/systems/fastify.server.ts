@@ -35,6 +35,7 @@ import * as Instr from '@/server/instrumentation'
 import { initModule } from '@/server/logger'
 import * as ORPCServer from '@/server/orpc-handler'
 import * as CleanupSys from '@/systems/cleanup.server'
+import * as ConsoleTextApi from '@/systems/console-text-api.server'
 import * as Discord from '@/systems/discord.server'
 import * as ExposedApi from '@/systems/exposed-api.server'
 import * as History from '@/systems/history.server'
@@ -437,6 +438,7 @@ export const setup = Instr.spanOp('setup', { module }, async () => {
 
 	// -------- REST --------
 	RestApi.register(instance, buildFastifyRequestContext)
+	ConsoleTextApi.register(instance, buildFastifyRequestContext)
 
 	// -------- webpage serving --------
 	async function getHtmlResponse(req: FastifyRequest, res: FastifyReply) {

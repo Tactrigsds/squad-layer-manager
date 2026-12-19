@@ -4,6 +4,7 @@ import * as AR from '@/app-routes'
 import { makePlayer } from '@/emulator'
 import * as PA from '@/models/procedure-access.models'
 
+import { restCall, restTextStream } from '../harness/api-clients'
 import { createOrpcClient, firstYield } from '../harness/orpc-client'
 import { expect, sharedAppTest } from './fixtures'
 
@@ -289,5 +290,39 @@ sharedAppTest.describe('server console', () => {
 
 		await hideNoise.click()
 		await expect(hideNoise).toBeChecked()
+	})
+
+	sharedAppTest('copies a command with a temporary token that opens only this console', async ({ page, app }) => {
+		await openConsole(page)
+		await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+		await page.getByRole('button', { name: 'Use from a terminal' }).click()
+		const help = page.getByRole('dialog', { name: 'Use the console from a terminal' })
+		await help.getByRole('radio', { name: 'fish' }).click()
+		const logs = help.getByRole('listitem').filter({ hasText: "Stream the server's log lines." })
+		await logs.getByRole('button', { name: 'Copy with a temporary token' }).click()
+
+		const readClipboard = () => page.evaluate(() => navigator.clipboard.readText())
+		await expect.poll(readClipboard).toMatch(/^set -gx SLM_TOKEN slm_tmp_\S+; curl /)
+		const copied = await readClipboard()
+		expect(copied).toContain(`/api/v1/servers/${app.serverId}/console/logs`)
+		const token = /SLM_TOKEN (slm_tmp_\S+);/.exec(copied)![1]
+
+		const tail = restTextStream(app, token, 'GET', `/servers/${app.serverId}/console/logs`)
+		expect(await tail.status).toBe(200)
+		await tail.received(/\n/)
+		tail.close()
+
+		const session = restTextStream(app, token, 'PUT', `/servers/${app.serverId}/console/session`)
+		session.write('ShowCurrentMap')
+		session.end()
+		expect(await session.finished).toMatch(/^> ShowCurrentMap\nCurrent level is /)
+
+		expect((await restCall(app, token, 'GET', `/servers/${app.serverId}/queue`)).status).toBe(401)
+
+		// the line that only sets the token hides it on screen, and copies it whole
+		const setToken = help.getByRole('listitem').filter({ hasText: 'Set SLM_TOKEN' })
+		await expect(setToken.locator('pre')).toHaveText('set -gx SLM_TOKEN slm_tmp_••••••••')
+		await setToken.getByRole('button', { name: 'Copy' }).click()
+		await expect.poll(readClipboard).toBe(`set -gx SLM_TOKEN ${token}`)
 	})
 })

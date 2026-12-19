@@ -157,10 +157,7 @@ async function stream(
 	req: FastifyRequest,
 	reply: FastifyReply,
 ) {
-	const open = openStreams.get(auth.tokenId) ?? 0
-	if (open >= MAX_STREAMS_PER_TOKEN) {
-		return sendError(reply, 429, { code: 'err:too-many-streams', max: MAX_STREAMS_PER_TOKEN })
-	}
+	if ((openStreams.get(auth.tokenId) ?? 0) >= MAX_STREAMS_PER_TOKEN) return sendTooManyStreams(reply)
 
 	const closed = new AbortController()
 	const ctx = { ...auth.ctx, signal: Prom.anySignal(auth.ctx.signal, closed.signal)! }
@@ -172,7 +169,8 @@ async function stream(
 		return sendError(reply, outcome.ok ? 500 : outcome.status, outcome.ok ? { code: 'err:internal' } : outcome.body)
 	}
 
-	openStreams.set(auth.tokenId, open + 1)
+	const release = acquireStream(auth.tokenId)
+	if (!release) return sendTooManyStreams(reply)
 	reply.hijack()
 	const res = reply.raw
 	res.writeHead(200, {
@@ -202,19 +200,37 @@ async function stream(
 		}
 	} finally {
 		clearInterval(keepalive)
-		openStreams.set(auth.tokenId, (openStreams.get(auth.tokenId) ?? 1) - 1)
-		if (openStreams.get(auth.tokenId) === 0) openStreams.delete(auth.tokenId)
+		release()
 		res.end()
 	}
 }
 
-function sendUnauthorized(reply: FastifyReply, auth: ExposedApi.Unauthorized) {
+// Counts a stream against the token's limit. Returns the function that ends the count, or null at the limit.
+export function acquireStream(tokenId: string): (() => void) | null {
+	const open = openStreams.get(tokenId) ?? 0
+	if (open >= MAX_STREAMS_PER_TOKEN) return null
+	openStreams.set(tokenId, open + 1)
+	let released = false
+	return () => {
+		if (released) return
+		released = true
+		const left = (openStreams.get(tokenId) ?? 1) - 1
+		if (left === 0) openStreams.delete(tokenId)
+		else openStreams.set(tokenId, left)
+	}
+}
+
+export function sendTooManyStreams(reply: FastifyReply) {
+	return sendError(reply, 429, { code: 'err:too-many-streams', max: MAX_STREAMS_PER_TOKEN })
+}
+
+export function sendUnauthorized(reply: FastifyReply, auth: ExposedApi.Unauthorized) {
 	if (auth.code === 'err:permission-denied') return sendError(reply, 403, auth)
 	reply.header('WWW-Authenticate', 'Bearer realm="slm"')
 	return sendError(reply, 401, { code: auth.code })
 }
 
-function sendError(reply: FastifyReply, status: number, body: { code: string; [key: string]: unknown }) {
+export function sendError(reply: FastifyReply, status: number, body: { code: string; [key: string]: unknown }) {
 	return reply.code(status).type('application/json').send(ApiJson.stringify(body))
 }
 
@@ -262,6 +278,13 @@ function coerce(raw: string, schema: JsonSchema | undefined): unknown {
 // ============================== OpenAPI ==============================
 
 let openApi: string | undefined
+// operations served by routes of their own rather than by an exposed procedure, keyed by path and then method
+const extraOperations: Record<string, Record<string, unknown>> = {}
+
+export function addOpenApiOperations(path: string, operations: Record<string, unknown>) {
+	extraOperations[PREFIX + path] = { ...extraOperations[PREFIX + path], ...operations }
+	openApi = undefined
+}
 
 const LAYER_IDS_PARAMETER = {
 	name: 'layerIds',
@@ -324,6 +347,7 @@ function openApiDocument(): string {
 			responses,
 		}
 	}
+	for (const [path, operations] of Object.entries(extraOperations)) paths[path] = { ...paths[path], ...operations }
 	openApi = ApiJson.stringify({
 		openapi: '3.1.0',
 		info: { title: 'Squad Layer Manager', version: '1' },

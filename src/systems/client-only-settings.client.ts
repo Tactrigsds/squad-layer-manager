@@ -1,4 +1,5 @@
 import * as Zus from '@/lib/zustand'
+import type { TerminalShell } from '@/models/server-console.models'
 
 export type ChartsTab = 'teams' | 'scoreline' | 'population'
 export const CHARTS_TABS: readonly ChartsTab[] = ['teams', 'scoreline', 'population']
@@ -43,6 +44,8 @@ export type ClientOnlySettingsStore = {
 	// hides every plugin's slots, decorations, event renderers and styles, to tell a plugin's effect on a page from the app's
 	pluginUiDisabled: boolean
 	christmasCheerDisabled: boolean
+	// the shell the server console writes terminal commands for. null picks one from the browser's platform
+	terminalShell: TerminalShell | null
 }
 
 export const Store = Zus.createStore<ClientOnlySettingsStore>()(
@@ -61,6 +64,7 @@ export const Store = Zus.createStore<ClientOnlySettingsStore>()(
 			pinnedCommands: [],
 			pluginUiDisabled: false,
 			christmasCheerDisabled: false,
+			terminalShell: null,
 		}),
 		{
 			name: 'settings:v1',
@@ -99,6 +103,10 @@ export namespace Sel {
 	export function populationHidden(s: ClientOnlySettingsStore): readonly PopulationMark[] {
 		return s.populationHidden ?? NO_POPULATION_MARKS
 	}
+	export function terminalShell(s: ClientOnlySettingsStore): TerminalShell {
+		if (s.terminalShell === 'posix' || s.terminalShell === 'fish' || s.terminalShell === 'powershell') return s.terminalShell
+		return navigator.userAgent.includes('Windows') ? 'powershell' : 'posix'
+	}
 }
 
 export namespace Actions {
@@ -135,6 +143,9 @@ export namespace Actions {
 	}
 	export function setPrimaryPanelTab(value: PrimaryPanelTab) {
 		Store.setState({ primaryPanelTab: value })
+	}
+	export function setTerminalShell(value: TerminalShell) {
+		Store.setState({ terminalShell: value })
 	}
 	export function setDashboardTab(value: DashboardTab) {
 		Store.setState({ dashboardTab: value })

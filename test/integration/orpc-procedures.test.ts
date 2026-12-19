@@ -219,7 +219,7 @@ describe('serverConsole.execute', () => {
 
 	it('runs a command, tags its traffic with the user who ran it, and records it', async () => {
 		const res = await consoleWriterClient.serverConsole.execute({ serverId: app.serverId, command: 'ListSquads' })
-		expect(res).toEqual({ code: 'ok' })
+		expect(res).toEqual({ code: 'ok', response: expect.stringContaining('----- Active Squads -----') })
 
 		// the response is emitted before execute resolves, so the backlog already holds both halves
 		const first = await firstYield((signal) => consoleWriterClient.serverConsole.watch({ serverId: app.serverId }, { signal }), {

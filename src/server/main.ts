@@ -14,6 +14,7 @@ import * as Changelog from '@/systems/changelog.server'
 import * as CleanupSys from '@/systems/cleanup.server'
 import * as Cli from '@/systems/cli.server'
 import * as Commands from '@/systems/commands.server'
+import * as ConsoleTextApi from '@/systems/console-text-api.server'
 import * as ControlSocket from '@/systems/control-socket.server'
 import * as CoreRcon from '@/systems/core-rcon.server'
 import * as Discord from '@/systems/discord.server'
@@ -129,6 +130,7 @@ await Instr.spanOp('main', { module }, async () => {
 	Users.setup()
 	ApiTokens.setup()
 	ExposedApi.setup()
+	ConsoleTextApi.setup()
 	Vote.setup()
 	WsSessionSys.setup()
 	// resolves the artifact pair and its etag. The artifact itself is not decompressed into wasm memory until

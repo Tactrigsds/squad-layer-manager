@@ -258,6 +258,12 @@ export const PROCEDURE_ACCESS = {
 		),
 	),
 	'serverConsole.execute': onServer('squad-server:write-console'),
+	'serverConsole.createTerminalToken': Access.req((i: ServerInput) =>
+		Req.any(
+			Req.perm('squad-server:view-console', { serverId: i.serverId }),
+			Req.perm('squad-server:write-console', { serverId: i.serverId }),
+		),
+	),
 
 	'tutorials.list': Access.PUBLIC,
 	'tutorials.getDismissedPrompts': Access.SELF,
@@ -288,6 +294,7 @@ export const WITHOUT_LAYER_DATA: ReadonlySet<string> = new Set<ProcedurePath>([
 	'users.watchUserInvalidation',
 	'serverConsole.watch',
 	'serverConsole.execute',
+	'serverConsole.createTerminalToken',
 ])
 
 // ---------------------------------------------------------------- types ----------------------------------------------------------------

@@ -11,10 +11,10 @@ import type * as AT from '@/models/api-tokens.models'
 import * as ApiTokensClient from '@/systems/api-tokens.client'
 import { tr } from '@/systems/messages.client'
 
-export default function ApiTokensDialog(props: { children: React.ReactNode; open?: boolean; onOpenChange?: (newState: boolean) => void }) {
+export default function ApiTokensDialog(props: { children?: React.ReactNode; open?: boolean; onOpenChange?: (newState: boolean) => void }) {
 	return (
 		<Dialog modal open={props.open} onOpenChange={props.onOpenChange}>
-			<DialogTrigger asChild>{props.children}</DialogTrigger>
+			{props.children && <DialogTrigger asChild>{props.children}</DialogTrigger>}
 			<DialogContent className="sm:max-w-lg">
 				{/* DialogContent unmounts on close, so a created token is never shown again after the dialog closes */}
 				<ApiTokensDialogBody onClose={() => props.onOpenChange?.(false)} />
