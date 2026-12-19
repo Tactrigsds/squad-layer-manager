@@ -85,6 +85,13 @@ export const PROCEDURE_ACCESS = {
 		(i: ServerInput) => Req.viewServer(i.serverId),
 	),
 
+	'layerQueue.getQueue': VIEW_SERVER,
+	'layerQueue.addItems': onServer('queue:write'),
+	'layerQueue.moveItem': onServer('queue:write'),
+	'layerQueue.editItem': onServer('queue:write'),
+	'layerQueue.removeItem': onServer('queue:write'),
+	'layerQueue.clear': onServer('queue:write'),
+
 	'vote.startVote': onServer('vote:manage'),
 	'vote.endVoteEarly': onServer('vote:manage'),
 	'vote.abortVote': onServer('vote:manage'),
@@ -267,6 +274,10 @@ export const PROCEDURE_ACCESS = {
 	'changelog.getStatus': Access.SELF,
 	'changelog.markSeen': Access.SELF,
 	'changelog.setPrefs': Access.SELF,
+
+	'apiTokens.list': Access.SELF,
+	'apiTokens.create': Access.SELF,
+	'apiTokens.revoke': Access.SELF,
 } satisfies { [P in ProcedurePath]: RBAC.Access<ProcedureInput<P>> }
 
 // What a client that loaded no layer data may call (C.LayerDataSession): the procedures the server console popout
@@ -298,6 +309,10 @@ type ProcedureAt<R, P extends string> = P extends `${infer Head}.${infer Tail}`
 // the input after validation, which is what the middleware sees
 export type ProcedureInput<P extends ProcedurePath> =
 	ProcedureAt<OrpcAppRouter, P> extends Procedure<any, any, infer I, any, any, any> ? InferSchemaOutput<I> : never
+
+// the procedure's output, as its handler returns it
+export type ProcedureOutput<P extends ProcedurePath> =
+	ProcedureAt<OrpcAppRouter, P> extends Procedure<any, any, any, infer O, any, any> ? InferSchemaOutput<O> : never
 
 type Entries = typeof PROCEDURE_ACCESS
 

@@ -37,6 +37,21 @@ admin-incidents:timelinePage(true)
 admin-incidents:updateIncident
   update "adminIncidents" set "endTime" = ?, "actionCount" = ?, "reasons" = ?, "actorUserIds" = ?, "actorPlayerIds" = ?, "actorPluginIds" = ?, "appEventIds" = ? where "adminIncidents"."id" = ?
 
+api-tokens:deleteOwnedToken
+  delete from "apiTokens" where ("apiTokens"."id" = ? and "apiTokens"."userId" = ?) returning "id", "name"
+
+api-tokens:insertToken
+  insert into "apiTokens" ("id", "userId", "name", "secretHash", "createdAt", "lastUsedAt") values (?, ?, ?, ?, ?, null)
+
+api-tokens:tokenById
+  select "userId", "secretHash", "lastUsedAt" from "apiTokens" where "apiTokens"."id" = ?
+
+api-tokens:tokensOfUser
+  select "id", "name", "createdAt", "lastUsedAt" from "apiTokens" where "apiTokens"."userId" = ? order by "apiTokens"."createdAt" desc
+
+api-tokens:touchToken
+  update "apiTokens" set "lastUsedAt" = ? where "apiTokens"."id" = ?
+
 app-events:insertAppEvent
   insert into "appEvents" ("id", "type", "time", "actorType", "actorUserId", "actorPlayerId", "actorPluginId", "serverId", "matchId", "causeId", "instanceId", "feedVisible", "version", "data") values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 

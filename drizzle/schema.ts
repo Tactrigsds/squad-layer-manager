@@ -912,6 +912,25 @@ export const battlemetricsUserTokens = sqliteTable('battlemetricsUserTokens', {
 	updatedAt: timestamp('updatedAt').notNull(),
 })
 
+// Personal access tokens (see api-tokens.models.ts). The id is the non-secret part of the token; only a sha256 of
+// the secret is stored.
+export const apiTokens = sqliteTable(
+	'apiTokens',
+	{
+		id: text('id').primaryKey(),
+		userId: bigintText('userId')
+			.notNull()
+			.references(() => users.discordId, { onDelete: 'cascade' }),
+		name: text('name').notNull(),
+		secretHash: text('secretHash').notNull(),
+		createdAt: timestamp('createdAt').notNull(),
+		lastUsedAt: timestamp('lastUsedAt'),
+	},
+	(table) => ({
+		userIdIndex: index('apiTokensUserIdIndex').on(table.userId),
+	}),
+)
+
 export const changelogUserState = sqliteTable('changelogUserState', {
 	userId: bigintText('userId')
 		.primaryKey()

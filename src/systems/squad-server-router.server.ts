@@ -94,7 +94,7 @@ export const orpcRouter = {
 		.meta({ logLevel: 'trace' })
 		.input(z.object({ serverId: z.string() }))
 		.handler(async function* ({ context, signal, input }) {
-			const obs = SquadServer.stream$(context.wsClientId, input.serverId, () =>
+			const obs = SquadServer.stream$(context, input.serverId, () =>
 				sharedForServer(input.serverId, 'layersStatus', (serverCtx) => {
 					const read = async (): Promise<SM.LayersStatusResExt> => {
 						const currentMatch = await MatchHistory.getCurrentMatch(serverCtx)
@@ -123,9 +123,7 @@ export const orpcRouter = {
 		.meta({ logLevel: 'trace' })
 		.input(z.object({ serverId: z.string() }))
 		.handler(async function* ({ context, signal, input }) {
-			const obs = SquadServer.stream$(context.wsClientId, input.serverId, (ctx) => ctx.server.serverRolling$).pipe(
-				Rx.Ext.withAbortSignal(signal!),
-			)
+			const obs = SquadServer.stream$(context, input.serverId, (ctx) => ctx.server.serverRolling$).pipe(Rx.Ext.withAbortSignal(signal!))
 			yield* Rx.Ext.toAsyncGenerator(obs)
 		}),
 
@@ -133,9 +131,9 @@ export const orpcRouter = {
 		.meta({ logLevel: 'trace' })
 		.input(z.object({ serverId: z.string() }))
 		.handler(async function* ({ context, signal, input }) {
-			const obs = SquadServer.stream$(context.wsClientId, input.serverId, (ctx) =>
-				ctx.server.tickRate$.pipe(Rx.Ext.distinctDeepEquals()),
-			).pipe(Rx.Ext.withAbortSignal(signal!))
+			const obs = SquadServer.stream$(context, input.serverId, (ctx) => ctx.server.tickRate$.pipe(Rx.Ext.distinctDeepEquals())).pipe(
+				Rx.Ext.withAbortSignal(signal!),
+			)
 			yield* Rx.Ext.toAsyncGenerator(obs)
 		}),
 
@@ -143,7 +141,7 @@ export const orpcRouter = {
 		.meta({ logLevel: 'trace' })
 		.input(z.object({ serverId: z.string() }))
 		.handler(async function* ({ context, signal, input }) {
-			const obs = SquadServer.stream$(context.wsClientId, input.serverId, () =>
+			const obs = SquadServer.stream$(context, input.serverId, () =>
 				sharedForServer(input.serverId, 'serverInfo', (ctx) => ctx.squadRcon.serverInfo.observe(ctx).pipe(Rx.Ext.distinctDeepEquals())),
 			).pipe(Rx.Ext.withAbortSignal(signal!))
 			yield* Rx.Ext.toAsyncGenerator(obs)
@@ -168,7 +166,7 @@ export const orpcRouter = {
 				Rx.switchMap(() => Rbac.getUserAccessCheck({ ...context, signal: signal! })),
 				Rx.shareReplay({ bufferSize: 1, refCount: true }),
 			)
-			const obs = SquadServer.stream$(context.wsClientId, input.serverId, (ctx) => {
+			const obs = SquadServer.stream$(context, input.serverId, (ctx) => {
 				async function getInitialEvents(canAccess: ER.AccessCheck) {
 					const emittedAppEvents = ctx.server.emittedAppEvents.filter((e) => !ER.isRedacted(canAccess, e))
 					const sync: CHAT.SyncedEvent = {

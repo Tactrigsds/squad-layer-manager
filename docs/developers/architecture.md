@@ -299,6 +299,32 @@ to handle it.
 A server-side entry point outside oRPC that does what a procedure does on the caller's behalf checks that
 procedure's entry with `Rbac.tryDenyProcedureAccess`, so the two cannot drift.
 
+### The MCP server and the REST API
+
+`/mcp` and `/api/v1` serve oRPC procedures to callers holding a personal access token (`api-tokens.server.ts`). Neither
+has a router of its own. `PROCEDURE_EXPOSURE` in `src/models/procedure-exposure.models.ts` holds an entry for every
+procedure, like `PROCEDURE_ACCESS`: a description that exposes it, or `Expose.no(reason)`. `RESOURCES` in the same file
+places each exposed procedure on a REST resource and verb, and a type check requires each `{param}` in a path to be a
+field of the bound procedure's input. `rest-api.server.ts` refuses to start if an exposed procedure has no resource.
+
+`exposed-api.server.ts` resolves the table against the router at startup and calls a procedure with oRPC's `call`
+and its path, so the procedure's own middleware runs: the layer data check, its access entry and the denial app event.
+A token's context is the one a websocket connection carries, without the websocket, and with a `wsClientId` of the form
+`api:<tokenId>:<random>` that is never registered as a connected client. Server streams take the caller's context
+(`SquadServer.stream$`) rather than looking up a connected session, so they serve both kinds of caller.
+
+An MCP tool over a stream answers with the stream's first value. REST answers a `GET` on a stream with server-sent
+events unless `?snapshot` asks for the first value. An `err:*` result maps to an HTTP status in `outcomeOf`.
+
+Outputs are written by `ApiJson.stringify` (`src/models/api-json.models.ts`), which names layers by layer text rather
+than dense ids, since an API caller cannot load the layer data a dense id is relative to. It finds dense ids by field
+name (`layerId`, `layerIds`, `<x>LayerId`, `<x>LayerIds`), so a new output needs nothing as long as its layer id
+fields follow that convention. An exposure entry's `layerIdKeys` names any field that does not.
+
+A new procedure needs an exposure entry, and if it is exposed, a resource. A procedure that edits through an op
+protocol, such as `layerQueue.dispatchOp`, is left out, and a granular procedure that applies and saves in one call
+(`layerQueue.addItems`) is exposed in its place.
+
 ## Client-side patterns
 
 Most of the client's state is neither global nor local. It belongs to "the server dashboard you currently have open",

@@ -1197,7 +1197,7 @@ export const router = {
 			}
 			// The procedure's own access is checked by its middleware when it is called, so the call is made again whenever
 			// the caller's permissions change: one who lost access then receives the denial in place of the stream.
-			const obs = SquadServer.stream$(context.wsClientId, input.serverId, (serverCtx) =>
+			const obs = SquadServer.stream$(context, input.serverId, (serverCtx) =>
 				Rbac.userInvalidation$(context.user.discordId).pipe(
 					Rx.startWith(null),
 					Rx.switchMap(() => {

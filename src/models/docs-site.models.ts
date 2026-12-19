@@ -124,6 +124,13 @@ export const PAGES: Page[] = [
 	},
 	{ file: 'docs/guide/configuring/plugins.md', slug: 'plugins', label: 'Plugins', section: 'guide', group: 'Configuring' },
 	{
+		file: 'docs/guide/connecting/mcp_and_rest.md',
+		slug: 'mcp-and-rest',
+		label: 'MCP and the REST API',
+		section: 'guide',
+		group: 'Connecting other tools',
+	},
+	{
 		file: 'docs/guide/operations/upgrading.md',
 		slug: 'upgrading',
 		label: 'Upgrading and downgrading',

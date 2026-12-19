@@ -480,7 +480,7 @@ export const orpcRouter = {
 		.meta({ logLevel: 'trace' })
 		.input(z.object({ serverId: z.string() }))
 		.handler(async function* watchUpdates({ context, signal, input }) {
-			const obs = SquadServer.stream$(context.wsClientId, input.serverId, (ctx) => {
+			const obs = SquadServer.stream$(context, input.serverId, (ctx) => {
 				const init: SRQ.UpdateForClient = {
 					requests: [...ctx.switchRequests.state.requests],
 					swapping: [...ctx.switchRequests.swapping.keys()],

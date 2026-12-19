@@ -1,6 +1,7 @@
 import * as Config from '@/server/config.server'
 import * as AdminIncidents from '@/systems/admin-incidents.server'
 import * as Announcements from '@/systems/announcements.server'
+import * as ApiTokens from '@/systems/api-tokens.server'
 import * as AppEventsSys from '@/systems/app-events.server'
 import * as Battlemetrics from '@/systems/battlemetrics.server'
 import * as Changelog from '@/systems/changelog.server'
@@ -32,7 +33,7 @@ export type OrpcAppRouter = typeof orpcAppRouter
 export const orpcAppRouter = {
 	battlemetrics: Battlemetrics.router,
 	squadServer: SquadServerRouter.orpcRouter,
-	layerQueue: LayerQueue.router,
+	layerQueue: { ...LayerQueue.router, ...LayerQueue.apiRouter },
 	vote: Vote.router,
 	config: Config.router,
 	settings: Settings.router,
@@ -58,4 +59,5 @@ export const orpcAppRouter = {
 	serverConsole: ServerConsole.orpcRouter,
 	tutorials: Tutorials.orpcRouter,
 	changelog: Changelog.orpcRouter,
+	apiTokens: ApiTokens.router,
 }

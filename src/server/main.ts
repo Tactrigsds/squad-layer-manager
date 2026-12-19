@@ -6,6 +6,7 @@ import * as AppEvents from '@/models/app-events.models'
 import * as CS from '@/models/context-shared.models'
 import * as AdminIncidents from '@/systems/admin-incidents.server'
 import * as AdminList from '@/systems/adminlist.server'
+import * as ApiTokens from '@/systems/api-tokens.server'
 import * as AppEventsSys from '@/systems/app-events.server'
 import * as Backups from '@/systems/backups.server'
 import * as Battlemetrics from '@/systems/battlemetrics.server'
@@ -17,6 +18,7 @@ import * as ControlSocket from '@/systems/control-socket.server'
 import * as CoreRcon from '@/systems/core-rcon.server'
 import * as Discord from '@/systems/discord.server'
 import * as EventArchive from '@/systems/event-archive.server'
+import * as ExposedApi from '@/systems/exposed-api.server'
 import * as Fastify from '@/systems/fastify.server'
 import * as FilterEdit from '@/systems/filter-edit.server'
 import * as FilterEntity from '@/systems/filter-entity.server'
@@ -125,6 +127,8 @@ await Instr.spanOp('main', { module }, async () => {
 	SwitchRequests.setup()
 	Teamswaps.setup()
 	Users.setup()
+	ApiTokens.setup()
+	ExposedApi.setup()
 	Vote.setup()
 	WsSessionSys.setup()
 	// resolves the artifact pair and its etag. The artifact itself is not decompressed into wasm memory until
