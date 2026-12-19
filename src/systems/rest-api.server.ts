@@ -22,7 +22,6 @@ import * as RBAC from '@/rbac.models'
 import type * as C from '@/server/context'
 import * as ExposedApi from '@/systems/exposed-api.server'
 
-export const PREFIX = '/api/v1'
 export const MAX_STREAMS_PER_TOKEN = 8
 const KEEPALIVE_INTERVAL_MS = 5_000
 // Versions count from 0 again when SLM restarts, so a version ETag names the process that issued it
@@ -72,12 +71,12 @@ export function register(instance: FastifyInstance, requestCtx: (req: FastifyReq
 	for (const route of routes) {
 		instance.route({
 			method: route.method,
-			url: PREFIX + route.template.replace(/\{(\w+)\}/g, ':$1'),
+			url: EXP.REST_PREFIX + route.template.replace(/\{(\w+)\}/g, ':$1'),
 			handler: (req, reply) => handle(route, requestCtx(req), req, reply),
 		})
 	}
-	instance.get(`${PREFIX}/openapi.json`, async (_req, reply) => reply.type('application/json').send(openApiDocument()))
-	instance.all(`${PREFIX}/*`, async (_req, reply) => reply.code(404).send({ code: 'err:no-such-resource' }))
+	instance.get(EXP.OPENAPI_PATH, async (_req, reply) => reply.type('application/json').send(openApiDocument()))
+	instance.all(`${EXP.REST_PREFIX}/*`, async (_req, reply) => reply.code(404).send({ code: 'err:no-such-resource' }))
 }
 
 async function handle(route: Route, reqCtx: C.FastifyRequestFull, req: FastifyRequest, reply: FastifyReply) {
@@ -337,7 +336,7 @@ function openApiDocument(): string {
 					: { description: 'OK', ...(success === 204 ? {} : { content: { 'application/json': {} } }) },
 			'4XX': { description: 'Refused, with an err:* code in the body' },
 		}
-		const openApiPath = PREFIX + route.template
+		const openApiPath = EXP.REST_PREFIX + route.template
 		paths[openApiPath] ??= {}
 		paths[openApiPath][route.method.toLowerCase()] = {
 			operationId: route.operationId,

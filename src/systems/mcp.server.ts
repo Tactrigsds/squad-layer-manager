@@ -36,6 +36,11 @@ function listTools(): Tool[] {
 	return tools
 }
 
+// what initialize and tools/list answer with, for reading without an MCP client
+export function describe() {
+	return { serverInfo: SERVER_INFO, instructions: INSTRUCTIONS, tools: listTools() }
+}
+
 export async function handleRequest(ctx: C.OrpcBase, req: http.IncomingMessage, res: http.ServerResponse, body: unknown) {
 	const server = new Server(SERVER_INFO, { capabilities: { tools: {} }, instructions: INSTRUCTIONS })
 	server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: listTools() }))

@@ -10,6 +10,9 @@
 
 import type * as PA from '@/models/procedure-access.models'
 
+export const REST_PREFIX = '/api/v1'
+export const OPENAPI_PATH = `${REST_PREFIX}/openapi.json`
+
 export namespace Expose {
 	export type Kind = 'read' | 'write'
 

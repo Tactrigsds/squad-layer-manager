@@ -429,6 +429,7 @@ export const setup = Instr.spanOp('setup', { module }, async () => {
 		reply.hijack()
 		await Mcp.handleRequest(auth.ctx, req.raw, reply.raw, req.body)
 	})
+	instance.get(AR.route('/mcp/tools.json'), async (_req, reply) => reply.type('application/json').send(Mcp.describe()))
 	// the MCP server is stateless, so there is no session stream to open or session to end
 	instance.route({
 		method: ['GET', 'DELETE'],

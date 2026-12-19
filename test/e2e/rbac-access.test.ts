@@ -169,14 +169,22 @@ test.describe('an access token', () => {
 	test('is created in the user menu, shown once, and listed by its prefix', async ({ page }) => {
 		await gotoReady(page, app.loginUrl(VIEWER))
 		await page.getByLabel('User menu').click()
-		await page.getByRole('menuitem', { name: 'Access Tokens' }).click()
-		const dialog = page.getByRole('dialog', { name: 'Access Tokens' })
+		await page.getByRole('menuitem', { name: 'MCP/API Access' }).click()
+		const dialog = page.getByRole('dialog', { name: 'MCP/API Access' })
 		await dialog.getByLabel('Token name').fill('e2e client')
 		await dialog.getByRole('button', { name: 'Create Token' }).click()
 		viewerToken = (await dialog.getByTestId('created-api-token').textContent())!.trim()
 		expect(viewerToken).toMatch(/^slm_pat_[0-9A-Za-z]{8}_[0-9A-Za-z]{38}$/)
+		const mcpUrl = `${new URL(page.url()).origin}/mcp`
+		await expect(dialog).toContainText(`claude mcp add --transport http slm ${mcpUrl} --header "Authorization: Bearer ${viewerToken}"`)
 
 		await dialog.getByRole('button', { name: 'Done' }).click()
+		const toolsHref = await dialog.getByRole('link', { name: 'MCP tools (JSON)' }).getAttribute('href')
+		const tools = await (await fetch(toolsHref!)).json()
+		expect(tools.tools.map((t: { name: string }) => t.name)).toContain('layer_queue__get_queue')
+		const openApiHref = await dialog.getByRole('link', { name: 'OpenAPI description (JSON)' }).getAttribute('href')
+		expect((await fetch(openApiHref!)).status).toBe(200)
+
 		const listed = dialog.getByRole('list', { name: 'Access Tokens' }).getByRole('listitem')
 		await expect(listed).toHaveCount(1)
 		await expect(listed).toContainText('e2e client')
@@ -304,8 +312,8 @@ test.describe('an access token', () => {
 	test('is refused once revoked', async ({ page }) => {
 		await gotoReady(page, app.loginUrl(VIEWER))
 		await page.getByLabel('User menu').click()
-		await page.getByRole('menuitem', { name: 'Access Tokens' }).click()
-		const dialog = page.getByRole('dialog', { name: 'Access Tokens' })
+		await page.getByRole('menuitem', { name: 'MCP/API Access' }).click()
+		const dialog = page.getByRole('dialog', { name: 'MCP/API Access' })
 		await dialog.getByRole('button', { name: 'Revoke' }).click()
 		await dialog.getByRole('button', { name: 'Confirm Revoke' }).click()
 		await expect(dialog.getByText('No access tokens yet.')).toBeVisible()

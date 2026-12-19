@@ -6,11 +6,14 @@ roles grant.
 
 ## Creating an access token
 
-1. Open the user menu and choose _Access Tokens_.
+1. Open the user menu and choose _MCP/API Access_.
 2. Enter a name for the client the token is for, such as `Claude Desktop`, and press _Create Token_.
 3. Copy the token and store it where the client can read it. SLM shows the whole token only once.
 
-Every token starts with `slm_pat_`. The list in _Access Tokens_ shows the first 16 characters of each token, so a token
+After a token is created, _MCP/API Access_ shows a Claude Code command and an MCP client config with the token and your
+SLM address filled in. Copy either one into your client.
+
+Every token starts with `slm_pat_`. The list in _MCP/API Access_ shows the first 16 characters of each token, so a token
 in a config file can be matched to its row. A user can hold up to 25 tokens.
 
 A token can do anything its user can do in SLM. Keep it as secret as a password.
@@ -43,13 +46,17 @@ With a client configured by JSON:
 }
 ```
 
+`/mcp/tools.json` lists every tool with its description and input schema, and can be opened in a browser without a
+token. The _Connecting a client_ section of _MCP/API Access_ links to it.
+
 Each tool's description names the permissions the tool requires. A tool that reads a live value, such as a server's
 status or the next layer, answers with the value at the time of the call.
 
 ## Using the REST API
 
 The REST API is served under `/api/v1`. Send the token in an `Authorization: Bearer` header.
-`/api/v1/openapi.json` describes every endpoint, and can be loaded into an OpenAPI client or code generator.
+`/api/v1/openapi.json` describes every endpoint, and can be loaded into an OpenAPI client or code generator. It can be
+opened in a browser without a token, and _MCP/API Access_ links to it.
 
 ```sh
 curl -H "Authorization: Bearer slm_pat_..." https://slm.example.com/api/v1/servers/my-server/queue

@@ -63,6 +63,7 @@ export const routes = [
 	defRoute('/server-agent', [], 'custom', { websocket: true, authed: false }),
 	// authenticated by a personal access token rather than the session cookie (see exposed-api.server.ts)
 	defRoute('/mcp', [], 'custom', { authed: false }),
+	defRoute('/mcp/tools.json', [], 'custom', { authed: false }),
 	defRoute('/api/v1/*', [], 'custom', { authed: false }),
 
 	defRoute('/', [], 'page'),
