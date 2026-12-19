@@ -29,16 +29,12 @@ export function initHistoricalTeams(args: FRM.SetupArgs<object, Store, Store>) {
 	} satisfies HistoricalTeamsSlice)
 }
 
+export const Slice = Zus.slice<Store>()('historicalTeams')
+
 export namespace Sel {
-	export function sort(store: Store) {
-		return store.historicalTeams.sort
-	}
-	export function search(store: Store) {
-		return store.historicalTeams.search
-	}
-	export function countedOnly(store: Store) {
-		return store.historicalTeams.countedOnly
-	}
+	export const sort = Slice.select((store) => store.historicalTeams.sort)
+	export const search = Slice.select((store) => store.historicalTeams.search)
+	export const countedOnly = Slice.select((store) => store.historicalTeams.countedOnly)
 }
 
 export namespace Actions {

@@ -7,6 +7,8 @@ import { useShallow as useShallowImported } from 'zustand/react/shallow'
 import type * as FRM from '@/lib/frame'
 import * as Obj from '@/lib/object-utils'
 import type { StateObservable } from '@/lib/react-rxjs'
+import * as RSel from '@/lib/reselect'
+import * as StateChecks from '@/lib/state-checks'
 
 import * as Rx from './rxjs'
 
@@ -183,6 +185,93 @@ function subscribe(s: AnyStore<any> | null, update: () => void): () => void {
 	return s.subscribe(update)
 }
 
+// ---------------------------- slices ----------------------------
+//
+// A slice names the top-level keys of a store that a group of selectors reads. A selector built from a slice is typed
+// against just those keys, and carries them, so a useStore selection running it is notified only when one of those
+// keys changes rather than on every set to the store. The keys describe the selector's first argument; any further
+// sources it takes are watched whole.
+
+const READS = Symbol('reads')
+
+type Reads = readonly PropertyKey[]
+
+function readsOf(selector: unknown): Reads | undefined {
+	return (selector as { [READS]?: Reads } | undefined)?.[READS]
+}
+
+function withReads<F extends (...args: any[]) => any>(fn: F, reads: Reads): F {
+	;(fn as unknown as { [READS]: Reads })[READS] = reads
+	return fn
+}
+
+export type Slice<S extends object> = {
+	readonly keys: readonly (keyof S)[]
+	// a selector reading only this slice's keys
+	select<Args extends unknown[], R>(selector: (state: S, ...args: Args) => R): (state: S, ...args: Args) => R
+	// for a source that may be absent, such as an optional frame key
+	selectOptional<Args extends unknown[], R>(
+		selector: (state: S | undefined, ...args: Args) => R,
+	): (state: S | undefined, ...args: Args) => R
+	// RSel's selector creators, with their input selectors typed against this slice
+	createSelector: ReturnType<typeof RSel.createSelector.withTypes<S>>
+	createDeepSelector: ReturnType<typeof RSel.createDeepSelector.withTypes<S>>
+	createListSelector: ReturnType<typeof RSel.createListSelector.withTypes<S>>
+}
+
+// `slice<Store>()('chat', 'playerSelection')`. Curried so that the keys are inferred once the store type is given.
+//
+// A module builds its selectors from slices it declares itself, naming the keys of other partials it reads, against
+// their store types. Frames and partials import each other in cycles, so another module's exports can still be
+// undefined while this one loads, and a slice built from them would break the bundle at startup.
+export function slice<Store extends object>() {
+	return <K extends keyof Store>(...keys: K[]): Slice<Pick<Store, K>> => sliceOf(keys)
+}
+
+function sliceOf<S extends object>(keys: readonly (keyof S)[]): Slice<S> {
+	const typedCreateSelector = RSel.createSelector.withTypes<S>()
+	const typedCreateDeepSelector = RSel.createDeepSelector.withTypes<S>()
+	const typedCreateListSelector = RSel.createListSelector.withTypes<S>()
+	return {
+		keys,
+		select: (selector) => withReads(selector, keys),
+		selectOptional: (selector) => withReads(selector, keys),
+		createSelector: ((...args: any[]) => withReads((typedCreateSelector as any)(...args), keys)) as any,
+		createDeepSelector: ((...args: any[]) => withReads((typedCreateDeepSelector as any)(...args), keys)) as any,
+		createListSelector: ((...args: any[]) => withReads((typedCreateListSelector as any)(...args), keys)) as any,
+	}
+}
+
+function isObjectState(v: unknown): v is Record<PropertyKey, unknown> {
+	return typeof v === 'object' && v !== null
+}
+
+// Under state checks a slice selector sees its state through a proxy that rejects keys outside the slice, which a cast
+// can otherwise read unnoticed. Such a read would go stale, because nothing re-runs the selector when that key changes.
+const sliceGuards = new WeakMap<object, Map<Reads, object>>()
+function guardSlice(state: Record<PropertyKey, unknown>, reads: Reads): object {
+	let byReads = sliceGuards.get(state)
+	if (!byReads) {
+		byReads = new Map()
+		sliceGuards.set(state, byReads)
+	}
+	let guarded = byReads.get(reads)
+	if (!guarded) {
+		guarded = new Proxy(state, {
+			get(target, key, receiver) {
+				if (typeof key === 'string' && Object.hasOwn(target, key) && !reads.includes(key)) {
+					const message = `slice selector read "${key}", which is not one of its keys (${reads.map(String).join(', ')})`
+					StateChecks.reportStale(message)
+					throw new Error(message)
+				}
+				return Reflect.get(target, key, receiver)
+			},
+		})
+		byReads.set(reads, guarded)
+	}
+	return guarded
+}
+
 // any query source among the inputs makes the return a promise. see docs/developers/architecture.md
 export function getState<I extends MaybeInput>(source: I): Returns<[I], ResolvedState<I>>
 export function getState<Inputs extends MaybeInput[], R>(...args: [...Inputs, (...states: ResolvedStates<Inputs>) => R]): Returns<Inputs, R>
@@ -248,26 +337,73 @@ const THREW = Symbol('threw')
 // it, a selector that is new on every render resubscribes, loses the value and renders again, forever.
 
 class SourceSub {
-	readonly listeners = new Set<() => void>()
+	// listeners for any change to the source
+	private readonly listeners = new Set<() => void>()
+	// listeners for a change to one top-level key, from selections running a slice selector
+	private readonly keyListeners = new Map<PropertyKey, Set<() => void>>()
+	private keyListenerCount = 0
+	// the state as of the last notification, to find the keys that changed since
+	private last: unknown
 	private readonly unsubscribe: () => void
 
 	constructor(readonly source: SyncSource<any>) {
+		this.last = getSourceState(source)
 		this.unsubscribe = subscribe(source as AnyStore<any>, this.notify)
 	}
 
 	private notify = () => {
+		const prev = this.last
+		const next = getSourceState(this.source)
+		this.last = next
 		for (const listener of this.listeners) listener()
+		if (this.keyListenerCount === 0) return
+		if (!isObjectState(prev) || !isObjectState(next)) {
+			for (const listeners of this.keyListeners.values()) for (const listener of listeners) listener()
+			return
+		}
+		// a selection listening on several keys that changed together is notified once
+		let notified: Set<() => void> | undefined
+		for (const [key, listeners] of this.keyListeners) {
+			if (Object.is(prev[key], next[key])) continue
+			for (const listener of listeners) {
+				notified ??= new Set()
+				if (notified.has(listener)) continue
+				notified.add(listener)
+				listener()
+			}
+		}
 	}
 
-	add(listener: () => void) {
-		this.listeners.add(listener)
+	add(listener: () => void, reads: Reads | undefined) {
+		if (!reads) {
+			this.listeners.add(listener)
+			return
+		}
+		for (const key of reads) {
+			let listeners = this.keyListeners.get(key)
+			if (!listeners) {
+				listeners = new Set()
+				this.keyListeners.set(key, listeners)
+			}
+			listeners.add(listener)
+		}
+		this.keyListenerCount++
 	}
 
 	// immediate, because only a selection's delayed release calls it: by then a component that switched selection has
 	// already added the new selection's listener here
-	remove(listener: () => void) {
-		this.listeners.delete(listener)
-		if (this.listeners.size > 0) return
+	remove(listener: () => void, reads: Reads | undefined) {
+		if (!reads) {
+			this.listeners.delete(listener)
+		} else {
+			for (const key of reads) {
+				const listeners = this.keyListeners.get(key)
+				listeners?.delete(listener)
+				if (listeners?.size === 0) this.keyListeners.delete(key)
+			}
+			this.keyListenerCount--
+		}
+		if (this.listeners.size > 0 || this.keyListenerCount > 0) return
 		this.unsubscribe()
 		if (sourceSubs.get(this.source) === this) sourceSubs.delete(this.source)
 	}
@@ -286,25 +422,44 @@ function sourceSubFor(source: SyncSource<any>): SourceSub {
 
 class Selection {
 	private states: any[] | null = null
+	// with a slice selector, the first source's values at the slice's keys as of `states`
+	private sliceValues: unknown[] | null = null
+	private readonly reads: Reads | undefined
 	private value: any
 	// the value the listeners last heard about. A render can read() a change before onSourceChange runs, so comparing
 	// against `value` alone would let that change go unannounced.
 	private announced: any
 	private readonly listeners = new Set<() => void>()
-	private subs: SourceSub[] = []
+	private subs: { sub: SourceSub; reads: Reads | undefined }[] = []
 
 	constructor(
 		private readonly sources: (SyncSource<any> | null)[],
 		private readonly selector: Selector | undefined,
 		private readonly node: SelectionNode,
-	) {}
+	) {
+		this.reads = readsOf(selector)
+	}
+
+	private sliceValuesOf(state: unknown): unknown[] | null {
+		if (!this.reads || !isObjectState(state)) return null
+		return this.reads.map((key) => state[key])
+	}
+
+	// whether the first source still holds what the selector last read from it
+	private firstSourceUnchanged(prevState: unknown, state: unknown): boolean {
+		if (Object.is(prevState, state)) return true
+		const prevValues = this.sliceValues
+		if (!prevValues || !isObjectState(state)) return false
+		return this.reads!.every((key, i) => Object.is(prevValues[i], state[key]))
+	}
 
 	read = () => {
 		const prev = this.states
 		if (prev) {
 			let same = true
 			for (let i = 0; i < this.sources.length; i++) {
-				if (!Object.is(prev[i], getSourceState(this.sources[i]))) {
+				const state = getSourceState(this.sources[i])
+				if (i === 0 ? !this.firstSourceUnchanged(prev[0], state) : !Object.is(prev[i], state)) {
 					same = false
 					break
 				}
@@ -312,8 +467,13 @@ class Selection {
 			if (same) return this.value
 		}
 		const states = this.sources.map(getSourceState)
-		this.value = this.selector ? this.selector(...states) : states.length === 1 ? states[0] : states
+		let args = states
+		if (StateChecks.enabled && this.reads && isObjectState(states[0])) {
+			args = [guardSlice(states[0], this.reads), ...states.slice(1)]
+		}
+		this.value = this.selector ? this.selector(...args) : states.length === 1 ? states[0] : states
 		this.states = states
+		this.sliceValues = this.sliceValuesOf(states[0])
 		return this.value
 	}
 
@@ -323,11 +483,13 @@ class Selection {
 		if (this.listeners.size === 0) {
 			// still subscribed when a component rejoins before the delayed release ran
 			if (this.subs.length === 0) {
-				for (const source of this.sources) {
+				for (let i = 0; i < this.sources.length; i++) {
+					const source = this.sources[i]
 					if (source === null) continue
 					const sub = sourceSubFor(source)
-					sub.add(this.onSourceChange)
-					this.subs.push(sub)
+					const reads = i === 0 ? this.reads : undefined
+					sub.add(this.onSourceChange, reads)
+					this.subs.push({ sub, reads })
 				}
 			}
 			// read after subscribing, so a source that only holds a value while subscribed has one to read
@@ -346,7 +508,7 @@ class Selection {
 
 	private releaseIfIdle = () => {
 		if (this.listeners.size > 0) return
-		for (const sub of this.subs) sub.remove(this.onSourceChange)
+		for (const { sub, reads } of this.subs) sub.remove(this.onSourceChange, reads)
 		this.subs = []
 		if (this.node.selection === this) this.node.selection = undefined
 	}
@@ -364,6 +526,9 @@ class Selection {
 			return
 		}
 		if (Object.is(value, this.announced)) return
+		if (StateChecks.enabled && this.selector && this.announced !== THREW && Obj.deepEqual(value, this.announced)) {
+			StateChecks.reportUnstable(this.selector)
+		}
 		this.announced = value
 		for (const listener of this.listeners) listener()
 	}
@@ -557,16 +722,23 @@ export function usePartialStore<T extends NonNullable<object>, K extends keyof T
 export type UnsubscribeFn = () => void
 export type SubArg = UnsubscribeFn | Rx.Subscription
 
-export const useShallow = useShallowImported
+// both wrap the selector, and the wrapper keeps the selector's slice keys
+export function useShallow<S, U>(selector: (state: S) => U): (state: S) => U {
+	const wrapped = useShallowImported(selector)
+	const reads = readsOf(selector)
+	return reads ? withReads(wrapped, reads) : wrapped
+}
 export function useDeep<S, U>(selector: (state: S) => U): (state: S) => U {
 	const prev = React.useRef<U | undefined>(void 0)
-	return React.useCallback(
+	const wrapped = React.useCallback(
 		(state: S) => {
 			const next = selector(state)
 			return Obj.deepEqual(prev.current, next) ? (prev.current as U) : (prev.current = next)
 		},
 		[selector],
 	)
+	const reads = readsOf(selector)
+	return reads ? withReads(wrapped, reads) : wrapped
 }
 
 export function toObservable<S extends NonNullable<object>, EmitCurrent extends boolean | undefined>(

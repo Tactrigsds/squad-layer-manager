@@ -70,8 +70,8 @@ const PANEL_DROP_ITEM: DND.DropItem = {
 
 export default function BackburnerPanel(props: StoresProp) {
 	const serverId = props.stores.squadServer!.serverId
-	const items = Zus.useStore(props.stores.squadServer!, (s) => s.queue.backburner)
-	const modified = Zus.useStore(props.stores.squadServer!, (s) => s.queue.backburnerModified)
+	const items = Zus.useStore(props.stores.squadServer!, LayerQueuePrt.Sel.backburner)
+	const modified = Zus.useStore(props.stores.squadServer!, LayerQueuePrt.Sel.backburnerModified)
 	const canWriteQueue = RbacClient.usePermsCheck(RBAC.perm('queue:write', { serverId: serverId })) === null
 	const perms = RbacClient.useSuspendableLoggedInUserPerms()
 	const canRequest = canWriteQueue || RBAC.maxLayerRequests(perms, serverId, RBAC.NO_SCOPED_SERVERS) !== undefined
@@ -133,7 +133,7 @@ export default function BackburnerPanel(props: StoresProp) {
 							LayerQueuePrt.Actions.combineBackburnerItems(queueKey, overId, activeId)
 							return
 						}
-						const currentItems = Zus.getState(props.stores.squadServer!).queue.backburner
+						const currentItems = LayerQueuePrt.Sel.backburner(Zus.getState(props.stores.squadServer!))
 						const fromIndex = currentItems.findIndex((item) => item.itemId === activeId)
 						let targetIndex = currentItems.findIndex((item) => item.itemId === overId)
 						if (fromIndex === -1 || targetIndex === -1) return
@@ -144,7 +144,7 @@ export default function BackburnerPanel(props: StoresProp) {
 						return
 					}
 					if (queueSlot && canWriteQueue) {
-						const item = Zus.getState(props.stores.squadServer!).queue.backburner.find((i) => i.itemId === activeId)
+						const item = LayerQueuePrt.Sel.backburner(Zus.getState(props.stores.squadServer!)).find((i) => i.itemId === activeId)
 						if (!item) return
 						const queueList = LayerQueuePrt.Sel.layerList(Zus.getState(props.stores.squadServer!))
 						const cursors = LL.dropItemToLLItemCursors(event.over)
@@ -607,7 +607,7 @@ function BackburnerItemDialogBody(props: StoresProp & { itemId: string | null; o
 	const [frameInput] = React.useState(() => {
 		// the item is captured on open, so later live updates can't reseed the form mid-edit
 		const item = props.itemId
-			? Zus.getState(props.stores.squadServer!).queue.backburner.find((i) => i.itemId === props.itemId)
+			? LayerQueuePrt.Sel.backburner(Zus.getState(props.stores.squadServer!)).find((i) => i.itemId === props.itemId)
 			: undefined
 		return RequestFrame.createInput({ startingFilter: item?.filter, listHost: props.stores.squadServer })
 	})

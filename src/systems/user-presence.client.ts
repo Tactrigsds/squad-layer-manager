@@ -1,7 +1,9 @@
 import type * as Im from 'immer'
 import React from 'react'
 
+import * as LayerQueuePrt from '@/frame-partials/layer-queue.partial'
 import type * as ListHostPrt from '@/frame-partials/list-host.partial'
+import * as ServerSettingsPrt from '@/frame-partials/server-settings.partial'
 import { frameManager } from '@/frames/frame-manager'
 import * as GenVoteFrame from '@/frames/gen-vote.frame'
 import * as RotationEditorFrame from '@/frames/rotation-editor.frame'
@@ -45,17 +47,21 @@ export type LoaderCacheKey<Config extends ActivityLoaderConfig> = Lifecycle.Load
 // reads the currently-active squadServer frame from non-component code. Relies on the frame already being alive (set
 // up by the servers/$serverId route loader), and peeks rather than taking a reference: this runs on every presence
 // update.
+function layerListOf(state: LayerQueuePrt.Store | undefined): LL.Item[] {
+	return state ? LayerQueuePrt.Sel.layerList(state) : []
+}
+
 function getCurrentLayerList(host: LL.ListHost): LL.Item[] {
 	switch (host.type) {
 		case 'server': {
 			const serverConfig = SettingsClient.getSettings()?.servers.find((s) => s.id === host.serverId)
 			if (!SettingsClient.isServerUsable(serverConfig)) return []
-			return frameManager.peekState(SquadServerFrame.frame, SquadServerFrame.createInput(serverConfig.id))?.queue.layerList ?? []
+			return layerListOf(frameManager.peekState(SquadServerFrame.frame, SquadServerFrame.createInput(serverConfig.id)))
 		}
 		case 'rotation':
-			return frameManager.peekState(RotationEditorFrame.frame, RotationEditorFrame.createInput(host.rotationId))?.queue.layerList ?? []
+			return layerListOf(frameManager.peekState(RotationEditorFrame.frame, RotationEditorFrame.createInput(host.rotationId)))
 		case 'new-rotation':
-			return frameManager.peekState(RotationEditorFrame.frame, RotationEditorFrame.createInput(null))?.queue.layerList ?? []
+			return layerListOf(frameManager.peekState(RotationEditorFrame.frame, RotationEditorFrame.createInput(null)))
 		default:
 			assertNever(host)
 	}
@@ -104,7 +110,7 @@ export const ACTIVITY_LOADER_CONFIGS = [
 			const listHost = ensureListHost(args.key.host)
 			let editedLayerId: L.LayerId | undefined
 			if (args.key.code === 'EDITING_ITEM') {
-				const layerList = frameManager.getState(listHost)?.queue.layerList ?? []
+				const layerList = layerListOf(frameManager.getState(listHost))
 				const { item } = Obj.destrNullable(LL.findItemById(layerList, args.key.itemId))
 				if (item) editedLayerId = item.layerId
 			}
@@ -662,7 +668,7 @@ export async function setup() {
 					if (!SettingsClient.isServerUsable(serverConfig)) return Rx.of(false)
 					const key = frameManager.ensureSetup(SquadServerFrame.frame, SquadServerFrame.createInput(serverConfig.id))
 					return Zus.toStream(Zus.resolveReadStore(key), undefined, { fireImmediately: true }).pipe(
-						Rx.map((s) => s.settings.modified),
+						Rx.map(ServerSettingsPrt.Sel.modified),
 						Rx.distinctUntilChanged(),
 					)
 				}),

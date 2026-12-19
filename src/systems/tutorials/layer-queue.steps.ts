@@ -99,9 +99,12 @@ function compSelects(node: any, value: string): boolean {
 	)
 }
 
-const queueLength = (s: any) => s.queue.layerList.length as number
-const queueOrder = (s: any) => s.queue.layerList.map((it: any) => it.itemId).join(',') as string
-const head = (s: any) => s.queue.layerList[0]
+const queueLength = (s: any) => LayerQueuePrt.Sel.layerList(s).length
+const queueOrder = (s: any) =>
+	LayerQueuePrt.Sel.layerList(s)
+		.map((it) => it.itemId)
+		.join(',')
+const head = (s: any) => LayerQueuePrt.Sel.layerList(s)[0] as any
 const headTagCount = (s: any) => (head(s)?.tags?.length ?? 0) as number
 const headNoteCount = (s: any) => (head(s)?.notes?.length ?? 0) as number
 const headIsGenerated = (s: any) => head(s)?.source?.type === 'generated'
@@ -124,7 +127,7 @@ const WINDOW = '[data-tour="layer-details-window"]'
 // Sync unless a round trip is unavoidable; every one is safe to replay over state a checkpoint installed.
 
 const queueStores = (run: Tour.RunStores) => ({ queue: run.squadServer })
-const list = (run: Tour.RunStores) => Zus.getState(run.squadServer).queue.layerList as any[]
+const list = (run: Tour.RunStores) => LayerQueuePrt.Sel.layerList(Zus.getState(run.squadServer)) as any[]
 
 const TUTORIAL_TAG = 'Tutorial:tut001'
 
@@ -335,7 +338,7 @@ function cpReady(opts: { head: () => L.LayerId; length: number; editing: boolean
 	return {
 		inputs: (run) => [run.squadServer, UPClient.Store],
 		select: (s: any, upState: any) => {
-			const items = s.queue.layerList
+			const items = LayerQueuePrt.Sel.layerList(s)
 			return items.length === opts.length && items[0]?.layerId === opts.head() && editingQueue.select(upState) === opts.editing
 		},
 	}

@@ -3,6 +3,7 @@ import type * as SRQPrt from '@/frame-partials/switch-requests.partial'
 import type * as SquadServerFrame from '@/frames/squad-server.frame'
 import * as RSel from '@/lib/reselect'
 import { toast } from '@/lib/toast'
+import * as Zus from '@/lib/zustand'
 import * as SRQ_Msgs from '@/messages/switch-requests.messages'
 import * as SM from '@/models/squad.models'
 import * as SRQ from '@/models/switch-requests.models'
@@ -11,37 +12,31 @@ import { tr } from '@/systems/messages.client'
 
 export type Store = SRQPrt.Store
 
-export namespace Sel {
-	export function requests(store: Store) {
-		return store.switchRequests.requests
-	}
+const Slice = Zus.slice<Store>()('switchRequests')
 
-	export function requestCount(store: Store) {
-		return store.switchRequests.requests.length
-	}
+export namespace Sel {
+	export const requests = Slice.select((store) => store.switchRequests.requests)
+
+	export const requestCount = Slice.select((store) => store.switchRequests.requests.length)
 
 	export const isQueued = RSel.memoizeFactoryLru(
-		(playerId: SM.PlayerId) =>
-			(store: Store): boolean =>
-				!!SRQ.requestFor(store.switchRequests.requests, playerId),
+		(playerId: SM.PlayerId) => Slice.select((store): boolean => !!SRQ.requestFor(store.switchRequests.requests, playerId)),
 		// well above the players on a full server, one selector per player row
 		256,
 	)
 
-	export function isSwitching(playerId: SM.PlayerId): (store: Store) => boolean {
-		return (store: Store) => store.switchRequests.swapping.includes(playerId)
+	export function isSwitching(playerId: SM.PlayerId) {
+		return Slice.select((store) => store.switchRequests.swapping.includes(playerId))
 	}
 
 	export type EnrichedRequest = SRQ.SwitchRequest & { position: number; player: SM.Player | null; switching: boolean }
 
+	const QueueSlice = Zus.slice<Store & ChatPrt.Store>()('switchRequests', 'chat')
+
 	// the window's rows for one direction, in queue order, with live player identity joined in
 	export const queueForTeam = RSel.memoizeFactory((fromTeam: SM.TeamId) =>
-		RSel.createSelector(
-			[
-				(s: Store & ChatPrt.Store) => s.switchRequests.requests,
-				(s: Store & ChatPrt.Store) => s.switchRequests.swapping,
-				(s: Store & ChatPrt.Store) => ChatPrt.Sel.players(s),
-			],
+		QueueSlice.createSelector(
+			[(s) => s.switchRequests.requests, (s) => s.switchRequests.swapping, (s) => ChatPrt.Sel.players(s)],
 			(requests, swapping, players): EnrichedRequest[] =>
 				SRQ.queueFor(requests, fromTeam).map((request, index) => ({
 					...request,

@@ -4,6 +4,7 @@ import React from 'react'
 import RecommendedTutorialsDialog from '@/components/recommended-tutorials-dialog'
 import ServerDashboard from '@/components/server-dashboard'
 import ServerUnavailable from '@/components/server-unavailable'
+import * as LayerQueuePrt from '@/frame-partials/layer-queue.partial'
 import { useFrameLifecycle, useFrameTeardownOnUnmount } from '@/frames/frame-manager'
 import * as SquadServerFrame from '@/frames/squad-server.frame'
 import * as Browser from '@/lib/browser'
@@ -213,7 +214,7 @@ function ServerDashboardHost(props: { serverId: string }) {
 function useUnsavedEditsGuard(stores: SquadServerFrame.KeyProp, serverId: string) {
 	const [queueModified, requestsModified] = Zus.useStore(
 		stores.squadServer!,
-		Zus.useShallow((s) => [s.queue.isModified, s.queue.backburnerModified]),
+		Zus.useShallow((s) => [LayerQueuePrt.Sel.isModified(s), LayerQueuePrt.Sel.backburnerModified(s)]),
 	)
 	const [editingQueue] = UPClient.useEditingQueueState(serverId)
 	const [editingRequests] = UPClient.useEditingLayerRequestsState(serverId)

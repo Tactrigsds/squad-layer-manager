@@ -1,5 +1,6 @@
 import { useMutation } from '@tanstack/react-query'
 
+import * as LayerQueuePrt from '@/frame-partials/layer-queue.partial'
 import { frameManager } from '@/frames/frame-manager'
 import * as SquadServerFrame from '@/frames/squad-server.frame'
 import type * as Cleanup from '@/lib/cleanup'
@@ -31,7 +32,7 @@ export const [useLayerItemsState, layerItemsState$] = ReactRx.bind('layerQueue.l
 	const key = frameManager.ensureSetup(SquadServerFrame.frame, SquadServerFrame.createInput(serverId))
 	return Rx.combineLatest([
 		Zus.toStream(Zus.resolveReadStore(key), undefined, { fireImmediately: true }).pipe(
-			Rx.map((s) => s.queue.layerList),
+			Rx.map(LayerQueuePrt.Sel.layerList),
 			Rx.distinctUntilChanged(),
 		),
 		MatchHistoryClient.recentMatches$(serverId),

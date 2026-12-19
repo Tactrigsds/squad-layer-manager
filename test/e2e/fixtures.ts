@@ -1,6 +1,7 @@
 import { test as base, type TestInfo } from '@playwright/test'
 import fs from 'node:fs'
 
+import * as StateChecks from '@/lib/state-checks'
 import * as FB from '@/models/filter-builders.models'
 
 import { type AppFixture, createAppFixture, setCurrentTestLabel } from '../harness/app-fixture'
@@ -20,6 +21,20 @@ export const SHARED_SERVER_TIME_ZONE = 'Pacific/Chatham'
 const SHARED_POOL_FILTER = filter('shared-app-pool', 'Vanilla RAAS', FB.and([FB.eq('Gamemode', 'RAAS'), FB.eq('Collection', 'OWI')]))
 
 export const test = base.extend<{ app: AppFixture; freshApp: AppFixture; labelTelemetry: void }, { workerApp: AppFixture }>({
+	// turns on the client's state checks (src/lib/state-checks.ts) in every page of the test, and fails the test on a
+	// check that found a wrong value
+	context: async ({ context }, use) => {
+		await context.addInitScript((global) => {
+			;(globalThis as unknown as Record<string, unknown>)[global] = true
+		}, StateChecks.STATE_CHECKS_GLOBAL)
+		const failures: string[] = []
+		context.on('console', (msg) => {
+			if (msg.type() === 'error' && msg.text().startsWith(StateChecks.STALE_PREFIX)) failures.push(msg.text())
+		})
+		await use(context)
+		if (failures.length > 0) throw new Error(`client state checks failed:\n${failures.join('\n')}`)
+	},
+
 	// so that every app built during a test -- including the ones test files build themselves -- exports its
 	// telemetry under that test's name (see SLM_TEST_OTEL)
 	labelTelemetry: [

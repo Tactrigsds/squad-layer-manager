@@ -88,6 +88,7 @@ rejects a second alias for a module, and an alias that already names another mod
 | `Arr` `Obj` `Str` `Gen`          | `array-utils` `object-utils` `string-utils` `generator-utils` | free functions over a builtin                      |
 | `MapUtils` `SetUtils` `ZodUtils` | `map-utils` `set-utils` `zod-utils`                           | no good abbreviation, so none is invented          |
 | `Prom`                           | `promise-utils`                                               | promises, abort signals, mutex acquisition         |
+| `StateChecks`                    | `state-checks`                                                | development and e2e checks on client state         |
 | `Rx`                             | `rxjs`                                                        | rxjs itself, plus our own operators under `Rx.Ext` |
 | `Zus`                            | `zustand`                                                     | zustand itself, plus our store helpers             |
 | `ReactRx`                        | `react-rxjs`                                                  | react-rxjs itself, plus the first-emit guard       |
@@ -366,6 +367,50 @@ from `RSel.memoizeFactory` costs one run per item without passing through React.
 function each render, so it gets a subscription of its own and resubscribes when it changes. Query sources and
 `useStore_Susp` keep a subscription per call.
 
+#### Slices
+
+A frame composes several partials into one store, and every `set()` replaces the store's root object. A selector over
+the whole store therefore runs on every set, whichever partial made it. A slice names the top-level keys a group of
+selectors reads, so that a selection runs only when one of those keys changes:
+
+```ts
+// in the partial: typed against the store once, and spanning one key or several
+export const Slice = Zus.slice<Store>()('queue')
+
+export namespace Sel {
+	// the selector's state is typed Pick<Store, 'queue'>, so reading another key is a type error
+	export const layerList = Slice.select((store) => store.queue.rbSession.localState.list)
+	export const isModified = Slice.createSelector([mutations], ItemMut.hasMutations)
+}
+
+// a selector reading several partials names all of their keys
+const QueueSlice = Zus.slice<Store & ChatPrt.Store>()('switchRequests', 'chat')
+```
+
+A module declares every slice it builds selectors from, and names other partials' keys against their store types
+rather than importing their `Slice`. Frames and partials import each other in cycles, so another module's exports can
+still be undefined while a module loads. The same goes for another module's selectors in a module-level input array:
+wrap them in a lambda (`(s) => ChatPrt.Sel.players(s)`).
+
+`Slice.select`, `Slice.createSelector`, `Slice.createDeepSelector` and `Slice.createListSelector` attach the slice's
+keys to the selector they return. The keys describe the selector's first source. Any further sources it takes are
+watched whole. A selector without keys runs on every change to its sources. `Zus.useShallow` and
+`Zus.useDeep` keep the keys of the selector they wrap; any other wrapper drops them.
+
+Each source keeps one subscription, with its listeners indexed by key. A set compares the old and new value of each
+key that some selection reads, and notifies only the selections reading a key that changed.
+
+#### State checks
+
+`src/lib/state-checks.ts` runs checks that cost too much for production. They run in development, and in every e2e
+test, whose fixture switches them on before the app loads:
+
+- A slice selector that reads a key outside its slice throws, and logs a `[state-check]` error. The e2e fixture fails
+  the test on one.
+- `RSel.memoizeEach` recomputes every result it reuses and logs a `[state-check]` error when the two differ.
+- A selection whose selector returns a new value equal to its last one logs a `[state-stability]` warning, once per
+  selector. That is wasted renders rather than a wrong value, so it fails nothing.
+
 `Zus.toObservable(store)` converts any store into an `Observable<[state, prev]>`, which is how frames drive RxJS
 pipelines from zustand state, and how ODSM side effects react to prev/next diffs.
 
@@ -373,9 +418,26 @@ pipelines from zustand state, and how ODSM side effects react to prev/next diffs
 
 Every stateful client file exports two namespaces:
 
-- **`Sel`** holds pure selectors, memoized with `reselect`. Per-item selectors should index, not scan: one O(N) pass
-  building a `Map` plus an O(1) lookup beats each item's selector walking the list, which is O(N^2) on every change
-  and shows up in a profiler as recompute rather than re-render.
+- **`Sel`** holds pure selectors, memoized with `reselect`, and built from the partial's slice where the store is a
+  frame. Per-item selectors should index, not scan: one O(N) pass building a `Map` plus an O(1) lookup beats each
+  item's selector walking the list, which is O(N^2) on every change and shows up in a profiler as recompute rather
+  than re-render.
+
+`RSel` offers three selector creators. They differ in how a recomputed result is compared with the last one:
+
+| creator              | result kept when                       | for                                                 |
+| -------------------- | -------------------------------------- | --------------------------------------------------- |
+| `createSelector`     | never; inputs are compared instead     | results that change only when their inputs do       |
+| `createListSelector` | every element is the same by reference | arrays of state values, primitives or memoized rows |
+| `createDeepSelector` | the whole result is deeply equal       | small objects built fresh on every run              |
+
+A list of objects built per element, such as an enriched player row, keeps its elements stable through
+`RSel.memoizeEach`, keyed on the element's source object, and goes through `createListSelector`. A deep compare of a
+roster-sized list walks every row on every change. The creators memoize results on their inputs only, one entry per first input, held weakly when that input is an
+object (`RSel.anchoredMemoize`). A closed frame's entries are freed along with its state, and several open frames
+reading one selector keep an entry each. reselect's default `weakMapMemoize` holds every primitive input it has seen
+for the life of the app.
+
 - **`Actions`** holds every user-initiated operation. An action takes `stores` (a `KeyProp`) as its first argument
   and resolves the concrete store itself. Actions must not close over component state.
 

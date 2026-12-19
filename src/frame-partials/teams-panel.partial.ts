@@ -161,15 +161,14 @@ export function squadGroupKey(normedTeam: MH.NormedTeamId, squadId: number | nul
 }
 
 // reused per enriched player for the same reason as the enrichment itself (see TeamsPanelModels)
-const combinedPlayerCache = new WeakMap<TeamsPanelModels.EnrichedPlayer, CombinedPlayer>()
-
-function toCombinedPlayer(player: TeamsPanelModels.EnrichedPlayer, normedTeam: MH.NormedTeamId, displayIndex: number): CombinedPlayer {
-	const cached = combinedPlayerCache.get(player)
-	if (cached && cached.normedTeam === normedTeam && cached.displayIndex === displayIndex) return cached
-	const combined = { ...player, normedTeam, displayIndex }
-	combinedPlayerCache.set(player, combined)
-	return combined
-}
+const toCombinedPlayer = RSel.memoizeEach(
+	(player: TeamsPanelModels.EnrichedPlayer, normedTeam: MH.NormedTeamId, displayIndex: number): CombinedPlayer => ({
+		...player,
+		normedTeam,
+		displayIndex,
+	}),
+)
+const toSquadWithTeam = RSel.memoizeEach((squad: SM.UniqueSquad, normedTeam: MH.NormedTeamId): SquadWithTeam => ({ squad, normedTeam }))
 
 function digits(n: number) {
 	return String(n).length
@@ -232,45 +231,33 @@ function applyShowSelected<T extends TeamsPanelModels.EnrichedPlayer>(
 	return showSelected ? players.filter((p) => selection[SM.PlayerIds.getPlayerId(p.ids)]) : players
 }
 
+export const Slice = Zus.slice<Store>()('teamsPanel')
+const PanelSlice = Zus.slice<Store & Deps>()('teamsPanel', 'chat', 'playerSelection', 'showSpoilers')
+
 export namespace Sel {
-	export function searchQuery(store: Store) {
-		return store.teamsPanel.searchQuery
-	}
-	export function showSelected(store: Store) {
-		return store.teamsPanel.showSelected
-	}
-	export function adminsOnly(store: Store) {
-		return store.teamsPanel.adminsOnly
-	}
-	export function phoneTeam(store: Store) {
-		return store.teamsPanel.phoneTeam
-	}
-	export function squadsCollapsed(store: Store) {
-		return store.teamsPanel.squadsCollapsed
-	}
-	export const squadCollapse = RSel.createSelector(
+	export const searchQuery = Slice.select((store) => store.teamsPanel.searchQuery)
+	export const showSelected = Slice.select((store) => store.teamsPanel.showSelected)
+	export const adminsOnly = Slice.select((store) => store.teamsPanel.adminsOnly)
+	export const phoneTeam = Slice.select((store) => store.teamsPanel.phoneTeam)
+	export const squadsCollapsed = Slice.select((store) => store.teamsPanel.squadsCollapsed)
+	export const splitTables = Slice.select((store) => store.teamsPanel.splitTables)
+	export const roleFilter = Slice.select((store) => store.teamsPanel.roleFilter)
+	export const groupFilter = Slice.select((store) => store.teamsPanel.groupFilter)
+
+	export const squadCollapse = PanelSlice.createSelector(
 		[squadsCollapsed, (store: Store) => store.teamsPanel.squadCollapseOverrides],
 		(base, overrides) => ({ base, overrides }),
 	)
 	export function isSquadCollapsed(collapse: { base: boolean; overrides: Record<string, boolean> }, key: string) {
 		return collapse.overrides[key] ?? collapse.base
 	}
-	export function splitTables(store: Store) {
-		return store.teamsPanel.splitTables
-	}
-	export function roleFilter(store: Store) {
-		return store.teamsPanel.roleFilter
-	}
-	export function groupFilter(store: Store) {
-		return store.teamsPanel.groupFilter
-	}
 	export function squadFilter(target: SquadFilterTarget) {
-		return (store: Store) => store.teamsPanel.squadFilters[target]
+		return Slice.select((store) => store.teamsPanel.squadFilters[target])
 	}
 	// The sort in effect. A sort by combat stats gives way to the default while spoilers are hidden, since the row
 	// order alone would give the stats away. The stored sort is kept, so showing spoilers again restores it.
 	export const sorting = RSel.memoizeFactory((target: SortingTarget) =>
-		RSel.createSelector(
+		PanelSlice.createSelector(
 			[(store: Store) => store.teamsPanel.sorting[target], (store: Pick<Deps, 'showSpoilers'>) => store.showSpoilers],
 			(sort, showSpoilers) =>
 				showSpoilers || !sort.some((s) => SPOILER_SORT_IDS.includes(s.id))
@@ -282,20 +269,20 @@ export namespace Sel {
 	)
 
 	export function statsMetric(target: SortingTarget) {
-		return (store: Store) => store.teamsPanel.statsMetric[target]
+		return Slice.select((store) => store.teamsPanel.statsMetric[target])
 	}
 
 	// squad-separator rows are only coherent while the sort keeps same-squad rows contiguous
 	export function squadGroupsEnabled(target: SortingTarget) {
-		return (store: Store & Pick<Deps, 'showSpoilers'>) => {
+		return PanelSlice.select((store) => {
 			const sort = sorting(target)(store)
 			if (sort[0]?.id === 'squadStats') return true
 			return target === 'teams' ? sort[0]?.id === 'squad' : sort[0]?.id === 'faction' && sort[1]?.id === 'squad'
-		}
+		})
 	}
 
 	// whether everything Actions.reset clears is already at its initial value
-	export function isReset(store: Store) {
+	export const isReset = Slice.select((store) => {
 		const p = store.teamsPanel
 		return (
 			p.searchQuery === '' &&
@@ -308,42 +295,42 @@ export namespace Sel {
 			sortingEquals(p.sorting.teams, DEFAULT_TEAM_SORTING) &&
 			sortingEquals(p.sorting.combined, DEFAULT_COMBINED_SORTING)
 		)
-	}
+	})
 
 	// the column-header filter values as one stable object, so a table reads them in a single subscription
 	export const columnFilters = RSel.memoizeFactory((target: SquadFilterTarget) =>
-		RSel.createSelector([roleFilter, groupFilter, squadFilter(target)], (role, group, squad) => ({ role, group, squad })),
+		PanelSlice.createSelector([roleFilter, groupFilter, squadFilter(target)], (role, group, squad) => ({ role, group, squad })),
 	)
 
 	// what the panel header reads, likewise as one subscription
-	export const headerState = RSel.createSelector(
+	export const headerState = PanelSlice.createSelector(
 		[showSelected, adminsOnly, (store: Store & Pick<Deps, 'showSpoilers'>) => store.showSpoilers, roleFilter],
 		(showSelected, adminsOnly, showSpoilers, roleFilter) => ({ showSelected, adminsOnly, showSpoilers, roleFilter }),
 	)
 
 	// filter options are drawn from both teams so the shared role/group filters offer every value. Deep, because
 	// the roster changes on every kill and the group colors and table meta built from these must not.
-	export const availableRoles = RSel.createDeepSelector(
+	export const availableRoles = PanelSlice.createListSelector(
 		[(...args: Inputs) => TeamsPanelModels.Sel.allEnrichedPlayers(...args)],
 		(players) => [...new Set(players.map((p) => p.roleName).filter((r) => r !== ''))].sort(),
 	)
-	export const availableGroups = RSel.createDeepSelector(
+	export const availableGroups = PanelSlice.createListSelector(
 		[(...args: Inputs) => TeamsPanelModels.Sel.allEnrichedPlayers(...args)],
 		(players) => [...new Set(players.map((p) => p.group).filter((g): g is string => g != null))].sort(),
 	)
 
-	export const filterOptions = RSel.createSelector([availableRoles, availableGroups], (roles, groups) => ({ roles, groups }))
+	export const filterOptions = PanelSlice.createSelector([availableRoles, availableGroups], (roles, groups) => ({ roles, groups }))
 
 	// squad creator eos ids resolved to display names, for the squad group-header rows. Both variants share one map:
 	// a squad's creator is always on its own team, so the extra entries are never looked up.
-	export const playerNamesById = RSel.createDeepSelector(
+	export const playerNamesById = PanelSlice.createDeepSelector(
 		[ChatPrt.Sel.players],
 		(players) => new Map(players.map((p) => [SM.PlayerIds.getPlayerId(p.ids), p.ids.usernameNoTag ?? p.ids.username ?? ''])),
 	)
 
 	// Squad sizes off the unfiltered roster: counting the rows a squad-group header covers would report what the
 	// active filters left of the squad rather than the squad.
-	export const squadSizes = RSel.createSelector(
+	export const squadSizes = PanelSlice.createSelector(
 		[
 			(...[store, currentMatch]: RosterInputs) => ChatPrt.Sel.playersForTeam('A')(store, currentMatch),
 			(...[store, currentMatch]: RosterInputs) => ChatPrt.Sel.playersForTeam('B')(store, currentMatch),
@@ -365,7 +352,7 @@ export namespace Sel {
 
 	// Each squad's summed K/W/D, by squadGroupKey, off its current members on the unfiltered roster. Players who left
 	// the squad take their stats with them. Squadless players have no entry.
-	export const squadScores = RSel.createSelector(
+	export const squadScores = PanelSlice.createSelector(
 		[
 			(...[store, currentMatch]: RosterInputs) => ChatPrt.Sel.playersForTeam('A')(store, currentMatch),
 			(...[store, currentMatch]: RosterInputs) => ChatPrt.Sel.playersForTeam('B')(store, currentMatch),
@@ -393,17 +380,17 @@ export namespace Sel {
 		},
 	)
 
-	export const squadsWithTeam = RSel.createDeepSelector(
+	export const squadsWithTeam = PanelSlice.createListSelector(
 		[
 			(...[store, currentMatch]: CombinedInputs) => ChatPrt.Sel.squadsForTeam('A')(store, currentMatch),
 			(...[store, currentMatch]: CombinedInputs) => ChatPrt.Sel.squadsForTeam('B')(store, currentMatch),
 			teamOrder,
 		],
 		(squadsA, squadsB, order): SquadWithTeam[] =>
-			order.flatMap((normedTeam) => (normedTeam === 'A' ? squadsA : squadsB).map((squad) => ({ squad, normedTeam }))),
+			order.flatMap((normedTeam) => (normedTeam === 'A' ? squadsA : squadsB).map((squad) => toSquadWithTeam(squad, normedTeam))),
 	)
 
-	const combinedPlayers = RSel.createDeepSelector(
+	const combinedPlayers = PanelSlice.createListSelector(
 		[enrichedForTeam('A'), enrichedForTeam('B'), teamOrder],
 		(playersA, playersB, order): CombinedPlayer[] =>
 			order.flatMap((normedTeam, displayIndex) =>
@@ -414,7 +401,7 @@ export namespace Sel {
 	// Search + role/group/squad/admin filters. Kept separate from the "show selected" pass below so a moving
 	// selection (drag-select writes one entry per row the cursor crosses) does not re-run the whole chain.
 	const filteredTeamPlayers = RSel.memoizeFactory((teamId: MH.NormedTeamId) =>
-		RSel.createSelector(
+		PanelSlice.createSelector(
 			[
 				(...args: Inputs) => TeamsPanelModels.Sel.playersForTeam(teamId)(...args),
 				(...[store]: Inputs) => store.teamsPanel.searchQuery,
@@ -429,7 +416,7 @@ export namespace Sel {
 	)
 
 	export const displayedTeamPlayers = RSel.memoizeFactory((teamId: MH.NormedTeamId) =>
-		RSel.createSelector(
+		PanelSlice.createSelector(
 			[
 				filteredTeamPlayers(teamId),
 				(...[store]: Inputs) => store.teamsPanel.showSelected,
@@ -439,7 +426,7 @@ export namespace Sel {
 		),
 	)
 
-	const filteredCombinedPlayers = RSel.createSelector(
+	const filteredCombinedPlayers = PanelSlice.createSelector(
 		[
 			combinedPlayers,
 			(...[store]: CombinedInputs) => store.teamsPanel.searchQuery,
@@ -461,7 +448,7 @@ export namespace Sel {
 			),
 	)
 
-	export const displayedCombinedPlayers = RSel.createSelector(
+	export const displayedCombinedPlayers = PanelSlice.createSelector(
 		[
 			filteredCombinedPlayers,
 			(...[store]: CombinedInputs) => store.teamsPanel.showSelected,

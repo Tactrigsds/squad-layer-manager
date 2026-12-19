@@ -43,7 +43,7 @@ DraggableWindowStore.getState().registerDefinition<PoolConfigWindowProps, unknow
 // and a server pointed at a ruleset whose rules failed to save would apply rules nobody chose.
 async function saveAll(stores: ServerSettingsPrt.KeyProp & RepeatRulesetEditorFrame.KeyProp) {
 	if (!(await RepeatRulesetEditorFrame.Actions.save(stores))) return
-	if (Zus.getState(stores.settings).settings.modified) await ServerSettingsPrt.Actions.save(stores)
+	if (ServerSettingsPrt.Sel.modified(Zus.getState(stores.settings))) await ServerSettingsPrt.Actions.save(stores)
 }
 
 function PoolConfigWindow(props: PoolConfigWindowProps) {
@@ -65,7 +65,7 @@ function PoolConfigWindow(props: PoolConfigWindowProps) {
 
 	const [serverSettingsChanged, serverSettingsSaving, validationErrors] = Zus.useStore(
 		stores.squadServer!,
-		Zus.useShallow((s) => [s.settings.modified, s.settings.saving, s.settings.validationErrors]),
+		Zus.useShallow((s) => [ServerSettingsPrt.Sel.modified(s), s.settings.saving, ServerSettingsPrt.Sel.validationErrors(s)]),
 	)
 	const settingsKey = stores.squadServer!
 	const repeatRulesetEditorInput = React.useMemo(
@@ -75,7 +75,7 @@ function PoolConfigWindow(props: PoolConfigWindowProps) {
 	const repeatRulesetEditor = useFrameLifecycle(RepeatRulesetEditorFrame.frame, { input: repeatRulesetEditorInput })
 	const [rulesChanged, rulesSaving] = Zus.useStore(
 		repeatRulesetEditor,
-		Zus.useShallow((s) => [s.modified, s.saving]),
+		Zus.useShallow((s) => [RepeatRulesetEditorFrame.Sel.modified(s), s.saving]),
 	)
 	const settingsChanged = serverSettingsChanged || rulesChanged
 	const saving = serverSettingsSaving || rulesSaving

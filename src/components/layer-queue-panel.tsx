@@ -61,7 +61,7 @@ function ValidationWarningsDisplay(props: {
 	stores: SquadServerFrame.KeyProp
 }) {
 	const constraints = LayerQueriesClient.useLayerItemStatusConstraints(props.stores.squadServer)
-	const layerList = Zus.useStore(props.stores.squadServer!, (s) => s.queue.layerList)
+	const layerList = Zus.useStore(props.stores.squadServer!, LayerQueuePrt.Sel.layerList)
 	const itemsState = LayerQueueClient.useLayerItemsState(props.stores.squadServer!.serverId)
 	const filters = FilterEntityClient.useFilterEntities()
 	if (!props.showWarnings || !props.warnings || props.warnings.length === 0) return null
@@ -266,7 +266,7 @@ function QueueControlPanel(props: QueueControlPanelProps) {
 			setForceSave(false)
 			setShowWarnings(false)
 			const editorCount = Zus.getState(UPClient.Store).editors.size
-			const isModified = Zus.getState(props.stores.squadServer!).queue.isModified
+			const isModified = LayerQueuePrt.Sel.isModified(Zus.getState(props.stores.squadServer!))
 
 			if (isModified && (editorCount === 0 || forceSave)) {
 				await LayerQueuePrt.Actions.dispatch({ queue: props.stores.squadServer! }, { op: 'save', force: forceSave })
@@ -276,14 +276,14 @@ function QueueControlPanel(props: QueueControlPanelProps) {
 
 	const [isModified, committing] = Zus.useStore(
 		props.stores.squadServer!,
-		Zus.useShallow((s) => [s.queue.isModified, s.queue.committing]),
+		Zus.useShallow((s) => [LayerQueuePrt.Sel.isModified(s), LayerQueuePrt.Sel.committing(s)]),
 	)
 	const startEditingDenied = RbacClient.usePermsCheck(RBAC.perm('queue:write', { serverId: props.stores.squadServer!.serverId }))
 
 	function clear() {
 		const state = Zus.getState(props.stores.squadServer!)
 		// we don't have to include children here
-		const itemIds = state.queue.layerList.map((item) => item.itemId)
+		const itemIds = LayerQueuePrt.Sel.layerList(state).map((item) => item.itemId)
 		void LayerQueuePrt.Actions.dispatch({ queue: props.stores.squadServer! }, { op: 'clear', itemIds }, { undoToast: true })
 	}
 
