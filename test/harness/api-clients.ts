@@ -1,3 +1,4 @@
+import { ListToolsResultSchema } from '@modelcontextprotocol/sdk/types.js'
 import * as http from 'node:http'
 
 import * as AR from '@/app-routes'
@@ -9,6 +10,19 @@ export type McpToolResult = { status: number; isError: boolean; body: any }
 // One tools/call against the app's MCP endpoint, as a client holding `token` makes it. A refused token answers with
 // an http status and no JSON-RPC result.
 export async function mcpCall(app: AppFixture, token: string, tool: string, args: Record<string, unknown> = {}): Promise<McpToolResult> {
+	const { status, json } = await mcpRequest(app, token, 'tools/call', { name: tool, arguments: args })
+	if (!json.result) return { status, isError: true, body: json }
+	return { status, isError: json.result.isError === true, body: JSON.parse(json.result.content[0].text) }
+}
+
+// tools/list, parsed by the MCP SDK's client schema, which rejects the whole list when one tool breaks it
+export async function mcpListTools(app: AppFixture, token: string) {
+	const { status, json } = await mcpRequest(app, token, 'tools/list', {})
+	if (!json.result) throw new Error(`tools/list answered ${status}: ${JSON.stringify(json)}`)
+	return ListToolsResultSchema.parse(json.result).tools
+}
+
+async function mcpRequest(app: AppFixture, token: string, method: string, params: Record<string, unknown>) {
 	const res = await fetch(`${app.appUrl}${AR.route('/mcp')}`, {
 		method: 'POST',
 		headers: {
@@ -16,11 +30,9 @@ export async function mcpCall(app: AppFixture, token: string, tool: string, args
 			'content-type': 'application/json',
 			accept: 'application/json, text/event-stream',
 		},
-		body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: tool, arguments: args } }),
+		body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
 	})
-	const json = (await res.json()) as any
-	if (!json.result) return { status: res.status, isError: true, body: json }
-	return { status: res.status, isError: json.result.isError === true, body: JSON.parse(json.result.content[0].text) }
+	return { status: res.status, json: (await res.json()) as any }
 }
 
 export type RestResponse = { status: number; headers: Headers; body: any }
