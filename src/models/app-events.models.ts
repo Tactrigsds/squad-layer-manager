@@ -466,11 +466,20 @@ export type UserAccountChanged = z.infer<typeof UserAccountChangedSchema>
 // a user creating or revoking one of their own access tokens. Names the token by its name and display prefix, never
 // any of its secret
 export const ApiTokenChangedSchema = event('SLM_API_TOKEN_CHANGED', {
-	action: z.enum(['created', 'revoked']),
+	action: z.enum(['created', 'access-changed', 'revoked']),
 	name: z.string(),
 	displayPrefix: z.string(),
 })
 export type ApiTokenChanged = z.infer<typeof ApiTokenChangedSchema>
+
+// a user authorizing an OAuth client, or the authorization being revoked. Names the grant by its client's name and
+// the display prefix its access tokens begin with, never any of their secret
+export const OauthGrantChangedSchema = event('SLM_OAUTH_GRANT_CHANGED', {
+	action: z.enum(['authorized', 'access-changed', 'revoked']),
+	clientName: z.string(),
+	displayPrefix: z.string(),
+})
+export type OauthGrantChanged = z.infer<typeof OauthGrantChangedSchema>
 
 export const PlayerFlagsUpdatedSchema = event('SLM_PLAYER_FLAGS_UPDATED', {
 	playerId: SM.PlayerIdSchema,
@@ -701,6 +710,7 @@ export const AppEventSchema = z.discriminatedUnion('type', [
 	RotationContributorChangedSchema,
 	UserAccountChangedSchema,
 	ApiTokenChangedSchema,
+	OauthGrantChangedSchema,
 	PlayerFlagsUpdatedSchema,
 	PlayerNoteAddedSchema,
 	AppStartedSchema,
@@ -824,6 +834,7 @@ export const APP_EVENT_META = {
 	SLM_ROTATION_CONTRIBUTOR_CHANGED: EM.meta<RotationContributorChanged>(),
 	SLM_USER_ACCOUNT_CHANGED: EM.meta<UserAccountChanged>(),
 	SLM_API_TOKEN_CHANGED: EM.meta<ApiTokenChanged>(),
+	SLM_OAUTH_GRANT_CHANGED: EM.meta<OauthGrantChanged>(),
 	SLM_APP_STARTED: EM.meta<AppStarted>(),
 	SLM_APP_RESTARTED: EM.meta<AppRestarted>(),
 	SLM_ANNOUNCEMENT_SENT: EM.meta<AnnouncementSent>(),

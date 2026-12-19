@@ -69,6 +69,11 @@ export const PROCEDURE_EXPOSURE = {
 	'apiTokens.list': Expose.no('token management stays in the web app'),
 	'apiTokens.create': Expose.no('token management stays in the web app'),
 	'apiTokens.revoke': Expose.no('token management stays in the web app'),
+	'apiTokens.revokeGrant': Expose.no('token management stays in the web app'),
+	'apiTokens.updateAccess': Expose.no('token management stays in the web app'),
+	'oauth.describeRequest': Expose.no('a token may not authorize another client'),
+	'oauth.approve': Expose.no('a token may not authorize another client'),
+	'oauth.deny': Expose.no('a token may not authorize another client'),
 
 	// ---- servers and live state
 	'squadServer.watchLoadedServers': { description: 'The game servers SLM manages that the caller can see.', name: 'list_servers' },

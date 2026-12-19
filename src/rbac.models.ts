@@ -526,6 +526,39 @@ export function tryDenyPermissions(perms: Permission[], input: ReqInput, scoped:
 	return permissionDenied(req.kind === 'any' ? 'any' : 'all', failures)
 }
 
+// The permissions a token may use: those of its user that the token's grant names, with every server-scoped
+// permission limited to the grant's servers. A grant on all servers becomes one grant per named server, skipping
+// scoped servers, which an all-servers grant does not reach (see serverIdMatches). `site:authorized` is kept, since
+// every call needs it.
+export function narrowToGrant<P extends Permission>(
+	perms: P[],
+	grant: { permissions: PermissionType[] | null; serverIds: string[] | null },
+	scoped: ReadonlySet<string>,
+): P[] {
+	const types = grant.permissions && new Set<PermissionType>(grant.permissions)
+	const out: P[] = []
+	for (const perm of perms) {
+		if (perm.type === 'site:authorized') {
+			out.push(perm)
+			continue
+		}
+		if (types && !types.has(perm.type)) continue
+		const args = perm.args as { serverId?: string | null } | undefined
+		if (!grant.serverIds || !args || !('serverId' in args)) {
+			out.push(perm)
+			continue
+		}
+		if (args.serverId === null) {
+			for (const serverId of grant.serverIds) {
+				if (!scoped.has(serverId)) out.push({ ...perm, args: { ...args, serverId } })
+			}
+		} else if (grant.serverIds.includes(args.serverId!)) {
+			out.push(perm)
+		}
+	}
+	return out
+}
+
 export function tryDenyPermissionsForRbacUser(
 	user: UserWithRbac,
 	req: ReqInput,

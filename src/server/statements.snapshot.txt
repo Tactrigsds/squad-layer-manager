@@ -37,17 +37,47 @@ admin-incidents:timelinePage(true)
 admin-incidents:updateIncident
   update "adminIncidents" set "endTime" = ?, "actionCount" = ?, "reasons" = ?, "actorUserIds" = ?, "actorPlayerIds" = ?, "actorPluginIds" = ?, "appEventIds" = ? where "adminIncidents"."id" = ?
 
+api-tokens:clientName
+  select "name" from "oauthClients" where "oauthClients"."id" = ?
+
+api-tokens:deleteGrant
+  delete from "oauthGrants" where "oauthGrants"."id" = ? returning "id", "userId", "clientId"
+
+api-tokens:deleteOwnedGrant
+  delete from "oauthGrants" where ("oauthGrants"."id" = ? and "oauthGrants"."userId" = ?) returning "id", "clientId"
+
 api-tokens:deleteOwnedToken
   delete from "apiTokens" where ("apiTokens"."id" = ? and "apiTokens"."userId" = ?) returning "id", "name"
 
+api-tokens:grantById
+  select "oauthGrants"."userId", "oauthGrants"."clientId", "oauthClients"."name", "oauthGrants"."grant", "oauthGrants"."accessHash", "oauthGrants"."accessExpiresAt", "oauthGrants"."refreshHash", "oauthGrants"."refreshExpiresAt", "oauthGrants"."lastUsedAt" from "oauthGrants" inner join "oauthClients" on "oauthClients"."id" = "oauthGrants"."clientId" where "oauthGrants"."id" = ?
+
+api-tokens:grantsOfUser
+  select "oauthGrants"."id", "oauthClients"."name", "oauthGrants"."grant", "oauthGrants"."createdAt", "oauthGrants"."lastUsedAt", "oauthGrants"."refreshExpiresAt" from "oauthGrants" inner join "oauthClients" on "oauthClients"."id" = "oauthGrants"."clientId" where "oauthGrants"."userId" = ? order by "oauthGrants"."createdAt" desc
+
+api-tokens:insertGrant
+  insert into "oauthGrants" ("id", "userId", "clientId", "grant", "accessHash", "accessExpiresAt", "refreshHash", "refreshExpiresAt", "createdAt", "lastUsedAt") values (?, ?, ?, ?, ?, ?, ?, ?, ?, null)
+
 api-tokens:insertToken
-  insert into "apiTokens" ("id", "userId", "name", "secretHash", "createdAt", "lastUsedAt") values (?, ?, ?, ?, ?, null)
+  insert into "apiTokens" ("id", "userId", "name", "secretHash", "grant", "createdAt", "lastUsedAt") values (?, ?, ?, ?, ?, ?, null)
+
+api-tokens:rotateGrant
+  update "oauthGrants" set "accessHash" = ?, "accessExpiresAt" = ?, "refreshHash" = ?, "refreshExpiresAt" = ? where ("oauthGrants"."id" = ? and "oauthGrants"."refreshHash" = ?)
+
+api-tokens:setOwnedGrantGrant
+  update "oauthGrants" set "grant" = ? where ("oauthGrants"."id" = ? and "oauthGrants"."userId" = ?) returning "clientId"
+
+api-tokens:setOwnedTokenGrant
+  update "apiTokens" set "grant" = ? where ("apiTokens"."id" = ? and "apiTokens"."userId" = ?) returning "name"
 
 api-tokens:tokenById
-  select "userId", "secretHash", "lastUsedAt" from "apiTokens" where "apiTokens"."id" = ?
+  select "userId", "secretHash", "grant", "lastUsedAt" from "apiTokens" where "apiTokens"."id" = ?
 
 api-tokens:tokensOfUser
-  select "id", "name", "createdAt", "lastUsedAt" from "apiTokens" where "apiTokens"."userId" = ? order by "apiTokens"."createdAt" desc
+  select "id", "name", "grant", "createdAt", "lastUsedAt" from "apiTokens" where "apiTokens"."userId" = ? order by "apiTokens"."createdAt" desc
+
+api-tokens:touchGrant
+  update "oauthGrants" set "lastUsedAt" = ? where "oauthGrants"."id" = ?
 
 api-tokens:touchToken
   update "apiTokens" set "lastUsedAt" = ? where "apiTokens"."id" = ?
@@ -375,6 +405,18 @@ match-tallies-shared:pendingMatches
 
 match-tallies:setCombatStats
   update "matchHistory" set "team1Kills" = ?, "team1Wounds" = ?, "team1Deaths" = ?, "team2Kills" = ?, "team2Wounds" = ?, "team2Deaths" = ? where "matchHistory"."id" = ?
+
+oauth:clientById
+  select "id", "name", "redirectUris", "createdAt" from "oauthClients" where "oauthClients"."id" = ?
+
+oauth:countUnusedClients
+  select count(*) from "oauthClients" where ("oauthClients"."createdAt" >= ? and not exists (select "id" from "oauthGrants" where "oauthGrants"."clientId" = "oauthClients"."id"))
+
+oauth:deleteUnusedClients
+  delete from "oauthClients" where ("oauthClients"."createdAt" < ? and not exists (select "id" from "oauthGrants" where "oauthGrants"."clientId" = "oauthClients"."id"))
+
+oauth:insertClient
+  insert into "oauthClients" ("id", "name", "redirectUris", "createdAt") values (?, ?, ?, ?)
 
 persistedCache:deleteRowsUpdatedBefore
   delete from "persistedCache" where "persistedCache"."updatedAt" < ?

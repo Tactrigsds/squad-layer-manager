@@ -42,6 +42,8 @@ export const PAGE_ACCESS = {
 	'/_app/rotations/$rotationId': Access.PUBLIC,
 	'/_app/rotations/new': Access.req(Req.perm('rotations:create')),
 	'/_app/servers/': Access.PUBLIC,
+	// what the consent page lets an app do is bounded by the user's own permissions
+	'/_app/oauth/authorize': Access.PUBLIC,
 } satisfies { [K in RouteId]: RBAC.Access<any> }
 
 type Entries = typeof PAGE_ACCESS

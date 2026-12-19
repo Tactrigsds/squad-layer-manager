@@ -1,6 +1,7 @@
 // see settings.messages.tsx on why a messages module with a react target keeps React in scope
 import * as React from 'react'
 
+import { assertNever } from '@/lib/type-guards'
 import * as ZodUtils from '@/lib/zod-utils'
 import * as I18n from '@/messages/i18n'
 import type * as AMS from '@/models/admin-message-shorthands.models'
@@ -684,8 +685,32 @@ export function describeAppEvent(e: AppEvents.AppEvent, playerName?: (id: SM.Pla
 			if (e.nickname === undefined) return 'updated their nickname'
 			return e.nickname === null ? 'cleared their nickname' : `set their nickname to "${e.nickname}"`
 		}
-		case 'SLM_API_TOKEN_CHANGED':
-			return e.action === 'created' ? `created the access token "${e.name}"` : `revoked the access token "${e.name}"`
+		case 'SLM_API_TOKEN_CHANGED': {
+			const tokenAction = e.action
+			switch (tokenAction) {
+				case 'created':
+					return `created the access token "${e.name}"`
+				case 'access-changed':
+					return `changed the access of the token "${e.name}"`
+				case 'revoked':
+					return `revoked the access token "${e.name}"`
+				default:
+					return assertNever(tokenAction)
+			}
+		}
+		case 'SLM_OAUTH_GRANT_CHANGED': {
+			const grantAction = e.action
+			switch (grantAction) {
+				case 'authorized':
+					return `connected "${e.clientName}" over OAuth`
+				case 'access-changed':
+					return `changed the access of "${e.clientName}"`
+				case 'revoked':
+					return `disconnected "${e.clientName}"`
+				default:
+					return assertNever(grantAction)
+			}
+		}
 		case 'SLM_PLAYER_FLAGS_UPDATED': {
 			const describe = (sign: string) => (f: { name: string; reason?: string }) => `${sign}${f.name}${f.reason ? ` (${f.reason})` : ''}`
 			const changes = [...e.added.map(describe('+')), ...e.removed.map(describe('−'))].join(', ')

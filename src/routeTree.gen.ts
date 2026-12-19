@@ -20,6 +20,7 @@ import { Route as AppTutorialsRouteImport } from './routes/_app/tutorials'
 import { Route as AppFiltersIndexRouteImport } from './routes/_app/filters/index'
 import { Route as AppFiltersFilterIdRouteImport } from './routes/_app/filters/$filterId'
 import { Route as AppFiltersNewRouteImport } from './routes/_app/filters/new'
+import { Route as AppOauthAuthorizeRouteImport } from './routes/_app/oauth/authorize'
 import { Route as AppRotationsIndexRouteImport } from './routes/_app/rotations/index'
 import { Route as AppRotationsRotationIdRouteImport } from './routes/_app/rotations/$rotationId'
 import { Route as AppRotationsNewRouteImport } from './routes/_app/rotations/new'
@@ -80,6 +81,11 @@ const AppFiltersNewRoute = AppFiltersNewRouteImport.update({
   path: '/filters/new',
   getParentRoute: () => AppRouteRoute,
 } as any)
+const AppOauthAuthorizeRoute = AppOauthAuthorizeRouteImport.update({
+  id: '/oauth/authorize',
+  path: '/oauth/authorize',
+  getParentRoute: () => AppRouteRoute,
+} as any)
 const AppRotationsIndexRoute = AppRotationsIndexRouteImport.update({
   id: '/rotations/',
   path: '/rotations/',
@@ -116,6 +122,7 @@ export interface FileRoutesByFullPath {
   '/tutorials': typeof AppTutorialsRoute
   '/filters/$filterId': typeof AppFiltersFilterIdRoute
   '/filters/new': typeof AppFiltersNewRoute
+  '/oauth/authorize': typeof AppOauthAuthorizeRoute
   '/rotations/$rotationId': typeof AppRotationsRotationIdRoute
   '/rotations/new': typeof AppRotationsNewRoute
   '/servers/$serverId': typeof AppServersServerIdRoute
@@ -133,6 +140,7 @@ export interface FileRoutesByTo {
   '/tutorials': typeof AppTutorialsRoute
   '/filters/$filterId': typeof AppFiltersFilterIdRoute
   '/filters/new': typeof AppFiltersNewRoute
+  '/oauth/authorize': typeof AppOauthAuthorizeRoute
   '/rotations/$rotationId': typeof AppRotationsRotationIdRoute
   '/rotations/new': typeof AppRotationsNewRoute
   '/servers/$serverId': typeof AppServersServerIdRoute
@@ -152,6 +160,7 @@ export interface FileRoutesById {
   '/_app/tutorials': typeof AppTutorialsRoute
   '/_app/filters/$filterId': typeof AppFiltersFilterIdRoute
   '/_app/filters/new': typeof AppFiltersNewRoute
+  '/_app/oauth/authorize': typeof AppOauthAuthorizeRoute
   '/_app/rotations/$rotationId': typeof AppRotationsRotationIdRoute
   '/_app/rotations/new': typeof AppRotationsNewRoute
   '/_app/servers/$serverId': typeof AppServersServerIdRoute
@@ -171,6 +180,7 @@ export interface FileRouteTypes {
     | '/tutorials'
     | '/filters/$filterId'
     | '/filters/new'
+    | '/oauth/authorize'
     | '/rotations/$rotationId'
     | '/rotations/new'
     | '/servers/$serverId'
@@ -188,6 +198,7 @@ export interface FileRouteTypes {
     | '/tutorials'
     | '/filters/$filterId'
     | '/filters/new'
+    | '/oauth/authorize'
     | '/rotations/$rotationId'
     | '/rotations/new'
     | '/servers/$serverId'
@@ -206,6 +217,7 @@ export interface FileRouteTypes {
     | '/_app/tutorials'
     | '/_app/filters/$filterId'
     | '/_app/filters/new'
+    | '/_app/oauth/authorize'
     | '/_app/rotations/$rotationId'
     | '/_app/rotations/new'
     | '/_app/servers/$serverId'
@@ -298,6 +310,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppFiltersNewRouteImport
       parentRoute: typeof AppRouteRoute
     }
+    '/_app/oauth/authorize': {
+      id: '/_app/oauth/authorize'
+      path: '/oauth/authorize'
+      fullPath: '/oauth/authorize'
+      preLoaderRoute: typeof AppOauthAuthorizeRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
     '/_app/rotations/': {
       id: '/_app/rotations/'
       path: '/rotations'
@@ -345,6 +364,7 @@ interface AppRouteRouteChildren {
   AppTutorialsRoute: typeof AppTutorialsRoute
   AppFiltersFilterIdRoute: typeof AppFiltersFilterIdRoute
   AppFiltersNewRoute: typeof AppFiltersNewRoute
+  AppOauthAuthorizeRoute: typeof AppOauthAuthorizeRoute
   AppRotationsRotationIdRoute: typeof AppRotationsRotationIdRoute
   AppRotationsNewRoute: typeof AppRotationsNewRoute
   AppServersServerIdRoute: typeof AppServersServerIdRoute
@@ -362,6 +382,7 @@ const AppRouteRouteChildren: AppRouteRouteChildren = {
   AppTutorialsRoute: AppTutorialsRoute,
   AppFiltersFilterIdRoute: AppFiltersFilterIdRoute,
   AppFiltersNewRoute: AppFiltersNewRoute,
+  AppOauthAuthorizeRoute: AppOauthAuthorizeRoute,
   AppRotationsRotationIdRoute: AppRotationsRotationIdRoute,
   AppRotationsNewRoute: AppRotationsNewRoute,
   AppServersServerIdRoute: AppServersServerIdRoute,

@@ -57,6 +57,8 @@ const FILTER_NODE_PROBLEM = {
 }
 
 const PAYLOADS: Partial<Record<AppEventType, Record<string, unknown>>> = {
+	SLM_API_TOKEN_CHANGED: { action: 'access-changed', name: 'deploy script', displayPrefix: 'slm_pat_abcd1234' },
+	SLM_OAUTH_GRANT_CHANGED: { action: 'access-changed', clientName: 'Claude Code', displayPrefix: 'slm_oat_abcd1234' },
 	SLM_PLAYER_WARNED: { message: 'stop that', targets: ['eos1'] },
 	SLM_SQUAD_DISBANDED: { teamId: 1, squadId: 1, squadName: 'Squad 1', members: ['eos1'] },
 	SLM_PLAYER_REMOVED_FROM_SQUAD: { targets: ['eos1'] },

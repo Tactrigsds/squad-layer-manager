@@ -403,3 +403,36 @@ describe('scoped servers', () => {
 		expect(RBAC.maxTimeoutDurationMs([wildcard], 'tut', scoped)).toBeUndefined()
 	})
 })
+
+describe('narrowToGrant', () => {
+	const scoped = new Set(['sandbox'])
+	const perms = [
+		RBAC.perm('site:authorized'),
+		RBAC.perm('history:query'),
+		RBAC.perm('queue:write', { serverId: null }),
+		RBAC.perm('squad-server:view', { serverId: 'sandbox' }),
+		timeoutPerm(60_000),
+	]
+
+	it('keeps site:authorized and only the named permission types', () => {
+		const narrowed = RBAC.narrowToGrant(perms, { permissions: ['history:query'], serverIds: null }, scoped)
+		expect(narrowed.map((p) => p.type)).toEqual(['site:authorized', 'history:query'])
+	})
+
+	it('splits an all-servers grant into the named servers, never reaching a scoped one', () => {
+		const narrowed = RBAC.narrowToGrant(perms, { permissions: null, serverIds: ['s1', 'sandbox'] }, scoped)
+		expect(RBAC.tryDenyPermissions(narrowed, RBAC.perm('queue:write', { serverId: 's1' }), scoped)).toBeNull()
+		expect(RBAC.tryDenyPermissions(narrowed, RBAC.perm('queue:write', { serverId: 's2' }), scoped)).not.toBeNull()
+		expect(RBAC.tryDenyPermissions(narrowed, RBAC.perm('queue:write', { serverId: 'sandbox' }), scoped)).not.toBeNull()
+		expect(RBAC.tryDenyPermissions(narrowed, RBAC.perm('queue:write', { serverId: null }), scoped)).not.toBeNull()
+		// a grant naming the scoped server keeps what the user holds on it
+		expect(RBAC.canViewServer(narrowed, 'sandbox', scoped)).toBe(true)
+		expect(RBAC.maxTimeoutDurationMs(narrowed, 's1', scoped)).toBe(60_000)
+		expect(RBAC.maxTimeoutDurationMs(narrowed, 's2', scoped)).toBeUndefined()
+	})
+
+	it('leaves permissions that act on no server alone', () => {
+		const narrowed = RBAC.narrowToGrant(perms, { permissions: null, serverIds: ['s1'] }, scoped)
+		expect(RBAC.tryDenyPermissions(narrowed, RBAC.perm('history:query'), scoped)).toBeNull()
+	})
+})

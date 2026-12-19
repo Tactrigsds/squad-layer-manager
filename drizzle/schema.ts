@@ -16,6 +16,9 @@ const bigintText = customType<{ data: bigint; driverData: string }>({
 
 const timestamp = (name: string) => integer(name, { mode: 'timestamp_ms' })
 const json = (name: string) => text(name, { mode: 'json' })
+
+// AT.Grant, restated: the schema imports no models
+type ApiGrant = { readOnly: boolean; permissions: string[] | null; serverIds: string[] | null }
 const boolean = (name: string) => integer(name, { mode: 'boolean' })
 
 export const matchHistory = sqliteTable(
@@ -923,11 +926,55 @@ export const apiTokens = sqliteTable(
 			.references(() => users.discordId, { onDelete: 'cascade' }),
 		name: text('name').notNull(),
 		secretHash: text('secretHash').notNull(),
+		// AT.Grant
+		grant: json('grant').$type<ApiGrant>().notNull(),
 		createdAt: timestamp('createdAt').notNull(),
 		lastUsedAt: timestamp('lastUsedAt'),
 	},
 	(table) => ({
 		userIdIndex: index('apiTokensUserIdIndex').on(table.userId),
+	}),
+)
+
+// OAuth clients registered through dynamic client registration. Public clients: they hold no secret, and prove a
+// code is theirs with PKCE.
+export const oauthClients = sqliteTable(
+	'oauthClients',
+	{
+		id: text('id').primaryKey(),
+		name: text('name').notNull(),
+		redirectUris: json('redirectUris').$type<string[]>().notNull(),
+		createdAt: timestamp('createdAt').notNull(),
+	},
+	(table) => ({
+		createdAtIndex: index('oauthClientsCreatedAtIndex').on(table.createdAt),
+	}),
+)
+
+// A user's authorization of an OAuth client. Holds the hashes of the one access token and one refresh token that are
+// current for it; refreshing replaces both.
+export const oauthGrants = sqliteTable(
+	'oauthGrants',
+	{
+		id: text('id').primaryKey(),
+		userId: bigintText('userId')
+			.notNull()
+			.references(() => users.discordId, { onDelete: 'cascade' }),
+		clientId: text('clientId')
+			.notNull()
+			.references(() => oauthClients.id, { onDelete: 'cascade' }),
+		// AT.Grant
+		grant: json('grant').$type<ApiGrant>().notNull(),
+		accessHash: text('accessHash').notNull(),
+		accessExpiresAt: timestamp('accessExpiresAt').notNull(),
+		refreshHash: text('refreshHash').notNull(),
+		refreshExpiresAt: timestamp('refreshExpiresAt').notNull(),
+		createdAt: timestamp('createdAt').notNull(),
+		lastUsedAt: timestamp('lastUsedAt'),
+	},
+	(table) => ({
+		userIdIndex: index('oauthGrantsUserIdIndex').on(table.userId),
+		clientIdIndex: index('oauthGrantsClientIdIndex').on(table.clientId),
 	}),
 )
 

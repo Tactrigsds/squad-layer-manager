@@ -17,3 +17,11 @@ export function useCreateTokenMutation() {
 export function useRevokeTokenMutation() {
 	return useMutation(RPC.orpc.apiTokens.revoke.mutationOptions({ onSuccess: invalidateMyTokens }))
 }
+
+export function useUpdateAccessMutation() {
+	return useMutation(RPC.orpc.apiTokens.updateAccess.mutationOptions({ onSuccess: invalidateMyTokens }))
+}
+
+export function useRevokeGrantMutation() {
+	return useMutation(RPC.orpc.apiTokens.revokeGrant.mutationOptions({ onSuccess: invalidateMyTokens }))
+}

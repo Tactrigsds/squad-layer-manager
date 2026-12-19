@@ -36,6 +36,7 @@ import * as MatchHistory from '@/systems/match-history.server'
 import * as MatchLayers from '@/systems/match-layers.server'
 import * as MatchTallies from '@/systems/match-tallies.server'
 import * as Metrics from '@/systems/metrics.server'
+import * as OAuth from '@/systems/oauth.server'
 import * as PersistedCache from '@/systems/persistedCache.server'
 import * as PlayerDiscordRoles from '@/systems/player-discord-roles.server'
 import * as PlayerGroups from '@/systems/player-groups.server'
@@ -129,6 +130,7 @@ await Instr.spanOp('main', { module }, async () => {
 	Teamswaps.setup()
 	Users.setup()
 	ApiTokens.setup()
+	OAuth.setup()
 	ExposedApi.setup()
 	ConsoleTextApi.setup()
 	Vote.setup()

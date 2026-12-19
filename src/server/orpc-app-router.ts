@@ -12,6 +12,7 @@ import * as History from '@/systems/history.server'
 import * as LayerQueries from '@/systems/layer-queries.server'
 import * as LayerQueue from '@/systems/layer-queue.server'
 import * as MatchHistory from '@/systems/match-history.server'
+import * as OAuth from '@/systems/oauth.server'
 import * as PluginsSys from '@/systems/plugins.server'
 import * as Rbac from '@/systems/rbac.server'
 import * as RotationEdit from '@/systems/rotation-edit.server'
@@ -60,4 +61,5 @@ export const orpcAppRouter = {
 	tutorials: Tutorials.orpcRouter,
 	changelog: Changelog.orpcRouter,
 	apiTokens: ApiTokens.router,
+	oauth: OAuth.router,
 }

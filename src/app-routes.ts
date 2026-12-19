@@ -64,6 +64,13 @@ export const routes = [
 	// authenticated by a personal access token rather than the session cookie (see exposed-api.server.ts)
 	defRoute('/mcp', [], 'custom', { authed: false }),
 	defRoute('/mcp/tools.json', [], 'custom', { authed: false }),
+	// OAuth 2.1 for the MCP server and the REST API (see oauth.server.ts). The consent page, /oauth/authorize, is a page.
+	defRoute('/.well-known/oauth-authorization-server', [], 'custom', { authed: false }),
+	defRoute('/.well-known/oauth-protected-resource', [], 'custom', { authed: false }),
+	defRoute('/.well-known/oauth-protected-resource/*', [], 'custom', { authed: false }),
+	defRoute('/oauth/register', [], 'custom', { authed: false }),
+	defRoute('/oauth/token', [], 'custom', { authed: false }),
+	defRoute('/oauth/revoke', [], 'custom', { authed: false }),
 	defRoute('/api/v1/*', [], 'custom', { authed: false }),
 
 	defRoute('/', [], 'page'),
@@ -228,6 +235,9 @@ export const COOKIE_KEY = z.enum([
 
 	// stores the session id for the user. the client always expects this cookie to be present.
 	'session-id',
+
+	// the OAuth consent page a signed-out user was sent away from, to return to once they sign in
+	'login-return-to',
 ])
 // lax keeps cookies off cross-site subresource requests and websocket handshakes, while a link followed from another
 // site still arrives signed in

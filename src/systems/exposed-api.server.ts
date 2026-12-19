@@ -9,6 +9,7 @@ import type { AnyProcedure } from '@orpc/server'
 import { createId } from '@/lib/id'
 import * as Prom from '@/lib/promise-utils'
 import { z } from '@/lib/zod'
+import * as AT from '@/models/api-tokens.models'
 import type * as CS from '@/models/context-shared.models'
 import * as PA from '@/models/procedure-access.models'
 import { Expose, PROCEDURE_EXPOSURE } from '@/models/procedure-exposure.models'
@@ -163,7 +164,8 @@ function describeReq(req: RBAC.Req): string {
 
 export type Mode = 'snapshot' | 'stream'
 
-export async function invoke(ctx: C.OrpcBase, target: Call, input: unknown, mode: Mode): Promise<unknown> {
+export async function invoke(ctx: C.OrpcBase & AT.Ctx.Grant, target: Call, input: unknown, mode: Mode): Promise<unknown> {
+	if (ctx.apiGrant?.readOnly && target.kind === 'write') return { code: 'err:read-only-token' as const }
 	const out = await call(target.procedure, input, { context: ctx, path: target.pathSegments, signal: ctx.signal })
 	if (!target.stream) return out
 	const iterator = out as AsyncIterator<unknown>
@@ -177,34 +179,44 @@ export async function invoke(ctx: C.OrpcBase, target: Call, input: unknown, mode
 }
 
 // what an API call is refused with before any procedure runs
-export type Unauthorized =
-	| { code: 'unauthorized:no-token' | 'unauthorized:malformed' | 'unauthorized:not-found' }
-	| RBAC.PermissionDeniedResponse
+export type Unauthorized = Exclude<ApiTokens.BearerAuth, { code: 'ok' }>
 
-// The context an API call runs with: the token owner's, as a websocket connection's would be, without a websocket.
-// It aborts when the request ends or the token is revoked.
-export async function authenticate(ctx: C.FastifyRequestFull): Promise<{ code: 'ok'; ctx: C.OrpcBase; tokenId: string } | Unauthorized> {
+// The context an API call runs with: the token owner's, as a websocket connection's would be, without a websocket,
+// narrowed by the token's grant. It aborts when the request ends or the token is revoked.
+export async function authenticate(
+	ctx: C.FastifyRequestFull,
+): Promise<{ code: 'ok'; ctx: C.OrpcBase & AT.Ctx.Grant; credentialId: string } | Unauthorized> {
 	const auth = await ApiTokens.authenticate(ctx, ctx.req.headers.authorization)
 	if (auth.code !== 'ok') return auth
-	const callCtx = callContext(ctx, auth.user, `api-token:${auth.tokenId}`, ApiTokens.revocationSignal(auth.tokenId))
-	return { code: 'ok', ctx: callCtx, tokenId: auth.tokenId }
+	const callCtx = callContext(ctx, auth.user, `api-token:${auth.credentialId}`, {
+		revoked: auth.revoked,
+		expiresAt: auth.expiresAt,
+		grant: auth.grant,
+	})
+	return { code: 'ok', ctx: callCtx, credentialId: auth.credentialId }
 }
 
-// `caller` names the token in logs, in the streams a call opens, and as its session
-export function callContext(ctx: C.FastifyRequestFull, user: USR.User, caller: string, revoked?: AbortSignal): C.OrpcBase {
+// `caller` names the credential in logs, in the streams a call opens, and as its session
+export function callContext(
+	ctx: C.FastifyRequestFull,
+	user: USR.User,
+	caller: string,
+	opts: { revoked?: AbortSignal; expiresAt?: Date | null; grant?: AT.Grant } = {},
+): C.OrpcBase & AT.Ctx.Grant {
 	return {
 		...ctx,
 		// never registered as a connected client
 		wsClientId: `${caller}:${createId(12)}`,
 		user,
 		sessionId: caller,
-		expiresAt: NO_EXPIRY,
+		expiresAt: opts.expiresAt ?? NO_EXPIRY,
 		layerData: 'current',
-		signal: revoked ? Prom.anySignal(ctx.signal, revoked)! : ctx.signal,
+		signal: opts.revoked ? Prom.anySignal(ctx.signal, opts.revoked)! : ctx.signal,
+		apiGrant: opts.grant && !AT.isFullGrant(opts.grant) ? opts.grant : undefined,
 	}
 }
 
-// never expires on its own: revoking the token is what ends it
+// a personal access token never expires on its own: revoking it is what ends it
 const NO_EXPIRY = new Date(8_640_000_000_000_000)
 
 // What a call came to, in the form both the MCP server and the REST API answer with. A procedure refuses by
@@ -218,7 +230,7 @@ export function outcomeOf(value: unknown): Outcome {
 }
 
 function statusOfErrCode(code: string) {
-	if (code === 'err:permission-denied') return 403
+	if (code === 'err:permission-denied' || code === 'err:read-only-token') return 403
 	if (code === 'err:not-found' || code.startsWith('err:unknown-') || code.endsWith('-not-found')) return 404
 	if (code === 'err:stale-version') return 412
 	if (code === 'err:unsaved-edits' || code.startsWith('err:conflict') || code.endsWith('-exists')) return 409
