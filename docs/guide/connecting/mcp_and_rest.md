@@ -98,6 +98,8 @@ curl -X POST https://slm.example.com/api/v1/servers/my-server/queue/items \
 
 ## Layers
 
-The queue endpoints and tools name each layer by its text, the layer followed by each team's faction and unit:
-`Gorodok_RAAS_v1:USA+CombinedArms:RGF+Armored`. Input accepts layer text everywhere. Some other responses, such as
-history and app events, name layers by a number that is valid only until SLM loads new layer data.
+Tools and endpoints name each layer by its text, the layer followed by each team's faction and unit:
+`Gorodok_RAAS_v1:USA+CombinedArms:RGF+Armored`. Input accepts layer text everywhere.
+
+The web app names layers by numbers instead. A REST request can ask for those numbers with `?layerIds=dense`. A number
+names a layer only within the layer data SLM has loaded, and changes when SLM loads new layer data.

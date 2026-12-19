@@ -35,6 +35,7 @@ export type Call = {
 	inputSchema: Record<string, unknown>
 	snapshot: (first: unknown) => unknown
 	mcp: boolean
+	layerIdKeys: ReadonlySet<string>
 }
 
 let calls: Call[] = []
@@ -88,6 +89,7 @@ function resolve(path: PA.ProcedurePath, entry: Exclude<Expose.Entry<any>, Expos
 		inputSchema: inputJsonSchema(def.inputSchema),
 		snapshot: (options.snapshot as ((first: unknown) => unknown) | undefined) ?? ((first) => first),
 		mcp: options.mcp !== false,
+		layerIdKeys: new Set(options.layerIdKeys),
 	}
 }
 
@@ -230,16 +232,4 @@ export function outcomeOfThrown(err: unknown): Outcome {
 	if (err instanceof Error && err.name === 'AbortError') return { ok: false, status: 499, body: { code: 'err:aborted' } }
 	log.error({ err }, 'an exposed procedure failed')
 	return { ok: false, status: 500, body: { code: 'err:internal' } }
-}
-
-// JSON for a procedure's output. Discord ids are bigints, and some outputs carry Maps and Sets.
-export function toJson(value: unknown, space?: number) {
-	return JSON.stringify(value, jsonReplacer, space)
-}
-
-function jsonReplacer(_key: string, value: unknown) {
-	if (typeof value === 'bigint') return value.toString()
-	if (value instanceof Map) return Object.fromEntries(value)
-	if (value instanceof Set) return [...value]
-	return value
 }

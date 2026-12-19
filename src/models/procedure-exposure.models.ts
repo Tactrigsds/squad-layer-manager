@@ -25,6 +25,9 @@ export namespace Expose {
 		snapshot?: (first: Yielded<PA.ProcedureOutput<P>>) => unknown
 		// leave the procedure out of the MCP server
 		mcp?: false
+		// output fields that hold layer ids under a name that does not say so. Fields named layerId, layerIds,
+		// <x>LayerId or <x>LayerIds are found without this (see api-json.models.ts)
+		layerIdKeys?: string[]
 	}
 
 	export type Excluded = { readonly excluded: string }
@@ -140,7 +143,7 @@ export const PROCEDURE_EXPOSURE = {
 	'serverConsole.execute': { description: 'Run an RCON command on the game server.', destructive: true },
 
 	// ---- history and matches
-	'history.query': 'Search past events, players and matches. Results come in pages.',
+	'history.query': { description: 'Search past events, players and matches. Results come in pages.', layerIdKeys: ['choices'] },
 	'history.selectionText': 'Selected history rows as text.',
 	'history.searchPlayers': 'Find players by name or id.',
 	'history.listUsers': 'SLM users who appear in history, for filtering a search by actor.',
@@ -154,7 +157,7 @@ export const PROCEDURE_EXPOSURE = {
 	},
 	'matchHistory.getMatchEvents': 'Everything that happened in one match.',
 	'matchHistory.getPopulation': 'Player counts over one match.',
-	'appEvents.list': 'The SLM activity log: actions users and SLM took.',
+	'appEvents.list': { description: 'The SLM activity log: actions users and SLM took.', layerIdKeys: ['choices'] },
 
 	// ---- player records
 	'history.playerInfo': "A player's names, sessions, standing and SLM history.",

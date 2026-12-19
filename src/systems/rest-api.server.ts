@@ -8,11 +8,15 @@
 // A response whose value carries a numeric `version` (the layer queue) gets it in a strong ETag, and If-Match on a
 // write is passed to the procedure as `expectedVersion`, which refuses a stale write with 412. Any other GET gets a
 // weak ETag hashed from the response, for If-None-Match.
+//
+// Responses name layers by layer text unless `?layerIds=dense` asks for the web app's numeric ids (see
+// api-json.models.ts).
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import * as Crypto from 'node:crypto'
 
 import * as Prom from '@/lib/promise-utils'
+import * as ApiJson from '@/models/api-json.models'
 import * as EXP from '@/models/procedure-exposure.models'
 import * as RBAC from '@/rbac.models'
 import type * as C from '@/server/context'
@@ -80,6 +84,12 @@ async function handle(route: Route, reqCtx: C.FastifyRequestFull, req: FastifyRe
 	const auth = await ExposedApi.authenticate(reqCtx)
 	if (auth.code !== 'ok') return sendUnauthorized(reply, auth)
 
+	const layerIdsParam = (req.query as Record<string, unknown>).layerIds
+	if (layerIdsParam !== undefined && layerIdsParam !== 'text' && layerIdsParam !== 'dense') {
+		return sendError(reply, 400, { code: 'err:bad-layer-ids-option', allowed: ['text', 'dense'] })
+	}
+	const output: ApiJson.Options = { layerIds: (layerIdsParam ?? 'text') as ApiJson.LayerIdForm, extraLayerIdKeys: route.call.layerIdKeys }
+
 	const props = schemaProperties(route.call.inputSchema)
 	const params: EXP.Rest.Params = {}
 	for (const name of route.params) params[name] = coerce((req.params as Record<string, string>)[name], props[name])
@@ -88,7 +98,7 @@ async function handle(route: Route, reqCtx: C.FastifyRequestFull, req: FastifyRe
 	const rest: EXP.Rest.Params = {}
 	if (readsQuery) {
 		for (const [key, raw] of Object.entries(req.query as Record<string, string | string[]>)) {
-			if (key === 'snapshot') continue
+			if (key === 'snapshot' || key === 'layerIds') continue
 			rest[key] = Array.isArray(raw) ? raw.flatMap((r) => coerce(r, props[key])) : coerce(raw, props[key])
 		}
 	} else if (req.body !== undefined && req.body !== null) {
@@ -111,7 +121,7 @@ async function handle(route: Route, reqCtx: C.FastifyRequestFull, req: FastifyRe
 	if (typeof lastEventId === 'string' && 'lastEventId' in props) (input as Record<string, unknown>).lastEventId = lastEventId
 
 	const streams = route.call.stream && (route.verb === 'get' || route.verb === 'list') && !wantsSnapshot(req)
-	if (streams) return stream(route, auth, input, req, reply)
+	if (streams) return stream(route, auth, input, output, req, reply)
 
 	let outcome: ExposedApi.Outcome
 	try {
@@ -121,7 +131,7 @@ async function handle(route: Route, reqCtx: C.FastifyRequestFull, req: FastifyRe
 	}
 	if (!outcome.ok) return sendError(reply, outcome.status, outcome.body)
 
-	const body = ExposedApi.toJson(outcome.value ?? null)
+	const body = ApiJson.stringify(outcome.value ?? null, output)
 	const version = (outcome.value as { version?: unknown } | null)?.version
 	const etag = typeof version === 'number' ? `"${BOOT_ID}-${version}"` : route.method === 'GET' ? weakEtag(body) : undefined
 	if (etag) {
@@ -139,7 +149,14 @@ function wantsSnapshot(req: FastifyRequest) {
 	return accept.includes('application/json') && !accept.includes('text/event-stream')
 }
 
-async function stream(route: Route, auth: { ctx: C.OrpcBase; tokenId: string }, input: unknown, req: FastifyRequest, reply: FastifyReply) {
+async function stream(
+	route: Route,
+	auth: { ctx: C.OrpcBase; tokenId: string },
+	input: unknown,
+	output: ApiJson.Options,
+	req: FastifyRequest,
+	reply: FastifyReply,
+) {
 	const open = openStreams.get(auth.tokenId) ?? 0
 	if (open >= MAX_STREAMS_PER_TOKEN) {
 		return sendError(reply, 429, { code: 'err:too-many-streams', max: MAX_STREAMS_PER_TOKEN })
@@ -176,12 +193,12 @@ async function stream(route: Route, auth: { ctx: C.OrpcBase; tokenId: string }, 
 			const next = await iterator.next()
 			if (next.done) break
 			const event = RBAC.isPermissionDenied(next.value) ? 'event: denied\n' : ''
-			res.write(`${event}data: ${ExposedApi.toJson(next.value ?? null)}\n\n`)
+			res.write(`${event}data: ${ApiJson.stringify(next.value ?? null, output)}\n\n`)
 		}
 	} catch (err) {
 		if (!ctx.signal.aborted) {
 			const outcome = ExposedApi.outcomeOfThrown(err)
-			res.write(`event: error\ndata: ${ExposedApi.toJson(outcome.ok ? { code: 'err:internal' } : outcome.body)}\n\n`)
+			res.write(`event: error\ndata: ${ApiJson.stringify(outcome.ok ? { code: 'err:internal' } : outcome.body)}\n\n`)
 		}
 	} finally {
 		clearInterval(keepalive)
@@ -198,7 +215,7 @@ function sendUnauthorized(reply: FastifyReply, auth: ExposedApi.Unauthorized) {
 }
 
 function sendError(reply: FastifyReply, status: number, body: { code: string; [key: string]: unknown }) {
-	return reply.code(status).type('application/json').send(ExposedApi.toJson(body))
+	return reply.code(status).type('application/json').send(ApiJson.stringify(body))
 }
 
 function weakEtag(body: string) {
@@ -246,6 +263,15 @@ function coerce(raw: string, schema: JsonSchema | undefined): unknown {
 
 let openApi: string | undefined
 
+const LAYER_IDS_PARAMETER = {
+	name: 'layerIds',
+	in: 'query',
+	required: false,
+	description:
+		'How the response names layers. text (the default) gives layer text such as Gorodok_RAAS_v1:USA+CombinedArms:RGF+Armored. dense gives the numeric ids the web app uses, which name a layer only within the layer data SLM has loaded.',
+	schema: { type: 'string', enum: ['text', 'dense'], default: 'text' },
+}
+
 function openApiDocument(): string {
 	if (openApi) return openApi
 	const schemas: Record<string, unknown> = {}
@@ -255,12 +281,15 @@ function openApiDocument(): string {
 		Object.assign(schemas, defs)
 		const props = (schema.properties ?? {}) as Record<string, unknown>
 		const required = new Set((schema.required as string[] | undefined) ?? [])
-		const parameters: unknown[] = route.params.map((name) => ({
-			name,
-			in: 'path',
-			required: true,
-			schema: props[name] ?? { type: 'string' },
-		}))
+		const parameters: unknown[] = [{ $ref: '#/components/parameters/layerIds' }]
+		parameters.push(
+			...route.params.map((name) => ({
+				name,
+				in: 'path',
+				required: true,
+				schema: props[name] ?? { type: 'string' },
+			})),
+		)
 		const fields = Object.fromEntries(Object.entries(props).filter(([name]) => !route.params.includes(name)))
 		let requestBody: unknown
 		if (route.method === 'GET' || route.method === 'DELETE') {
@@ -295,11 +324,15 @@ function openApiDocument(): string {
 			responses,
 		}
 	}
-	openApi = ExposedApi.toJson({
+	openApi = ApiJson.stringify({
 		openapi: '3.1.0',
 		info: { title: 'Squad Layer Manager', version: '1' },
 		security: [{ bearer: [] }],
-		components: { securitySchemes: { bearer: { type: 'http', scheme: 'bearer' } }, schemas },
+		components: {
+			securitySchemes: { bearer: { type: 'http', scheme: 'bearer' } },
+			parameters: { layerIds: LAYER_IDS_PARAMETER },
+			schemas,
+		},
 		paths,
 	})
 	return openApi

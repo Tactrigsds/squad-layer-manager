@@ -316,6 +316,11 @@ A token's context is the one a websocket connection carries, without the websock
 An MCP tool over a stream answers with the stream's first value. REST answers a `GET` on a stream with server-sent
 events unless `?snapshot` asks for the first value. An `err:*` result maps to an HTTP status in `outcomeOf`.
 
+Outputs are written by `ApiJson.stringify` (`src/models/api-json.models.ts`), which names layers by layer text rather
+than dense ids, since an API caller cannot load the layer data a dense id is relative to. It finds dense ids by field
+name (`layerId`, `layerIds`, `<x>LayerId`, `<x>LayerIds`), so a new output needs nothing as long as its layer id
+fields follow that convention. An exposure entry's `layerIdKeys` names any field that does not.
+
 A new procedure needs an exposure entry, and if it is exposed, a resource. A procedure that edits through an op
 protocol, such as `layerQueue.dispatchOp`, is left out, and a granular procedure that applies and saves in one call
 (`layerQueue.addItems`) is exposed in its place.

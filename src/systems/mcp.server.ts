@@ -9,6 +9,7 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprot
 import type * as http from 'node:http'
 
 import * as Prom from '@/lib/promise-utils'
+import * as ApiJson from '@/models/api-json.models'
 import type * as C from '@/server/context'
 import * as ExposedApi from '@/systems/exposed-api.server'
 
@@ -49,7 +50,11 @@ export async function handleRequest(ctx: C.OrpcBase, req: http.IncomingMessage, 
 			outcome = ExposedApi.outcomeOfThrown(err)
 		}
 		if (!outcome.ok) return errorResult(outcome.body)
-		return { content: [{ type: 'text', text: ExposedApi.toJson(outcome.value ?? null) }] } satisfies CallToolResult
+		return {
+			content: [
+				{ type: 'text', text: ApiJson.stringify(outcome.value ?? null, { layerIds: 'text', extraLayerIdKeys: target.layerIdKeys }) },
+			],
+		} satisfies CallToolResult
 	})
 
 	const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
@@ -62,5 +67,5 @@ export async function handleRequest(ctx: C.OrpcBase, req: http.IncomingMessage, 
 }
 
 function errorResult(body: { code: string; [key: string]: unknown }): CallToolResult {
-	return { isError: true, content: [{ type: 'text', text: ExposedApi.toJson(body) }] }
+	return { isError: true, content: [{ type: 'text', text: ApiJson.stringify(body) }] }
 }

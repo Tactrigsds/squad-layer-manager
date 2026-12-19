@@ -246,6 +246,26 @@ test.describe('an access token', () => {
 		expect((await restCall(app, viewerToken, 'GET', `/servers/${app.serverId}/nope`)).status).toBe(404)
 	})
 
+	test('names layers by their text, unless REST asks for dense ids', async () => {
+		// the queue writes above are recorded as app events, which name each layer
+		const denseLayerId = /"layerId":\d/
+		const textLayerId = /"layerId":"[^"]+:/
+
+		const mcp = await mcpCall(app, adminToken, 'app_events__list', { limit: 50 })
+		expect(mcp.isError).toBe(false)
+		expect(JSON.stringify(mcp.body)).toMatch(textLayerId)
+		expect(JSON.stringify(mcp.body)).not.toMatch(denseLayerId)
+
+		const text = await restCall(app, adminToken, 'GET', '/app-events?limit=50')
+		expect(JSON.stringify(text.body)).toMatch(textLayerId)
+		expect(JSON.stringify(text.body)).not.toMatch(denseLayerId)
+
+		const dense = await restCall(app, adminToken, 'GET', '/app-events?limit=50&layerIds=dense')
+		expect(JSON.stringify(dense.body)).toMatch(denseLayerId)
+
+		expect((await restCall(app, adminToken, 'GET', '/app-events?layerIds=nope')).status).toBe(400)
+	})
+
 	test('is refused once revoked', async ({ page }) => {
 		await gotoReady(page, app.loginUrl(VIEWER))
 		await page.getByLabel('User menu').click()
