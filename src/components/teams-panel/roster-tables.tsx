@@ -1,29 +1,21 @@
-import { createColumnHelper } from '@tanstack/react-table'
-import type { ColumnHelper } from '@tanstack/react-table'
 import * as Icons from 'lucide-react'
 import React from 'react'
 
 import * as Atoms from '@/components/feed/atoms'
 import { useRenderCtx } from '@/components/feed/use-render-ctx'
 import { PlayerDisplayInCtx } from '@/components/player-display'
-import { ColumnFilterSelect, SelectOrSpinner, SquadCell, SwitchRequestIcon } from '@/components/teams-panel/cells'
+import { ColumnFilterSelect, SelectOrSpinner, SquadCell, StatsColumnHeader, SwitchRequestIcon } from '@/components/teams-panel/cells'
 import { PlayerTable } from '@/components/teams-panel/player-table'
 import {
 	type BasePlayerTableMeta,
 	type BaseRowMeta,
 	type CombinedPlayer,
 	type CombinedRowMeta,
-	type CombinedTableMeta,
-	compareRolesForSort,
 	FILTER_NONE,
 	panelStoresOf,
 	type PlayerColumn,
-	type PlayerColumns,
 	type RowCellProps,
-	type RowCellRenderer,
 	SHRINKABLE_PLAYER_COLUMNS,
-	type SquadGroupInfo,
-	type TeamPlayerTableMeta,
 	type TeamRowMeta,
 	useGroupColorByName,
 	useGroupingModes,
@@ -42,7 +34,6 @@ import * as SM_Msgs from '@/messages/squad.messages'
 import * as DH from '@/models/display-helpers.models'
 import * as L from '@/models/layer.models'
 import * as MH from '@/models/match-history.models'
-import * as PG from '@/models/player-groupings.models'
 import type * as SM from '@/models/squad.models'
 import type * as TeamsPanelModels from '@/models/teams-panel.models'
 import * as BattlemetricsClient from '@/systems/battlemetrics.client'
@@ -60,24 +51,23 @@ function statsCell({ player }: RowCellProps<TeamsPanelModels.EnrichedPlayer, Bas
 	)
 }
 
-const playerColumnHelper = createColumnHelper<TeamsPanelModels.EnrichedPlayer>()
+function StatsHeader({ meta }: { meta: BasePlayerTableMeta }) {
+	return <StatsColumnHeader statsSort={meta.statsSort} mayBeInaccurate={meta.statsMayBeInaccurate} />
+}
 
-const combinedColumnHelper = createColumnHelper<CombinedPlayer>()
+const statsColumn: PlayerColumn<TeamsPanelModels.EnrichedPlayer, BaseRowMeta> = { id: 'stats', Header: StatsHeader, cell: statsCell }
 
 // Shared cell/column builders used by both the per-team and combined tables. Each reads only the
 // fields on BaseRowMeta and BasePlayerTableMeta so it works regardless of which variant's meta is attached;
 // the squad column, which differs between variants, is parameterized via squadColumn().
 
-function selectCell({ playerId, selected, meta }: RowCellProps<TeamsPanelModels.EnrichedPlayer, BaseRowMeta>) {
+function selectCell({ playerId, meta }: RowCellProps<TeamsPanelModels.EnrichedPlayer, BaseRowMeta>) {
 	return (
-		<div onClick={(e) => e.stopPropagation()}>
-			<SelectOrSpinner
-				playerId={playerId}
-				checked={selected}
-				onCheckedChange={(checked) => TeamsPanelPrt.Actions.setPlayersSelected(panelStoresOf(meta), [playerId], checked)}
-				stores={meta.stores}
-			/>
-		</div>
+		<SelectOrSpinner
+			playerId={playerId}
+			onToggle={() => TeamsPanelPrt.Actions.togglePlayerSelected(panelStoresOf(meta), playerId)}
+			stores={meta.stores}
+		/>
 	)
 }
 
@@ -111,11 +101,15 @@ function nameCell({ player, playerId, meta }: RowCellProps<TeamsPanelModels.Enri
 	)
 }
 
-function nameColumn<T extends TeamsPanelModels.EnrichedPlayer>(helper: ColumnHelper<T>): PlayerColumn<T, BaseRowMeta> {
-	return {
-		def: helper.accessor((row) => row.ids.usernameNoTag ?? row.ids.username ?? '', { id: 'name', header: 'Name' }),
-		cell: nameCell,
-	}
+function NameHeader() {
+	return 'Name'
+}
+
+const nameColumn: PlayerColumn<TeamsPanelModels.EnrichedPlayer, BaseRowMeta> = {
+	id: 'name',
+	Header: NameHeader,
+	cell: nameCell,
+	sortable: true,
 }
 
 function groupCell({ player, meta }: RowCellProps<TeamsPanelModels.EnrichedPlayer, BaseRowMeta>) {
@@ -130,35 +124,33 @@ function groupCell({ player, meta }: RowCellProps<TeamsPanelModels.EnrichedPlaye
 	)
 }
 
-function groupColumn<T extends TeamsPanelModels.EnrichedPlayer>(helper: ColumnHelper<T>): PlayerColumn<T, BaseRowMeta> {
-	const def = helper.accessor((row) => row.group ?? '', {
-		id: 'group',
-		// party ids sort by number; any other group name falls through to plain text order
-		sortingFn: (a, b) => PG.comparePartyIds(a.original.group ?? '', b.original.group ?? ''),
-		header: ({ table }) => {
-			const meta = table.options.meta as BasePlayerTableMeta
-			const { filters, availableGroups } = meta
-			return (
-				<span className="flex flex-col items-start max-w-24">
-					<span className="max-w-full truncate" title={tr.text(SM_Msgs.groupColumn())}>
-						{tr.text(SM_Msgs.groupColumn())}
-					</span>
-					<ColumnFilterSelect
-						value={filters.group}
-						column="group"
-						teamsPanel={meta.stores.squadServer!}
-						squadFilterTarget={meta.squadFilterTarget}
-						options={[
-							...availableGroups.map((g) => ({ value: g, label: g })),
-							{ value: FILTER_NONE, label: tr.text(PG_Msgs.ungroupedIn(meta.groupingId)) },
-						]}
-						triggerClassName="max-w-24"
-					/>
-				</span>
-			)
-		},
-	})
-	return { def, cell: groupCell }
+function GroupHeader({ meta }: { meta: BasePlayerTableMeta }) {
+	const { filters, availableGroups } = meta
+	return (
+		<span className="flex flex-col items-start max-w-24">
+			<span className="max-w-full truncate" title={tr.text(SM_Msgs.groupColumn())}>
+				{tr.text(SM_Msgs.groupColumn())}
+			</span>
+			<ColumnFilterSelect
+				value={filters.group}
+				column="group"
+				teamsPanel={meta.stores.squadServer!}
+				squadFilterTarget={meta.squadFilterTarget}
+				options={[
+					...availableGroups.map((g) => ({ value: g, label: g })),
+					{ value: FILTER_NONE, label: tr.text(PG_Msgs.ungroupedIn(meta.groupingId)) },
+				]}
+				triggerClassName="max-w-24"
+			/>
+		</span>
+	)
+}
+
+const groupColumn: PlayerColumn<TeamsPanelModels.EnrichedPlayer, BaseRowMeta> = {
+	id: 'group',
+	Header: GroupHeader,
+	cell: groupCell,
+	sortable: true,
 }
 
 function roleCell({ player }: RowCellProps<TeamsPanelModels.EnrichedPlayer, BaseRowMeta>) {
@@ -170,42 +162,37 @@ function roleCell({ player }: RowCellProps<TeamsPanelModels.EnrichedPlayer, Base
 	)
 }
 
-function roleColumn<T extends TeamsPanelModels.EnrichedPlayer>(helper: ColumnHelper<T>): PlayerColumn<T, BaseRowMeta> {
-	const def = helper.accessor((row) => row.roleName, {
-		id: 'role',
-		header: ({ table }) => {
-			const meta = table.options.meta as BasePlayerTableMeta
-			const { filters, availableRoles } = meta
-			return (
-				<span className="flex flex-col items-start">
-					{tr.text(SM_Msgs.roleColumn())}
-					<ColumnFilterSelect
-						value={filters.role}
-						column="role"
-						teamsPanel={meta.stores.squadServer!}
-						squadFilterTarget={meta.squadFilterTarget}
-						options={availableRoles.map((r) => ({ value: r, label: r }))}
-					/>
-				</span>
-			)
-		},
-		enableSorting: false,
-	})
-	return { def, cell: roleCell }
+function RoleHeader({ meta }: { meta: BasePlayerTableMeta }) {
+	const { filters, availableRoles } = meta
+	return (
+		<span className="flex flex-col items-start">
+			{tr.text(SM_Msgs.roleColumn())}
+			<ColumnFilterSelect
+				value={filters.role}
+				column="role"
+				teamsPanel={meta.stores.squadServer!}
+				squadFilterTarget={meta.squadFilterTarget}
+				options={availableRoles.map((r) => ({ value: r, label: r }))}
+			/>
+		</span>
+	)
 }
+
+const roleColumn: PlayerColumn<TeamsPanelModels.EnrichedPlayer, BaseRowMeta> = { id: 'role', Header: RoleHeader, cell: roleCell }
 
 function vehicleCell({ player }: RowCellProps<TeamsPanelModels.EnrichedPlayer, BaseRowMeta>) {
 	return player.vehicle && <span className="block truncate">{player.vehicle}</span>
 }
 
+function VehicleHeader() {
+	return tr.text(SM_Msgs.vehicleColumn())
+}
+
 // a spoiler, and verbatim until more samples pin down what the game puts in it (see SM.PlayerSchema)
-function vehicleColumn<T extends TeamsPanelModels.EnrichedPlayer>(helper: ColumnHelper<T>): PlayerColumn<T, BaseRowMeta> {
-	const def = helper.accessor((row) => row.vehicle ?? '', {
-		id: 'vehicle',
-		header: () => tr.text(SM_Msgs.vehicleColumn()),
-		enableSorting: false,
-	})
-	return { def, cell: vehicleCell }
+const vehicleColumn: PlayerColumn<TeamsPanelModels.EnrichedPlayer, BaseRowMeta> = {
+	id: 'vehicle',
+	Header: VehicleHeader,
+	cell: vehicleCell,
 }
 
 function tksCell({ player }: RowCellProps<TeamsPanelModels.EnrichedPlayer, BaseRowMeta>) {
@@ -213,52 +200,39 @@ function tksCell({ player }: RowCellProps<TeamsPanelModels.EnrichedPlayer, BaseR
 	return <span className={cn('font-mono text-xs tabular-nums', tks > 0 && 'text-destructive font-semibold')}>{tks}</span>
 }
 
-// team kills. Not gated behind showSpoilers -- teamkills are always shown so admins can act on them.
-function tksColumn<T extends TeamsPanelModels.EnrichedPlayer>(helper: ColumnHelper<T>): PlayerColumn<T, BaseRowMeta> {
-	const def = helper.accessor((row) => row.stats?.teamkills ?? 0, {
-		id: 'tks',
-		header: () => <span title={tr.text(SM_Msgs.teamKillsHint())}>{tr.text(SM_Msgs.teamKillsColumn())}</span>,
-		sortDescFirst: true,
-	})
-	return { def, cell: tksCell }
+function TksHeader() {
+	return <span title={tr.text(SM_Msgs.teamKillsHint())}>{tr.text(SM_Msgs.teamKillsColumn())}</span>
 }
 
-function squadColumn<T extends TeamsPanelModels.EnrichedPlayer, M extends BaseRowMeta>(
-	helper: ColumnHelper<T>,
-	opts: {
-		getSquad: (player: T, meta: M) => SM.UniqueSquad | undefined
-		squadLabel: (squad: SM.UniqueSquad, player: T, meta: M) => string
-		fallbackLabel: (player: T, meta: M) => string
-		filterOptions: (meta: M & BasePlayerTableMeta) => { value: string; label: string }[]
-	},
-): PlayerColumn<T, M> {
-	// unsquadded players get MAX_SAFE_INTEGER so they sort after real squads when ascending
-	const def = helper.accessor((row) => row.squadId ?? Number.MAX_SAFE_INTEGER, {
-		id: 'squad',
-		// sort by squad, then role within the squad; reads row.original so the role tiebreaker isn't
-		// limited to the squadId accessor value cached by tanstack
-		sortingFn: (a, b) => {
-			const squadA = a.original.squadId ?? Number.MAX_SAFE_INTEGER
-			const squadB = b.original.squadId ?? Number.MAX_SAFE_INTEGER
-			if (squadA !== squadB) return squadA - squadB
-			return compareRolesForSort(a.original, b.original)
-		},
-		header: ({ table }) => {
-			const meta = table.options.meta as M & BasePlayerTableMeta
-			return (
-				<span className="flex flex-col items-start">
-					{tr.text(SM_Msgs.squadColumn())}
-					<ColumnFilterSelect
-						value={meta.filters.squad}
-						column="squad"
-						teamsPanel={meta.stores.squadServer!}
-						squadFilterTarget={meta.squadFilterTarget}
-						options={opts.filterOptions(meta)}
-					/>
-				</span>
-			)
-		},
-	})
+// team kills. Not gated behind showSpoilers -- teamkills are always shown so admins can act on them.
+const tksColumn: PlayerColumn<TeamsPanelModels.EnrichedPlayer, BaseRowMeta> = {
+	id: 'tks',
+	Header: TksHeader,
+	cell: tksCell,
+	sortable: true,
+}
+
+function squadColumn<T extends TeamsPanelModels.EnrichedPlayer, M extends BaseRowMeta>(opts: {
+	getSquad: (player: T, meta: M) => SM.UniqueSquad | undefined
+	squadLabel: (squad: SM.UniqueSquad, player: T, meta: M) => string
+	fallbackLabel: (player: T, meta: M) => string
+	filterOptions: (meta: M & BasePlayerTableMeta) => { value: string; label: string }[]
+}): PlayerColumn<T, M> {
+	function SquadHeader({ meta: baseMeta }: { meta: BasePlayerTableMeta }) {
+		const meta = baseMeta as M & BasePlayerTableMeta
+		return (
+			<span className="flex flex-col items-start">
+				{tr.text(SM_Msgs.squadColumn())}
+				<ColumnFilterSelect
+					value={meta.filters.squad}
+					column="squad"
+					teamsPanel={meta.stores.squadServer!}
+					squadFilterTarget={meta.squadFilterTarget}
+					options={opts.filterOptions(meta)}
+				/>
+			</span>
+		)
+	}
 	const cell = ({ player, meta }: RowCellProps<T, M>) => {
 		if (player.squadId === null) return ''
 		const squad = opts.getSquad(player, meta)
@@ -273,49 +247,45 @@ function squadColumn<T extends TeamsPanelModels.EnrichedPlayer, M extends BaseRo
 			/>
 		)
 	}
-	return { def, cell }
+	return { id: 'squad', Header: SquadHeader, cell, sortable: true }
 }
 
-// the stats column's def is appended per table, since its sort follows the metric picked in its header
-function playerColumns<T extends TeamsPanelModels.EnrichedPlayer, M extends BaseRowMeta>(
-	columns: PlayerColumn<T, M>[],
-): PlayerColumns<T, M> {
-	const cells: Record<string, RowCellRenderer<T, M>> = { stats: statsCell }
-	for (const column of columns) cells[column.def.id!] = column.cell
-	return { defs: columns.map((column) => column.def), cells }
+function TeamSelectHeader({ meta }: { meta: BasePlayerTableMeta }) {
+	const { stores, teamId } = meta as TeamTableMeta
+	return (
+		<Checkbox
+			checked={meta.allSelected}
+			onCheckedChange={meta.setAllSelected}
+			onClick={(e) => {
+				if (e.altKey) {
+					e.preventDefault()
+					SquadServerFrame.Actions.invertSelection(stores, e.ctrlKey ? undefined : teamId)
+					return
+				}
+				if (!e.shiftKey) return
+				e.preventDefault()
+				SquadServerFrame.Actions.selectAllTeamPlayers(stores, e.ctrlKey ? undefined : teamId)
+			}}
+			title={tr.text(SM_Msgs.selectAllTeamHint())}
+			aria-label={tr.text(SM_Msgs.selectAllRows())}
+		/>
+	)
 }
 
-const teamPlayerColumns = playerColumns<TeamsPanelModels.EnrichedPlayer, TeamRowMeta>([
-	{
-		def: playerColumnHelper.display({
-			id: 'select',
-			header: ({ table }) => {
-				const { stores, teamId } = table.options.meta as TeamPlayerTableMeta
-				return (
-					<Checkbox
-						checked={table.getIsAllRowsSelected()}
-						onCheckedChange={(checked) => table.toggleAllRowsSelected(checked)}
-						onClick={(e) => {
-							if (e.altKey) {
-								e.preventDefault()
-								SquadServerFrame.Actions.invertSelection(stores, e.ctrlKey ? undefined : teamId)
-								return
-							}
-							if (!e.shiftKey) return
-							e.preventDefault()
-							SquadServerFrame.Actions.selectAllTeamPlayers(stores, e.ctrlKey ? undefined : teamId)
-						}}
-						title={tr.text(SM_Msgs.selectAllTeamHint())}
-						aria-label={tr.text(SM_Msgs.selectAllRows())}
-					/>
-				)
-			},
-		}),
-		cell: selectCell,
-	},
-	nameColumn(playerColumnHelper),
-	groupColumn(playerColumnHelper),
-	squadColumn<TeamsPanelModels.EnrichedPlayer, TeamRowMeta>(playerColumnHelper, {
+type TeamTableMeta = BasePlayerTableMeta & { teamId: SM.TeamId }
+
+// the base columns' cells read only BaseRowMeta, so they serve any variant's row meta
+function asColumn<T extends TeamsPanelModels.EnrichedPlayer, M extends BaseRowMeta>(
+	column: PlayerColumn<TeamsPanelModels.EnrichedPlayer, BaseRowMeta>,
+): PlayerColumn<T, M> {
+	return column as PlayerColumn<T, M>
+}
+
+const teamPlayerColumns: PlayerColumn<TeamsPanelModels.EnrichedPlayer, TeamRowMeta>[] = [
+	{ id: 'select', Header: TeamSelectHeader, cell: selectCell },
+	asColumn(nameColumn),
+	asColumn(groupColumn),
+	squadColumn<TeamsPanelModels.EnrichedPlayer, TeamRowMeta>({
 		getSquad: (player, meta) => meta.squads.find((s) => s.squadId === player.squadId),
 		squadLabel: (squad) => (squad.squadName === 'Command Squad' ? `CMD(${squad.squadId})` : String(squad.squadId)),
 		fallbackLabel: (player) => String(player.squadId),
@@ -327,10 +297,11 @@ const teamPlayerColumns = playerColumns<TeamsPanelModels.EnrichedPlayer, TeamRow
 			{ value: FILTER_NONE, label: tr.text(SM_Msgs.unassignedSquad()) },
 		],
 	}),
-	roleColumn(playerColumnHelper),
-	vehicleColumn(playerColumnHelper),
-	tksColumn(playerColumnHelper),
-])
+	asColumn(roleColumn),
+	asColumn(vehicleColumn),
+	asColumn(tksColumn),
+	asColumn(statsColumn),
+]
 
 function factionCell({ player, meta }: RowCellProps<CombinedPlayer, CombinedRowMeta>) {
 	return (
@@ -340,38 +311,38 @@ function factionCell({ player, meta }: RowCellProps<CombinedPlayer, CombinedRowM
 	)
 }
 
-const combinedPlayerColumns = playerColumns<CombinedPlayer, CombinedRowMeta>([
-	{
-		def: combinedColumnHelper.display({
-			id: 'select',
-			header: ({ table }) => {
-				const { stores } = table.options.meta as CombinedTableMeta
-				return (
-					<Checkbox
-						checked={table.getIsAllRowsSelected()}
-						onCheckedChange={(checked) => table.toggleAllRowsSelected(checked)}
-						onClick={(e) => {
-							if (e.altKey) {
-								e.preventDefault()
-								SquadServerFrame.Actions.invertSelection(stores)
-								return
-							}
-							if (!e.shiftKey) return
-							e.preventDefault()
-							SquadServerFrame.Actions.selectAllTeamPlayers(stores)
-						}}
-						title={tr.text(SM_Msgs.selectAllCombinedHint())}
-						aria-label={tr.text(SM_Msgs.selectAllRows())}
-					/>
-				)
-			},
-		}),
-		cell: selectCell,
-	},
-	{ def: combinedColumnHelper.accessor((row) => row.displayIndex, { id: 'faction', header: 'Faction' }), cell: factionCell },
-	nameColumn(combinedColumnHelper),
-	groupColumn(combinedColumnHelper),
-	squadColumn<CombinedPlayer, CombinedRowMeta>(combinedColumnHelper, {
+function CombinedSelectHeader({ meta }: { meta: BasePlayerTableMeta }) {
+	const { stores } = meta
+	return (
+		<Checkbox
+			checked={meta.allSelected}
+			onCheckedChange={meta.setAllSelected}
+			onClick={(e) => {
+				if (e.altKey) {
+					e.preventDefault()
+					SquadServerFrame.Actions.invertSelection(stores)
+					return
+				}
+				if (!e.shiftKey) return
+				e.preventDefault()
+				SquadServerFrame.Actions.selectAllTeamPlayers(stores)
+			}}
+			title={tr.text(SM_Msgs.selectAllCombinedHint())}
+			aria-label={tr.text(SM_Msgs.selectAllRows())}
+		/>
+	)
+}
+
+function FactionHeader() {
+	return 'Faction'
+}
+
+const combinedPlayerColumns: PlayerColumn<CombinedPlayer, CombinedRowMeta>[] = [
+	{ id: 'select', Header: CombinedSelectHeader, cell: selectCell },
+	{ id: 'faction', Header: FactionHeader, cell: factionCell, sortable: true },
+	asColumn(nameColumn),
+	asColumn(groupColumn),
+	squadColumn<CombinedPlayer, CombinedRowMeta>({
 		getSquad: (player, meta) =>
 			meta.squadsWithTeam.find(({ squad: s, normedTeam }) => s.squadId === player.squadId && normedTeam === player.normedTeam)?.squad,
 		squadLabel: (squad, player, meta) => {
@@ -391,10 +362,11 @@ const combinedPlayerColumns = playerColumns<CombinedPlayer, CombinedRowMeta>([
 			{ value: FILTER_NONE, label: tr.text(SM_Msgs.unassignedSquad()) },
 		],
 	}),
-	roleColumn(combinedColumnHelper),
-	vehicleColumn(combinedColumnHelper),
-	tksColumn(combinedColumnHelper),
-])
+	asColumn(roleColumn),
+	asColumn(vehicleColumn),
+	asColumn(tksColumn),
+	asColumn(statsColumn),
+]
 
 export function TeamPlayerTable(props: { teamId: MH.NormedTeamId; className?: string; stores: SquadServerFrame.KeyProp }) {
 	const squadServer = props.stores.squadServer!
@@ -402,15 +374,22 @@ export function TeamPlayerTable(props: { teamId: MH.NormedTeamId; className?: st
 	const match = MatchHistoryClient.useCurrentMatch(squadServer.serverId)
 	const matchId = match?.historyEntryId ?? 0
 
-	const displayedPlayers = Zus.useStore(
+	const rows = Zus.selection(
 		squadServer,
 		currentMatch$,
 		BattlemetricsClient.playerBmData$,
 		BattlemetricsClient.Store,
 		SettingsClient.PublicSettingsStore,
-		TeamsPanelPrt.Sel.displayedTeamPlayers(props.teamId),
+		TeamsPanelPrt.Sel.teamRows(props.teamId),
 	)
-	const creatorNames = Zus.useStore(squadServer, TeamsPanelPrt.Sel.playerNamesById)
+	const allSelected = Zus.selection(
+		squadServer,
+		currentMatch$,
+		BattlemetricsClient.playerBmData$,
+		BattlemetricsClient.Store,
+		SettingsClient.PublicSettingsStore,
+		TeamsPanelPrt.Sel.allTeamPlayersSelected(props.teamId),
+	)
 	const { roles, groups } = Zus.useStore(
 		squadServer,
 		currentMatch$,
@@ -422,9 +401,6 @@ export function TeamPlayerTable(props: { teamId: MH.NormedTeamId; className?: st
 	const groupingModes = useGroupingModes()
 	const groupColorByName = useGroupColorByName(groups, groupingModes)
 	const squads = Zus.useStore(squadServer, currentMatch$, ChatPrt.Sel.squadsForTeam(props.teamId))
-	const squadSizes = Zus.useStore(squadServer, currentMatch$, TeamsPanelPrt.Sel.squadSizes)
-	const squadScores = Zus.useStore(squadServer, currentMatch$, TeamsPanelPrt.Sel.squadScores)
-	const showSpoilers = Zus.useStore(squadServer, SquadServerFrame.Sel.showSpoilers)
 	const statsMayBeInaccurate = Zus.useStore(squadServer, currentMatch$, ChatPrt.Sel.statsMayBeInaccurate)
 	const filters = Zus.useStore(squadServer, TeamsPanelPrt.Sel.columnFilters(props.teamId))
 	const columnFit = React.useMemo(
@@ -438,20 +414,6 @@ export function TeamPlayerTable(props: { teamId: MH.NormedTeamId; className?: st
 		[squadServer, props.teamId],
 	)
 
-	const squadKeyOf = React.useCallback(
-		(player: TeamsPanelModels.EnrichedPlayer) => TeamsPanelPrt.squadGroupKey(props.teamId, player.squadId),
-		[props.teamId],
-	)
-	const getSquadGroup = (player: TeamsPanelModels.EnrichedPlayer): SquadGroupInfo | null => {
-		const key = squadKeyOf(player)
-		const totalSize = squadSizes.get(key) ?? 0
-		if (player.squadId === null) return { key, squad: null, creatorName: null, faction: null, totalSize, score: null }
-		const squad = squads.find((s) => s.squadId === player.squadId)
-		if (!squad) return null
-		const score = showSpoilers ? (squadScores.get(key) ?? null) : null
-		return { key, squad, creatorName: creatorNames.get(squad.creator) || null, faction: null, totalSize, score }
-	}
-
 	const renderCtx = useRenderCtx(props.stores)
 	const rowMeta = { matchId, groupColorByName, stores: props.stores, squads, renderCtx } satisfies TeamRowMeta
 	const meta = {
@@ -463,11 +425,12 @@ export function TeamPlayerTable(props: { teamId: MH.NormedTeamId; className?: st
 		availableRoles: roles,
 		availableGroups: groups,
 		statsMayBeInaccurate,
-	} satisfies Omit<TeamPlayerTableMeta, 'statsSort'>
+	}
 
 	return (
 		<PlayerTable
-			data={displayedPlayers}
+			rows={rows}
+			allSelected={allSelected}
 			columns={teamPlayerColumns}
 			meta={meta}
 			rowMeta={rowMeta}
@@ -476,16 +439,10 @@ export function TeamPlayerTable(props: { teamId: MH.NormedTeamId; className?: st
 				SM_Msgs.teamTableLabel(tr.text(L_Msgs.teamName(props.teamId, match && MH.getNormedTeamFaction(match, props.teamId), true))),
 			)}
 			stores={props.stores}
-			getSquadGroup={getSquadGroup}
-			squadKeyOf={squadKeyOf}
 			columnFit={columnFit}
 			className={props.className}
 		/>
 	)
-}
-
-function combinedSquadKeyOf(player: CombinedPlayer) {
-	return TeamsPanelPrt.squadGroupKey(player.normedTeam, player.squadId)
 }
 
 export function CombinedPlayerTable(props: { className?: string; stores: SquadServerFrame.KeyProp }) {
@@ -494,14 +451,23 @@ export function CombinedPlayerTable(props: { className?: string; stores: SquadSe
 	const match = MatchHistoryClient.useCurrentMatch(squadServer.serverId)
 	const matchId = match?.historyEntryId ?? 0
 
-	const displayedPlayers = Zus.useStore(
+	const rows = Zus.selection(
 		squadServer,
 		currentMatch$,
 		BattlemetricsClient.playerBmData$,
 		BattlemetricsClient.Store,
 		SettingsClient.PublicSettingsStore,
 		ClientOnlySettings.Store,
-		TeamsPanelPrt.Sel.displayedCombinedPlayers,
+		TeamsPanelPrt.Sel.combinedRows,
+	)
+	const allSelected = Zus.selection(
+		squadServer,
+		currentMatch$,
+		BattlemetricsClient.playerBmData$,
+		BattlemetricsClient.Store,
+		SettingsClient.PublicSettingsStore,
+		ClientOnlySettings.Store,
+		TeamsPanelPrt.Sel.allCombinedPlayersSelected,
 	)
 	const squadsWithTeam = Zus.useStore(
 		squadServer,
@@ -512,7 +478,6 @@ export function CombinedPlayerTable(props: { className?: string; stores: SquadSe
 		ClientOnlySettings.Store,
 		TeamsPanelPrt.Sel.squadsWithTeam,
 	)
-	const creatorNames = Zus.useStore(squadServer, TeamsPanelPrt.Sel.playerNamesById)
 	const { roles, groups } = Zus.useStore(
 		squadServer,
 		currentMatch$,
@@ -525,9 +490,6 @@ export function CombinedPlayerTable(props: { className?: string; stores: SquadSe
 	const groupColorByName = useGroupColorByName(groups, groupingModes)
 	const displayTeamsNormalized = Zus.useStore(ClientOnlySettings.Store, (s) => s.displayTeamsNormalized)
 	const ordinal = match?.ordinal ?? 0
-	const squadSizes = Zus.useStore(squadServer, currentMatch$, TeamsPanelPrt.Sel.squadSizes)
-	const squadScores = Zus.useStore(squadServer, currentMatch$, TeamsPanelPrt.Sel.squadScores)
-	const showSpoilers = Zus.useStore(squadServer, SquadServerFrame.Sel.showSpoilers)
 	const statsMayBeInaccurate = Zus.useStore(squadServer, currentMatch$, ChatPrt.Sel.statsMayBeInaccurate)
 	const filters = Zus.useStore(squadServer, TeamsPanelPrt.Sel.columnFilters('combined'))
 	const phone = Browser.useIsSmallViewport()
@@ -569,21 +531,9 @@ export function CombinedPlayerTable(props: { className?: string; stores: SquadSe
 		(normedTeam: MH.NormedTeamId) => DH.getTeamColor(MH.getDenormedTeamId(normedTeam, ordinal), ordinal, displayTeamsNormalized),
 		[ordinal, displayTeamsNormalized],
 	)
-
-	const getSquadGroup = React.useCallback(
-		(player: CombinedPlayer): SquadGroupInfo | null => {
-			const faction = { label: getFaction(player.normedTeam), color: getTeamColor(player.normedTeam) }
-			const key = combinedSquadKeyOf(player)
-			const totalSize = squadSizes.get(key) ?? 0
-			if (player.squadId === null) return { key, squad: null, creatorName: null, faction, totalSize, score: null }
-			const squad = squadsWithTeam.find(
-				({ squad: s, normedTeam }) => s.squadId === player.squadId && normedTeam === player.normedTeam,
-			)?.squad
-			if (!squad) return null
-			const score = showSpoilers ? (squadScores.get(key) ?? null) : null
-			return { key, squad, creatorName: creatorNames.get(squad.creator) || null, faction, totalSize, score }
-		},
-		[squadsWithTeam, getFaction, getTeamColor, creatorNames, squadSizes, squadScores, showSpoilers],
+	const factionOf = React.useCallback(
+		(normedTeam: MH.NormedTeamId) => ({ label: getFaction(normedTeam), color: getTeamColor(normedTeam) }),
+		[getFaction, getTeamColor],
 	)
 
 	const renderCtx = useRenderCtx(props.stores)
@@ -600,23 +550,23 @@ export function CombinedPlayerTable(props: { className?: string; stores: SquadSe
 		...rowMeta,
 		groupingId: groupingModes.active,
 		filters,
-		squadFilterTarget: 'combined',
+		squadFilterTarget: 'combined' as const,
 		availableRoles: roles,
 		availableGroups: groups,
 		statsMayBeInaccurate,
-	} satisfies Omit<CombinedTableMeta, 'statsSort'>
+	}
 
 	return (
 		<PlayerTable
-			data={displayedPlayers}
+			rows={rows}
+			allSelected={allSelected}
 			columns={combinedPlayerColumns}
 			meta={meta}
 			rowMeta={rowMeta}
 			sortingTarget="combined"
 			label={tr.text(SM_Msgs.combinedTableLabel())}
 			stores={props.stores}
-			getSquadGroup={getSquadGroup}
-			squadKeyOf={combinedSquadKeyOf}
+			factionOf={factionOf}
 			columnFit={columnFit}
 			className={props.className}
 		/>

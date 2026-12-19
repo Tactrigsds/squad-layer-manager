@@ -1,5 +1,3 @@
-import type { VisibilityState } from '@tanstack/react-table'
-
 import * as CD from '@/lib/ctx-def'
 import * as Gen from '@/lib/generator-utils'
 import * as ItemMut from '@/lib/item-mutations'
@@ -939,7 +937,10 @@ export type LayerTableConfig = z.infer<typeof LayerTableConfigSchema>
 
 export type EffectiveColumnAndTableConfig = LayerTableConfig & LC.EffectiveColumnConfig
 
-export function getDefaultColVisibilityState(cfg: EffectiveColumnAndTableConfig): VisibilityState {
+// by column name. A column with no entry is visible.
+export type ColumnVisibility = Record<string, boolean>
+
+export function getDefaultColVisibilityState(cfg: EffectiveColumnAndTableConfig): ColumnVisibility {
 	const res = Object.fromEntries(
 		Object.values(cfg.defs).map((col) => {
 			const colDef = cfg.orderedColumns.find((c) => c.name === col.name)

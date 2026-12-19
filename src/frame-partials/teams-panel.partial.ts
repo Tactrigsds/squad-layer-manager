@@ -1,6 +1,5 @@
-import type { OnChangeFn, SortingState, Updater } from '@tanstack/react-table'
-
 import * as ChatPrt from '@/frame-partials/chat.partial'
+import * as DomTable from '@/lib/dom-table'
 import type * as FRM from '@/lib/frame'
 import * as RSel from '@/lib/reselect'
 import * as Str from '@/lib/string-utils'
@@ -9,6 +8,7 @@ import * as Zus from '@/lib/zustand'
 import type * as BM from '@/models/battlemetrics.models'
 import * as CHAT from '@/models/chat.models'
 import * as MH from '@/models/match-history.models'
+import * as PG from '@/models/player-groupings.models'
 import * as SM from '@/models/squad.models'
 import * as TeamsPanelModels from '@/models/teams-panel.models'
 import type * as ClientOnlySettings from '@/systems/client-only-settings.client'
@@ -25,15 +25,15 @@ export const FILTER_ALL = '__all__'
 // sentinel filter value matching players with no group ("Other") or no squad ("Unassigned")
 export const FILTER_NONE = '__none__'
 
-export const DEFAULT_TEAM_SORTING: SortingState = [{ id: 'squad', desc: false }]
-export const DEFAULT_COMBINED_SORTING: SortingState = [
+export const DEFAULT_TEAM_SORTING: DomTable.Sort = [{ id: 'squad', desc: false }]
+export const DEFAULT_COMBINED_SORTING: DomTable.Sort = [
 	{ id: 'faction', desc: false },
 	{ id: 'squad', desc: false },
 ]
 
 // Sorts players, or squads by their players' summed stats, by the metric in TeamsPanel.statsMetric. The squad entry
 // keeps each squad's players in role order.
-export function statsSorting(scope: CHAT.StatsSortScope, desc: boolean): SortingState {
+export function statsSorting(scope: CHAT.StatsSortScope, desc: boolean): DomTable.Sort {
 	switch (scope) {
 		case 'players':
 			return [{ id: 'stats', desc }]
@@ -58,7 +58,7 @@ export type TeamsPanel = {
 	roleFilter: string | null
 	groupFilter: string | null
 	squadFilters: Record<SquadFilterTarget, string | null>
-	sorting: Record<SortingTarget, SortingState>
+	sorting: Record<SortingTarget, DomTable.Sort>
 	// what the 'stats' and 'squadStats' sorts compare
 	statsMetric: Record<SortingTarget, CHAT.StatMetric>
 	// the phone list shows one side or both; a tap on its team button cycles through the three
@@ -120,10 +120,6 @@ export function initTeamsPanel(args: Args) {
 	)
 }
 
-function sortingEquals(a: SortingState, b: SortingState) {
-	return a.length === b.length && a.every((s, i) => s.id === b[i].id && s.desc === b[i].desc)
-}
-
 // a player outside the selection has no entry, which the record's type does not say
 function isSelected(selection: Record<SM.PlayerId, boolean>, playerId: SM.PlayerId) {
 	return (selection[playerId] as boolean | undefined) ?? false
@@ -154,6 +150,175 @@ export function matchPlayersBySearch<T extends { ids: SM.PlayerIds.Type }>(playe
 export type CombinedPlayer = TeamsPanelModels.EnrichedPlayer & { normedTeam: MH.NormedTeamId; displayIndex: number }
 
 export type SquadWithTeam = { squad: SM.UniqueSquad; normedTeam: MH.NormedTeamId }
+
+// What a squad-group header row shows. A null `squad` is the catch-all group for players in no squad. `normedTeam`
+// is set in the combined table, which names each squad's faction. `totalSize` is the squad's size on the unfiltered
+// roster. `score` is null while spoilers are hidden.
+export type SquadGroupInfo = {
+	key: string
+	squad: SM.UniqueSquad | null
+	creatorName: string | null
+	normedTeam: MH.NormedTeamId | null
+	totalSize: number
+	score: CHAT.PlayerStats | null
+}
+
+// A row of a player table: a player, or the header row above a squad's players. `playerIds` are the squad's players
+// that the filters left, shown or folded away.
+export type PlayerRowItem<P> = { kind: 'player'; key: SM.PlayerId; player: P }
+export type SquadRowItem = { kind: 'squad'; key: string; info: SquadGroupInfo; playerIds: SM.PlayerId[]; collapsed: boolean }
+export type RowItem<P> = PlayerRowItem<P> | SquadRowItem
+
+// sorts that start descending on a header click
+export const SORT_DESC_FIRST: ReadonlySet<string> = new Set(['tks', 'stats', 'squadStats'])
+
+// Secondary sort priority within a squad: squad leadership roles first, then the heavy/light anti-tank and engineer
+// roles, then everything else alphabetically. Keyed by the deduped role name (see SM.toDedupedRoleName).
+const ROLE_SORT_PRIORITY: Record<string, number> = {
+	SL: 0,
+	SLCrewman: 0,
+	SLPilot: 0,
+	HAT: 1,
+	LAT: 2,
+	Engineer: 3,
+}
+
+// squad leaders sort ahead of everyone regardless of role: the SL might not have picked up the SL kit yet
+function compareRolesForSort(a: TeamsPanelModels.EnrichedPlayer, b: TeamsPanelModels.EnrichedPlayer): number {
+	if (a.isLeader !== b.isLeader) return a.isLeader ? -1 : 1
+	const priorityA = ROLE_SORT_PRIORITY[a.roleName] ?? Number.MAX_SAFE_INTEGER
+	const priorityB = ROLE_SORT_PRIORITY[b.roleName] ?? Number.MAX_SAFE_INTEGER
+	if (priorityA !== priorityB) return priorityA - priorityB
+	return a.roleName.localeCompare(b.roleName)
+}
+
+// equal infinite ratios would otherwise subtract to NaN
+function compareNumbers(a: number, b: number) {
+	return a === b ? 0 : a < b ? -1 : 1
+}
+
+const nameCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
+
+function playerName(p: TeamsPanelModels.EnrichedPlayer) {
+	return p.ids.usernameNoTag ?? p.ids.username ?? ''
+}
+
+// What each sort id compares. 'squadStats' is never a visible column: it sorts each player by their squad's summed
+// stats, and squads that tie compare by key, so each squad's rows stay contiguous for the 'squad' entry after it.
+function sortKeys<P extends TeamsPanelModels.EnrichedPlayer>(
+	metric: CHAT.StatMetric,
+	squadKeyOf: (player: P) => string,
+	scores: Map<string, CHAT.PlayerStats>,
+): Record<string, DomTable.SortKey<P>> {
+	return {
+		name: { compare: (a, b) => nameCollator.compare(playerName(a), playerName(b)) },
+		// party ids sort by number; any other group name falls through to plain text order
+		group: { compare: (a, b) => PG.comparePartyIds(a.group ?? '', b.group ?? '') },
+		// by squad, then role within the squad. Unsquadded players sort after real squads when ascending.
+		squad: {
+			compare: (a, b) => {
+				const squadA = a.squadId ?? Number.MAX_SAFE_INTEGER
+				const squadB = b.squadId ?? Number.MAX_SAFE_INTEGER
+				if (squadA !== squadB) return squadA - squadB
+				return compareRolesForSort(a, b)
+			},
+		},
+		tks: { compare: (a, b) => (a.stats?.teamkills ?? 0) - (b.stats?.teamkills ?? 0), descFirst: true },
+		faction: {
+			compare: (a, b) => ((a as Partial<CombinedPlayer>).displayIndex ?? 0) - ((b as Partial<CombinedPlayer>).displayIndex ?? 0),
+		},
+		stats: {
+			compare: (a, b) => compareNumbers(CHAT.statForSort(a.stats, metric), CHAT.statForSort(b.stats, metric)),
+			descFirst: true,
+		},
+		squadStats: {
+			last: (p) => p.squadId === null,
+			compare: (a, b) => {
+				const keyA = squadKeyOf(a)
+				const keyB = squadKeyOf(b)
+				if (keyA === keyB) return 0
+				return (
+					compareNumbers(CHAT.statForSort(scores.get(keyA), metric), CHAT.statForSort(scores.get(keyB), metric)) ||
+					(keyA < keyB ? -1 : 1)
+				)
+			},
+			descFirst: true,
+		},
+	}
+}
+
+function sameSquadGroup(a: SquadGroupInfo, b: SquadGroupInfo) {
+	return (
+		a.key === b.key &&
+		a.squad === b.squad &&
+		a.creatorName === b.creatorName &&
+		a.normedTeam === b.normedTeam &&
+		a.totalSize === b.totalSize &&
+		a.score?.kills === b.score?.kills &&
+		a.score?.wounds === b.score?.wounds &&
+		a.score?.deaths === b.score?.deaths
+	)
+}
+
+function samePlayerIds(a: SM.PlayerId[], b: SM.PlayerId[]) {
+	if (a.length !== b.length) return false
+	for (let i = 0; i < a.length; i++) {
+		if (a[i] !== b[i]) return false
+	}
+	return true
+}
+
+const toPlayerRow = RSel.memoizeEach((player: TeamsPanelModels.EnrichedPlayer): PlayerRowItem<TeamsPanelModels.EnrichedPlayer> => ({
+	kind: 'player',
+	key: SM.PlayerIds.getPlayerId(player.ids),
+	player,
+}))
+
+// The rows of a sorted table. With squad groups on, each run of same-squad players gets a header row, and a folded
+// squad's players are left out. A header row equal to the previous run's is reused from `previous`, so its row
+// re-renders only when what it shows changes.
+function buildRows<P extends TeamsPanelModels.EnrichedPlayer>(
+	sorted: readonly P[],
+	squadKeyOf: (player: P) => string,
+	groupInfo: ((player: P, key: string) => SquadGroupInfo | null) | null,
+	collapse: { base: boolean; overrides: Record<string, boolean> },
+	previous: Map<string, SquadRowItem>,
+): RowItem<P>[] {
+	const rows: RowItem<P>[] = []
+	const playerRow = toPlayerRow as unknown as (player: P) => PlayerRowItem<P>
+	if (!groupInfo) {
+		for (const p of sorted) rows.push(playerRow(p))
+		return rows
+	}
+	const next = new Map<string, SquadRowItem>()
+	let i = 0
+	while (i < sorted.length) {
+		const key = squadKeyOf(sorted[i])
+		const info = groupInfo(sorted[i], key)
+		if (!info) {
+			rows.push(playerRow(sorted[i]))
+			i++
+			continue
+		}
+		let j = i
+		while (j < sorted.length && squadKeyOf(sorted[j]) === key) j++
+		const playerIds: SM.PlayerId[] = []
+		for (let k = i; k < j; k++) playerIds.push(SM.PlayerIds.getPlayerId(sorted[k].ids))
+		const collapsed = Sel.isSquadCollapsed(collapse, key)
+		const prev = previous.get(key)
+		const row =
+			prev && prev.collapsed === collapsed && sameSquadGroup(prev.info, info) && samePlayerIds(prev.playerIds, playerIds)
+				? prev
+				: { kind: 'squad' as const, key: `squad:${key}`, info, playerIds, collapsed }
+		next.set(key, row)
+		rows.push(row)
+		if (!collapsed) for (let k = i; k < j; k++) rows.push(playerRow(sorted[k]))
+		i = j
+	}
+	previous.clear()
+	for (const [key, row] of next) previous.set(key, row)
+	return rows
+}
 
 // identifies a squad-group header row, and the entry holding that squad's real size in Sel.squadSizes
 export function squadGroupKey(normedTeam: MH.NormedTeamId, squadId: number | null) {
@@ -292,8 +457,8 @@ export namespace Sel {
 			p.squadFilters.A === null &&
 			p.squadFilters.B === null &&
 			p.squadFilters.combined === null &&
-			sortingEquals(p.sorting.teams, DEFAULT_TEAM_SORTING) &&
-			sortingEquals(p.sorting.combined, DEFAULT_COMBINED_SORTING)
+			DomTable.sameSort(p.sorting.teams, DEFAULT_TEAM_SORTING) &&
+			DomTable.sameSort(p.sorting.combined, DEFAULT_COMBINED_SORTING)
 		)
 	})
 
@@ -478,6 +643,82 @@ export namespace Sel {
 		}
 		return `${name},${group},${squad},${role},${vehicle},${tks},${stats}`
 	})
+
+	// the team table's rows: its displayed players in the sort in effect, under squad header rows while squad groups are on
+	export const teamRows = RSel.memoizeFactory((teamId: MH.NormedTeamId) => {
+		const previous = new Map<string, SquadRowItem>()
+		const squadKeyOf = (p: TeamsPanelModels.EnrichedPlayer) => squadGroupKey(teamId, p.squadId)
+		return PanelSlice.createSelector(
+			[
+				displayedTeamPlayers(teamId),
+				sorting('teams'),
+				statsMetric('teams'),
+				squadGroupsEnabled('teams'),
+				squadCollapse,
+				(...args: Inputs) => squadScores(args[0], args[1]),
+				(...args: Inputs) => squadSizes(args[0], args[1]),
+				(...args: Inputs) => ChatPrt.Sel.squadsForTeam(teamId)(args[0], args[1]),
+				(...[store]: Inputs) => playerNamesById(store),
+				(...[store]: Inputs) => store.showSpoilers,
+			],
+			(players, sort, metric, groupsEnabled, collapse, scores, sizes, squads, names, showSpoilers) => {
+				const sorted = DomTable.sortRows(players, sort, sortKeys(metric, squadKeyOf, scores))
+				const groupInfo = (player: TeamsPanelModels.EnrichedPlayer, key: string): SquadGroupInfo | null => {
+					const totalSize = sizes.get(key) ?? 0
+					if (player.squadId === null) return { key, squad: null, creatorName: null, normedTeam: null, totalSize, score: null }
+					const squad = squads.find((s) => s.squadId === player.squadId)
+					if (!squad) return null
+					const score = showSpoilers ? (scores.get(key) ?? null) : null
+					return { key, squad, creatorName: names.get(squad.creator) || null, normedTeam: null, totalSize, score }
+				}
+				return buildRows(sorted, squadKeyOf, groupsEnabled ? groupInfo : null, collapse, previous)
+			},
+		)
+	})
+
+	const combinedSquadKeyOf = (p: CombinedPlayer) => squadGroupKey(p.normedTeam, p.squadId)
+	const previousCombinedSquadRows = new Map<string, SquadRowItem>()
+
+	export const combinedRows = PanelSlice.createSelector(
+		[
+			displayedCombinedPlayers,
+			sorting('combined'),
+			statsMetric('combined'),
+			squadGroupsEnabled('combined'),
+			squadCollapse,
+			(...args: CombinedInputs) => squadScores(args[0], args[1]),
+			(...args: CombinedInputs) => squadSizes(args[0], args[1]),
+			squadsWithTeam,
+			(...[store]: CombinedInputs) => playerNamesById(store),
+			(...[store]: CombinedInputs) => store.showSpoilers,
+		],
+		(players, sort, metric, groupsEnabled, collapse, scores, sizes, squads, names, showSpoilers) => {
+			const sorted = DomTable.sortRows(players, sort, sortKeys(metric, combinedSquadKeyOf, scores))
+			const groupInfo = (player: CombinedPlayer, key: string): SquadGroupInfo | null => {
+				const normedTeam = player.normedTeam
+				const totalSize = sizes.get(key) ?? 0
+				if (player.squadId === null) return { key, squad: null, creatorName: null, normedTeam, totalSize, score: null }
+				const squad = squads.find((s) => s.squad.squadId === player.squadId && s.normedTeam === normedTeam)?.squad
+				if (!squad) return null
+				const score = showSpoilers ? (scores.get(key) ?? null) : null
+				return { key, squad, creatorName: names.get(squad.creator) || null, normedTeam, totalSize, score }
+			}
+			return buildRows(sorted, combinedSquadKeyOf, groupsEnabled ? groupInfo : null, collapse, previousCombinedSquadRows)
+		},
+	)
+
+	function allSelected(players: TeamsPanelModels.EnrichedPlayer[], selection: Record<SM.PlayerId, boolean>) {
+		return players.length > 0 && players.every((p) => isSelected(selection, SM.PlayerIds.getPlayerId(p.ids)))
+	}
+
+	export const allTeamPlayersSelected = RSel.memoizeFactory((teamId: MH.NormedTeamId) =>
+		PanelSlice.createSelector([displayedTeamPlayers(teamId), (...[store]: Inputs) => store.playerSelection], allSelected),
+	)
+
+	export const allCombinedPlayersSelected = PanelSlice.createSelector(
+		[displayedCombinedPlayers, (...[store]: CombinedInputs) => store.playerSelection],
+		allSelected,
+	)
 }
 
 export namespace Actions {
@@ -548,7 +789,7 @@ export namespace Actions {
 		}))
 	}
 
-	export function setSorting(stores: KeyProp, target: SortingTarget, update: Updater<SortingState>) {
+	export function setSorting(stores: KeyProp, target: SortingTarget, update: DomTable.Sort | ((old: DomTable.Sort) => DomTable.Sort)) {
 		slice(stores).setState((s) => ({
 			sorting: { ...s.sorting, [target]: typeof update === 'function' ? update(s.sorting[target]) : update },
 		}))
@@ -565,10 +806,6 @@ export namespace Actions {
 			sorting: { ...s.sorting, [target]: statsSorting(sort.scope, sort.desc) },
 			statsMetric: { ...s.statsMetric, [target]: sort.metric },
 		}))
-	}
-
-	export function onSortingChange(stores: KeyProp, target: SortingTarget): OnChangeFn<SortingState> {
-		return (update) => setSorting(stores, target, update)
 	}
 
 	// The team tables give way to the combined table once either would squeeze a column below its minimum width. The

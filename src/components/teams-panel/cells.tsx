@@ -1,6 +1,7 @@
 import * as Icons from 'lucide-react'
 import React from 'react'
 
+import { RowCheckbox } from '@/components/dom-table-body'
 import type { SquadDetailsWindowProps } from '@/components/squad-details-window.helpers'
 import { StatsSortOptions } from '@/components/stats-sort-options'
 import { statMetricLabel } from '@/components/stats-sort-options.helpers'
@@ -11,7 +12,6 @@ import {
 	STATS_HEADING_LETTERS,
 	type StatsSortState,
 } from '@/components/teams-panel/teams-panel.helpers'
-import { Checkbox } from '@/components/ui/checkbox'
 import { OpenWindowInteraction } from '@/components/ui/draggable-window'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -30,13 +30,11 @@ import * as TSWClient from '@/systems/teamswaps.client'
 
 export function SelectOrSpinner({
 	playerId,
-	checked,
-	onCheckedChange,
+	onToggle,
 	stores,
 }: {
 	playerId: SM.PlayerId
-	checked: boolean
-	onCheckedChange: (checked: boolean) => void
+	onToggle: () => void
 	stores: SquadServerFrame.KeyProp
 }) {
 	const isPending = Zus.useStore(stores.squadServer!, TSWClient.Sel.isSwapPending(playerId))
@@ -45,7 +43,7 @@ export function SelectOrSpinner({
 			{isPending ? (
 				<Icons.LoaderCircle className="h-3 w-3 animate-spin text-muted-foreground" />
 			) : (
-				<Checkbox checked={checked} onCheckedChange={onCheckedChange} aria-label={tr.text(SM_Msgs.selectRow())} />
+				<RowCheckbox onToggle={onToggle} aria-label={tr.text(SM_Msgs.selectRow())} />
 			)}
 		</div>
 	)

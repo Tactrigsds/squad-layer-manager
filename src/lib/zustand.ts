@@ -581,6 +581,39 @@ function useStoreImpl(args: (MaybeInput | ((...states: any[]) => any))[], suspen
 	/* oxlint-enable react-hooks/rules-of-hooks */
 }
 
+// A selector's value over its sources, read and watched outside React. It is the selection useStore shares, so a
+// component and a watcher naming the same selector and sources run it once per change between them.
+export type Watched<T> = { read: () => T; subscribe: (listener: () => void) => () => void }
+
+// Like useStore, but returns the selection itself rather than subscribing a component to it. The selection is shared,
+// so this returns the same object across renders while anything is subscribed to it. Query sources are not supported.
+export function selection<Inputs extends MaybeInput[], R>(...args: [...Inputs, (...states: InputStates<Inputs>) => R]): Watched<R> {
+	const selector = args[args.length - 1] as Selector
+	const sources = (args.slice(0, -1) as MaybeInput[]).map(resolveInput)
+	if (sources.some(isQuerySource)) throw new Error('Zus.selection does not take query sources')
+	return selectionFor(sources as (SyncSource<any> | null)[], selector)
+}
+
+// Calls onValue with the watched value now and on every change, without rendering. Subscribed in a layout effect, so
+// the first call lands before paint.
+export function useWatch<T>(watched: Watched<T> | null, onValue: (value: T) => void) {
+	const onValueRef = React.useRef(onValue)
+	React.useLayoutEffect(() => {
+		onValueRef.current = onValue
+	})
+	React.useLayoutEffect(() => {
+		if (!watched) return
+		const unsubscribe = watched.subscribe(() => onValueRef.current(watched.read()))
+		onValueRef.current(watched.read())
+		return unsubscribe
+	}, [watched])
+}
+
+// renders with the watched value, as useStore would
+export function useWatched<T>(watched: Watched<T>): T {
+	return React.useSyncExternalStore(watched.subscribe, watched.read)
+}
+
 function useSharedSelection(sources: (SyncSource<any> | null)[], selector: Selector | undefined): any {
 	const selection = selectionFor(sources, selector)
 	return React.useSyncExternalStore(selection.subscribe, selection.read)

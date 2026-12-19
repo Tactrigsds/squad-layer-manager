@@ -89,6 +89,7 @@ rejects a second alias for a module, and an alias that already names another mod
 | `MapUtils` `SetUtils` `ZodUtils` | `map-utils` `set-utils` `zod-utils`                           | no good abbreviation, so none is invented          |
 | `Prom`                           | `promise-utils`                                               | promises, abort signals, mutex acquisition         |
 | `StateChecks`                    | `state-checks`                                                | development and e2e checks on client state         |
+| `DomTable`                       | `dom-table`                                                   | table bodies whose rows react does not render      |
 | `Rx`                             | `rxjs`                                                        | rxjs itself, plus our own operators under `Rx.Ext` |
 | `Zus`                            | `zustand`                                                     | zustand itself, plus our store helpers             |
 | `ReactRx`                        | `react-rxjs`                                                  | react-rxjs itself, plus the first-emit guard       |
@@ -453,8 +454,8 @@ Conventions from CLAUDE.md, each with a specific reason:
 - **Avoid controlled inputs** (do not set `value`); debounce anything that would re-render often.
 - **Prefer adding a selector over `useMemo` in the component body.**
 - **`useEffect`/`useState` interdependence is a code smell.** Use a frame instead.
-- React Compiler is on, and memoizes against stable mutable objects. This bites with TanStack Table: derive render
-  data from React state, and only call table methods in event handlers.
+- React Compiler is on, and memoizes against stable mutable objects. Derive render data from React state or a
+  selector, never from a mutable object whose identity does not change with its contents.
 - **Never hardcode a z-index.** Take an offset from `src/models/zindex.models.ts` via `useZIndex(ZI_OFFSETS.<BAND>)`. The
   bands are relative to the nearest enclosing `BaseZIndexContext`, so a popover opened inside a dialog lands above
   that dialog without either callsite knowing about the other.
@@ -555,6 +556,30 @@ the client at all. The server renders the same templates to html, and the browse
 page of markup in one pass. Rows offscreen are held behind `content-visibility: auto`, so the browser lays out only
 the rows in view. The activity feed and the history page draw a row from the same template, so a row looks the same
 in both.
+
+### Live tables
+
+The player tables and the layer table show rows that change while they are on screen: a kill changes two players'
+stats, a click selects a row, a sort or a join reorders them. `DomTable.Body` (`src/lib/dom-table.ts`) keeps react
+out of those updates. The body owns one `<tr>` per row, and `components/dom-table-body.tsx` renders each row's cells
+into it through a portal.
+
+- A selector produces the rows, already filtered and sorted (`TeamsPanelPrt.Sel.teamRows`,
+  `LayerTablePrt.Sel.pageRows`). The table subscribes to it with `Zus.selection` and `Zus.useWatch`, which run the
+  selector outside react and hand each new result to `body.setRows`.
+- `setRows` compares rows by identity, by key. A row whose object changed re-renders its own cells. A reorder moves
+  `<tr>` elements with `insertBefore` and renders nothing. Only an added or removed row re-renders the table
+  component, to add or drop a portal. Rows must therefore keep their identity while unchanged (`RSel.memoizeEach`).
+- State that shows only as styling, such as selection or a saved swap, is a flag. `setFlag` writes attributes to the
+  rows whose state changed. `RowCheckbox` renders no checked state: `DomTable.writeCheckbox` writes it, and a checkbox
+  that mounts later reads it back off its `<tr>`.
+- Row attributes the handlers and tours read are written by the body's `decorate` function, not by react. Clicks,
+  drag-to-select and the context menu are delegated to the `<tbody>`, and find their row with `DomTable.rowKeyOf` or
+  a data attribute.
+- `DomTable.sortRows` and `DomTable.toggleSort` replace a table library's sorting. A sort is `{ id, desc }[]`, and each
+  id names a sort key rather than a column, so a sort can use a key no column shows (`squadStats`).
+
+The header stays ordinary react: it changes only with the sort, the filters and the visible columns.
 
 ### Feed and history rows
 

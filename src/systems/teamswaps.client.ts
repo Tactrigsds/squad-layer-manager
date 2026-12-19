@@ -30,6 +30,7 @@ const Slice = Zus.slice<Store>()('teamswaps')
 
 export namespace Sel {
 	export const localState = Slice.select((store) => store.teamswaps.session.localState)
+	export const savedSwaps = Slice.select((store) => localState(store).savedSwaps)
 	export const counterbalanceDueAt = Slice.select((store) => localState(store).counterbalanceDueAt)
 	export const hasSwaps = Slice.select((store) => localState(store).editedSwaps.size > 0 || localState(store).savedSwaps.size > 0)
 	export const canExecuteSavedTeamswaps = Slice.select((store) => TSW.canExecuteSavedTeamswaps(localState(store)))

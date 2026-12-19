@@ -1,4 +1,3 @@
-import type { ColumnDef, SortingState } from '@tanstack/react-table'
 import React from 'react'
 
 import type * as RC from '@/components/feed/render-context'
@@ -6,6 +5,7 @@ import { statMetricLabel } from '@/components/stats-sort-options.helpers'
 import * as ChatPrt from '@/frame-partials/chat.partial'
 import * as TeamsPanelPrt from '@/frame-partials/teams-panel.partial'
 import * as SquadServerFrame from '@/frames/squad-server.frame'
+import * as DomTable from '@/lib/dom-table'
 import type * as FitCols from '@/lib/fitted-columns'
 import * as RSel from '@/lib/reselect'
 import * as Zus from '@/lib/zustand'
@@ -24,7 +24,7 @@ import * as TSWClient from '@/systems/teamswaps.client'
 // while its metric is picked.
 export type PhoneSort = {
 	key: string
-	sorting: SortingState
+	sorting: DomTable.Sort
 	stats?: { scope: CHAT.StatsSortScope; metric: CHAT.StatMetric }
 	label: () => string
 	spoiler?: boolean
@@ -46,11 +46,11 @@ export const PHONE_SORTS: PhoneSort[] = [
 ]
 
 // the first sort entry other than faction, which is what the sheet's choices differ in
-function leadingSortId(sorting: SortingState) {
+function leadingSortId(sorting: DomTable.Sort) {
 	return sorting.find((s) => s.id !== 'faction')?.id ?? 'squad'
 }
 
-export function isPhoneSortActive(option: PhoneSort, sorting: SortingState, metric: CHAT.StatMetric) {
+export function isPhoneSortActive(option: PhoneSort, sorting: DomTable.Sort, metric: CHAT.StatMetric) {
 	return leadingSortId(option.sorting) === leadingSortId(sorting) && (option.stats === undefined || option.stats.metric === metric)
 }
 
@@ -120,6 +120,9 @@ export type BasePlayerTableMeta = BaseRowMeta & {
 	availableRoles: string[]
 	availableGroups: string[]
 	statsSort: StatsSortState
+	// whether every displayed player is selected, and the header checkbox's setter for all of them
+	allSelected: boolean
+	setAllSelected: (checked: boolean) => void
 	// SLM was restarted mid-match, so combat stats are incomplete -- surfaced as a disclaimer on the stats header
 	statsMayBeInaccurate: boolean
 }
@@ -143,42 +146,33 @@ export type CombinedRowMeta = BaseRowMeta & {
 
 export type CombinedTableMeta = BasePlayerTableMeta & CombinedRowMeta
 
-// A body cell renders from plain values rather than TanStack's row and table objects, which are mutable: the memoized
-// PlayerRow would render them stale (see "Component rules" in docs/developers/architecture.md).
-export type RowCellProps<T, M> = { player: T; playerId: SM.PlayerId; selected: boolean; meta: M }
+// A body cell renders from plain values. Selection is not one of them: DomTable writes it onto the row.
+export type RowCellProps<T, M> = { player: T; playerId: SM.PlayerId; meta: M }
 
 export type RowCellRenderer<T, M> = (props: RowCellProps<T, M>) => React.ReactNode
 
-export type PlayerColumn<T, M> = { def: ColumnDef<T, any>; cell: RowCellRenderer<T, M> }
+// A header is a component, so it can subscribe to what it shows. Its identity must be stable: a new one remounts the
+// header, closing any popover it has open.
+export type HeaderComponent = React.ComponentType<{ meta: BasePlayerTableMeta }>
 
-export type PlayerColumns<T, M> = { defs: ColumnDef<T, any>[]; cells: Record<string, RowCellRenderer<T, M>> }
+// `sortable` columns sort on a header click, by the sort key of the same id (TeamsPanelPrt).
+export type PlayerColumn<T, M> = { id: string; Header?: HeaderComponent; cell: RowCellRenderer<T, M>; sortable?: boolean }
 
-// Describes the squad-group a player belongs to, used to render the group-separator header rows when
-// the table is sorted by squad. `key` identifies a contiguous group of same-squad rows. A null `squad`
-// is the catch-all group for players not in any squad ("Unassigned"). `faction`, when set (combined
-// table only), renders in its own cell aligned with the faction column. `totalSize` is the squad's size
-// on the unfiltered roster, which is what the header reports. `score` is null while spoilers are hidden.
-export type SquadGroupInfo = {
-	key: string
-	squad: SM.UniqueSquad | null
-	creatorName: string | null
-	faction: { label: string; color: string } | null
-	totalSize: number
-	score: CHAT.PlayerStats | null
-}
+export type SquadGroupInfo = TeamsPanelPrt.SquadGroupInfo
 
 const FILTERED_COLUMN_IDS = ['role', 'group', 'squad']
 
 // middle-click on a header resets that column's sort and filter
 export function headerResetProps(
-	column: { id: string; getCanSort: () => boolean; clearSorting: () => void },
+	column: { id: string; sortable?: boolean },
 	meta: BasePlayerTableMeta,
+	sortingTarget: TeamsPanelPrt.SortingTarget,
 ): Pick<React.HTMLAttributes<HTMLElement>, 'title' | 'onMouseDown' | 'onAuxClick'> {
 	const hasFilter = FILTERED_COLUMN_IDS.includes(column.id)
-	if (!column.getCanSort() && !hasFilter) return {}
+	if (!column.sortable && !hasFilter) return {}
 	return {
 		title: hasFilter
-			? column.getCanSort()
+			? column.sortable
 				? 'Middle-click: reset sort and filter'
 				: 'Middle-click: reset filter'
 			: 'Middle-click: reset sort',
@@ -188,7 +182,8 @@ export function headerResetProps(
 		},
 		onAuxClick: (e) => {
 			if (e.button !== 1) return
-			column.clearSorting()
+			if (column.sortable)
+				TeamsPanelPrt.Actions.setSorting(panelStoresOf(meta), sortingTarget, (old) => DomTable.removeSort(old, column.id))
 			TeamsPanelPrt.Actions.clearColumnFilter(panelStoresOf(meta), meta.squadFilterTarget, column.id)
 		},
 	}
@@ -215,9 +210,7 @@ export const STATS_HEADING_LETTERS = [
 	{ metric: 'deaths', short: SM_Msgs.statsDeathsShort },
 ] as const
 
-// Flows into the stats header through table meta. `scope` and `dir` are derived from the sorting state rather than
-// read via column.getIsSorted(): the react compiler memoizes on the (stable) column identity, so getIsSorted() calls
-// in render go stale. `scope` is null while no stats sort is active.
+// Flows into the stats header through table meta. `scope` is null while no stats sort is active.
 export type StatsSortState = {
 	metric: CHAT.StatMetric
 	scope: CHAT.StatsSortScope | null
@@ -226,35 +219,6 @@ export type StatsSortState = {
 	setOpen: (open: boolean) => void
 	set: (sort: { scope: CHAT.StatsSortScope; metric: CHAT.StatMetric; desc: boolean }) => void
 	clear: () => void
-}
-
-// derive sort direction from the sorting react state rather than column.getIsSorted(): the react
-// compiler memoizes on the stable column identity, so getIsSorted() calls in render go stale
-export function sortDirFor(sorting: SortingState, columnId: string): false | 'asc' | 'desc' {
-	const entry = sorting.find((s) => s.id === columnId)
-	return entry ? (entry.desc ? 'desc' : 'asc') : false
-}
-
-// Secondary sort priority applied within a squad when sorting by squad: squad leadership roles first,
-// then the heavy/light anti-tank and engineer roles, then everything else alphabetically. Keyed by the
-// deduped role name (see SM.toDedupedRoleName), e.g. "USMC_SLln_01" -> "SLCrewman".
-const ROLE_SORT_PRIORITY: Record<string, number> = {
-	SL: 0,
-	SLCrewman: 0,
-	SLPilot: 0,
-	HAT: 1,
-	LAT: 2,
-	Engineer: 3,
-}
-
-// squad leaders sort ahead of everyone regardless of role: the SL might not have picked up the SL kit
-// yet, so isLeader is the source of truth for who leads the squad
-export function compareRolesForSort(a: TeamsPanelModels.EnrichedPlayer, b: TeamsPanelModels.EnrichedPlayer): number {
-	if (a.isLeader !== b.isLeader) return a.isLeader ? -1 : 1
-	const priorityA = ROLE_SORT_PRIORITY[a.roleName] ?? Number.MAX_SAFE_INTEGER
-	const priorityB = ROLE_SORT_PRIORITY[b.roleName] ?? Number.MAX_SAFE_INTEGER
-	if (priorityA !== priorityB) return priorityA - priorityB
-	return a.roleName.localeCompare(b.roleName)
 }
 
 // the grouping modes on offer and the one in effect
@@ -278,26 +242,63 @@ export function useGroupColorByName(groups: string[], modes: ReturnType<typeof u
 	}, [groups, groupings, active, orgFlags])
 }
 
-export function sameSquadGroup(a: SquadGroupInfo, b: SquadGroupInfo) {
-	return (
-		a.key === b.key &&
-		a.squad === b.squad &&
-		a.creatorName === b.creatorName &&
-		a.totalSize === b.totalSize &&
-		a.score?.kills === b.score?.kills &&
-		a.score?.wounds === b.score?.wounds &&
-		a.score?.deaths === b.score?.deaths &&
-		a.faction?.label === b.faction?.label &&
-		a.faction?.color === b.faction?.color
-	)
+export type PanelRow = TeamsPanelPrt.RowItem<TeamsPanelModels.EnrichedPlayer>
+
+const PLAYER_ROW_CLASS =
+	'cursor-pointer select-none data-saved-swap:[&>td]:bg-[rgba(230,180,34,0.16)]! data-saved-swap:data-[state=selected]:[&>td]:bg-[rgba(230,180,34,0.32)]!'
+const SQUAD_ROW_CLASS = 'cursor-pointer [&>td]:h-[calc(var(--row)-6px)] [&>td]:bg-white/5 hover:[&>td]:bg-white/8'
+
+function setData(el: HTMLElement, name: string, value: string | number | undefined) {
+	if (value === undefined) delete el.dataset[name]
+	else el.dataset[name] = String(value)
 }
 
-export function samePlayerIds(a: string[], b: string[]) {
-	if (a.length !== b.length) return false
-	for (let i = 0; i < a.length; i++) {
-		if (a[i] !== b[i]) return false
+// a player table row's own attributes, which the body's delegated handlers and the tours read
+export function decorateRow(tr: HTMLTableRowElement, row: PanelRow) {
+	if (row.kind === 'player') {
+		tr.className = PLAYER_ROW_CLASS
+		tr.dataset.tour = 'player-row'
+		setData(tr, 'tourPlayer', row.player.ids.username)
+		tr.dataset.playerId = row.key
+		return
 	}
-	return true
+	tr.className = SQUAD_ROW_CLASS
+	tr.dataset.tour = 'squad-header'
+	setData(tr, 'tourSquad', row.info.squad?.squadName)
+	setData(tr, 'squadMenu', row.info.squad?.uniqueId)
+	tr.dataset.squadGroup = row.info.key
+	setData(tr, 'collapsed', row.collapsed ? 'true' : undefined)
+}
+
+export const writeSavedSwap: DomTable.FlagWriter = (tr, on) => {
+	tr.toggleAttribute('data-saved-swap', on)
+}
+
+// checks each squad header row's checkbox when all of its shown players are selected, and half-checks it when some are
+export function writeSquadSelection(body: DomTable.Body<PanelRow>, selection: Record<SM.PlayerId, boolean>) {
+	body.each((row, tr) => {
+		if (row.kind !== 'squad') return
+		let selected = 0
+		for (const id of row.playerIds) if (selection[id]) selected++
+		const state = selected > 0 && selected === row.playerIds.length ? true : selected > 0 ? 'mixed' : false
+		if (tr.dataset.checked !== String(state)) DomTable.writeCheckbox(tr, state)
+	})
+}
+
+// the players a table shows, including those folded under a squad header
+export function displayedPlayerIds(body: DomTable.Body<PanelRow>): SM.PlayerId[] {
+	const ids: SM.PlayerId[] = []
+	body.each((row) => {
+		if (row.kind === 'player') ids.push(row.key)
+		else if (row.collapsed) ids.push(...row.playerIds)
+	})
+	return ids
+}
+
+// the squad header row a pointer event landed in, if any
+export function rowSquadGroup(target: EventTarget): string | null {
+	if (!(target instanceof Element)) return null
+	return target.closest<HTMLElement>('tr[data-squad-group]')?.dataset.squadGroup ?? null
 }
 
 // the player row a pointer event landed in, if any. Events from a row's portalled menu have no row among their DOM

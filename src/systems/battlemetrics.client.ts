@@ -56,14 +56,23 @@ export const [usePlayerBmData, playerBmData$] = ReactRx.bindWithDefault<BM.Publi
 	{},
 )
 
+function buildOrgFlagsQuery() {
+	return RPC.orpc.battlemetrics.listOrgFlags.queryOptions({ staleTime: Infinity })
+}
+let orgFlagsQueryOptions: ReturnType<typeof buildOrgFlagsQuery> | undefined
+
+// Built once: building query options walks oRPC's proxy chain, which allocates on every call, and a feed row reads the
+// org flags once per player it names.
+function orgFlagsQuery() {
+	return (orgFlagsQueryOptions ??= buildOrgFlagsQuery())
+}
+
 // Each change to the org's flags, written into the listOrgFlags query, which is what every reader of them goes through.
 // Subscribed for as long as a component reads the flags.
 const [useOrgFlagUpdates] = ReactRx.bindWithDefault<null>(
 	RPC.observe('battlemetrics.watchOrgFlags', () => RPC.orpc.battlemetrics.watchOrgFlags.call()).pipe(
 		RPC.dropUnavailable(),
-		Rx.tap((flags) =>
-			RPC.queryClient.setQueryData(RPC.orpc.battlemetrics.listOrgFlags.queryOptions({ staleTime: Infinity }).queryKey, flags),
-		),
+		Rx.tap((flags) => RPC.queryClient.setQueryData(orgFlagsQuery().queryKey, flags)),
 		Rx.map(() => null),
 	),
 	null,
@@ -71,7 +80,7 @@ const [useOrgFlagUpdates] = ReactRx.bindWithDefault<null>(
 
 export function useOrgFlags(): BM.PlayerFlag[] | undefined {
 	useOrgFlagUpdates()
-	const { data } = useQuery(RPC.orpc.battlemetrics.listOrgFlags.queryOptions({ staleTime: Infinity }))
+	const { data } = useQuery(orgFlagsQuery())
 	return data ?? undefined
 }
 
@@ -178,8 +187,7 @@ export function useGroupingInputs(): GroupingInputs {
 export function groupColorNow(playerId: string, player: PG.PlayerFactsSource | undefined): string | null {
 	const playerGroupings = SettingsClient.PublicSettingsStore.getState()?.playerGroupings ?? PG.EMPTY_PLAYER_GROUPINGS
 	const inputs: GroupingInputs = {
-		orgFlags:
-			RPC.queryClient.getQueryData(RPC.orpc.battlemetrics.listOrgFlags.queryOptions({ staleTime: Infinity }).queryKey) ?? undefined,
+		orgFlags: RPC.queryClient.getQueryData(orgFlagsQuery().queryKey) ?? undefined,
 		playerGroupings,
 		activeGroupingId: Sel.activeGroupingId(PG.groupingIdsWithParty(playerGroupings))(Store.getState()),
 	}
@@ -188,7 +196,7 @@ export function groupColorNow(playerId: string, player: PG.PlayerFactsSource | u
 
 // A player's grouping facts as of now, without subscribing to anything
 export function playerFactsNow(playerId: string, player: PG.PlayerFactsSource): PG.PlayerFacts {
-	const orgFlags = RPC.queryClient.getQueryData(RPC.orpc.battlemetrics.listOrgFlags.queryOptions({ staleTime: Infinity }).queryKey)
+	const orgFlags = RPC.queryClient.getQueryData(orgFlagsQuery().queryKey)
 	const flagIds = currentBmData()[playerId]?.flagIds
 	return PG.playerFacts(player, flagIds && orgFlags ? BM.resolveFlags(flagIds, orgFlags) : [])
 }
@@ -233,7 +241,7 @@ export function setup() {
 	playerBmData$.subscribe()
 
 	void (async () => {
-		const orgFlagsRes = await RPC.queryClient.fetchQuery(RPC.orpc.battlemetrics.listOrgFlags.queryOptions({ staleTime: Infinity }))
+		const orgFlagsRes = await RPC.queryClient.fetchQuery(orgFlagsQuery())
 		Store.setState({ orgFlags: orgFlagsRes ?? [] })
 	})()
 }
