@@ -27,6 +27,9 @@ always left out.</p>
 <em>Grace warn interval</em> in the AFK Kicker&#x27;s settings.</p>
 </li>
 <li>
+<p><strong>Changed:</strong> The dashboard does about half the work it did for each kill and chat message, so it stays responsive in a full match. The player tables and the layer table update only the rows that changed.</p>
+</li>
+<li>
 <p><strong>Changed:</strong> On the history page, the types of events that SLM records start with <code>SLM_</code>, such as <code>SLM_PLAYER_TIMED_OUT</code>. The game server&#x27;s own event types keep their names, so no type names both an SLM action and a server event.</p>
 <p>A saved query keeps the results it had. A query that picked a type both had, such as <code>PLAYER_KICKED</code>, now lists
 <code>PLAYER_KICKED</code> and <code>SLM_PLAYER_KICKED</code>. An older link picks the new name for an SLM event type. In an older link,
@@ -87,6 +90,9 @@ own line.</p>
 </li>
 <li>
 <p><strong>Fixed:</strong> The filters page keeps every filter&#x27;s author name after a role or nickname changes. Before, the author filter and the filter cards lost every name except your own until a reload.</p>
+</li>
+<li>
+<p><strong>Fixed:</strong> The layer table&#x27;s column picker no longer lists the select and flag columns, which it could not hide.</p>
 </li>
 <li>
 <p><strong>Fixed:</strong> Opening a server&#x27;s dashboard no longer shows an &quot;edited the queue settings&quot; notification for an edit made before the page was opened.</p>
