@@ -1,6 +1,7 @@
 import * as Icons from 'lucide-react'
 import React from 'react'
 
+import { ServerConsoleTerminalHelp } from '@/components/server-console-terminal-help'
 import { SubtreeFindBar } from '@/components/subtree-find-bar'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -146,6 +147,7 @@ export function ServerConsolePanel({ stores, className }: { stores: ConsoleFrame
 						</label>
 					)}
 				</div>
+				<ServerConsoleTerminalHelp stores={stores} serverId={serverId} canExecute={!executeDenied} />
 				<Button
 					type="button"
 					size="icon"

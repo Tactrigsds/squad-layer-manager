@@ -1,3 +1,4 @@
+import { assertNever } from '@/lib/type-guards'
 import { z } from '@/lib/zod'
 
 // What a squad server is doing, as the server itself sees it, plus what SLM is doing to reach it. Four channels
@@ -81,4 +82,47 @@ export function splitChunk(partial: string, chunk: string): { lines: string[]; p
 		if (line.trim()) lines.push(line)
 	}
 	return { lines, partial: rest }
+}
+
+// The shells the console window writes terminal commands for. bash and zsh take the same commands.
+export const TERMINAL_SHELL = z.enum(['posix', 'fish', 'powershell'])
+export type TerminalShell = z.infer<typeof TERMINAL_SHELL>
+
+export const TOKEN_VARIABLE = 'SLM_TOKEN'
+
+// Shell commands that reach a server's console over the REST API with curl, reading the token from $SLM_TOKEN.
+// `--no-progress-meter` rather than `-s`: curl draws its meter for `-T .` even under `-s`. PowerShell names
+// `curl.exe` because Windows PowerShell aliases `curl` to Invoke-WebRequest.
+export function terminalCommands(shell: TerminalShell, origin: string, serverId: string) {
+	const base = `${origin}/api/v1/servers/${encodeURIComponent(serverId)}/console`
+	const token = shell === 'powershell' ? `$env:${TOKEN_VARIABLE}` : `$${TOKEN_VARIABLE}`
+	const curl = `${shell === 'powershell' ? 'curl.exe' : 'curl'} --no-progress-meter -N -H "Authorization: Bearer ${token}"`
+	const commands = shell === 'powershell' ? `'ListPlayers', 'ListSquads'` : `printf 'ListPlayers\\nListSquads\\n'`
+	return {
+		session: `${curl} -T . ${base}/session`,
+		script: `${commands} | ${curl} -T . ${base}/session`,
+		logs: `${curl} ${base}/logs`,
+	}
+}
+
+// stands in for a terminal token where one is shown rather than copied
+export const REDACTED_TERMINAL_TOKEN = 'slm_tmp_••••••••'
+
+// the statement that sets $SLM_TOKEN in this shell and the ones it starts
+export function setTokenCommand(shell: TerminalShell, token: string) {
+	switch (shell) {
+		case 'posix':
+			return `export ${TOKEN_VARIABLE}=${token}`
+		case 'fish':
+			return `set -gx ${TOKEN_VARIABLE} ${token}`
+		case 'powershell':
+			return `$env:${TOKEN_VARIABLE} = "${token}"`
+		default:
+			return assertNever(shell)
+	}
+}
+
+// `command`, preceded by setting $SLM_TOKEN to `token`
+export function withToken(shell: TerminalShell, token: string, command: string) {
+	return `${setTokenCommand(shell, token)}; ${command}`
 }

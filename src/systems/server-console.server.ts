@@ -7,8 +7,10 @@ import * as SM from '@/models/squad.models'
 import { initModule } from '@/server/logger'
 import { getOrpcBase } from '@/server/orpc-base'
 import * as MatchHistory from '@/systems/match-history.server'
+import * as Settings from '@/systems/settings.server'
 import * as SquadServerActions from '@/systems/squad-server-actions.server'
 import * as SquadServer from '@/systems/squad-server.server'
+import * as TerminalTokens from '@/systems/terminal-tokens.server'
 
 // What each squad server is saying and being told, kept per server as a short tail. A user holding
 // squad-server:write-console can also run raw rcon commands here, each recorded as an SLM_RCON_COMMAND_RUN app event.
@@ -113,13 +115,22 @@ export const orpcRouter = {
 	// lines faster than a websocket round trip, and the console renders them in batches anyway.
 	watch: orpcBase
 		.meta({ logLevel: 'trace' })
-		.input(z.object({ serverId: z.string() }))
+		.input(
+			z.object({
+				serverId: z.string(),
+				channels: z.array(SC.CONSOLE_CHANNEL).optional().describe('Only these channels. Every channel when omitted.'),
+				backlog: z.boolean().optional().describe('Start with the recent tail. True when omitted.'),
+			}),
+		)
 		.handler(async function* ({ context, input, signal }) {
 			const channel = channelFor(input.serverId)
 			log.info('Server %s: user %s opened the console', input.serverId, context.user.discordId)
 
-			const backlog = Rx.of(channel.buffer.slice())
+			const channels = input.channels ? new Set<SC.ConsoleChannel>(input.channels) : null
+			const included = (event: SC.ConsoleEvent) => channels === null || channels.has(event.type)
+			const backlog = Rx.of(input.backlog === false ? [] : channel.buffer.filter(included))
 			const live = channel.event$.pipe(
+				Rx.filter(included),
 				Rx.bufferTime(120),
 				Rx.filter((batch) => batch.length > 0),
 			)
@@ -131,7 +142,17 @@ export const orpcRouter = {
 			yield* Rx.Ext.toAsyncGenerator(obs)
 		}),
 
-	// The response reaches the caller through watch, tagged with their name, like the rest of the server's traffic.
+	// A terminal token for this server's console, which the console window puts into the commands it offers to copy
+	createTerminalToken: orpcBase
+		.meta({ type: 'mutation' })
+		.input(z.object({ serverId: z.string() }))
+		.handler(async ({ context, input }) => {
+			if (!Settings.listServerEntries().some((entry) => entry.id === input.serverId)) return SM.serverNotLoaded(input.serverId)
+			log.info('Server %s: user %s minted a terminal token', input.serverId, context.user.discordId)
+			return { code: 'ok' as const, ...TerminalTokens.mint(context.user.discordId, input.serverId) }
+		}),
+
+	// The response also reaches every open console through watch, tagged with the caller's name.
 	execute: orpcBase
 		.meta({ type: 'mutation' })
 		.input(z.object({ serverId: z.string(), command: z.string().trim().min(1).max(SM.RCON_MAX_BUF_LEN) }))
@@ -152,6 +173,6 @@ export const orpcRouter = {
 					...(res.code === 'ok' ? {} : { error: res.msg }),
 				}),
 			)
-			return res.code === 'ok' ? { code: 'ok' as const } : res
+			return res.code === 'ok' ? { code: 'ok' as const, response: res.data } : res
 		}),
 }

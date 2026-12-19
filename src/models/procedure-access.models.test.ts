@@ -83,6 +83,7 @@ const SAMPLES: { [P in TakesInput]: SampleInput<P> } = {
 	'sandbox.execute': S,
 	'serverConsole.watch': S,
 	'serverConsole.execute': S,
+	'serverConsole.createTerminalToken': S,
 }
 
 // every permission there is, unrestricted: what a super user holds

@@ -141,6 +141,7 @@ export const PROCEDURE_EXPOSURE = {
 	// ---- server console
 	'serverConsole.watch': 'Recent RCON console output.',
 	'serverConsole.execute': { description: 'Run an RCON command on the game server.', destructive: true },
+	'serverConsole.createTerminalToken': Expose.no('a token for pasting into a terminal by hand'),
 
 	// ---- history and matches
 	'history.query': { description: 'Search past events, players and matches. Results come in pages.', layerIdKeys: ['choices'] },

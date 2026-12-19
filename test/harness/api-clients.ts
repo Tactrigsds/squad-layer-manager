@@ -1,3 +1,5 @@
+import * as http from 'node:http'
+
 import * as AR from '@/app-routes'
 
 import type { AppFixture } from './app-fixture'
@@ -43,4 +45,53 @@ export async function restCall(
 	})
 	const text = await res.text()
 	return { status: res.status, headers: res.headers, body: text ? JSON.parse(text) : undefined }
+}
+
+export type TextStream = {
+	status: Promise<number>
+	// resolves with everything received so far, once it matches
+	received: (match: RegExp) => Promise<string>
+	write: (text: string) => void
+	end: () => void
+	// resolves with everything received, once the app ends the response
+	finished: Promise<string>
+	close: () => void
+}
+
+// A REST request that streams text both ways, as `curl -T .` does: the request body is written while the response
+// is read. `path` is under /api/v1.
+export function restTextStream(app: AppFixture, token: string, method: string, path: string): TextStream {
+	const req = http.request(`${app.appUrl}/api/v1${path}`, { method, headers: { authorization: `Bearer ${token}` } })
+	let text = ''
+	const waiters: { match: RegExp; resolve: (text: string) => void }[] = []
+	const status = new Promise<number>((resolveStatus, reject) => {
+		req.once('error', reject)
+		req.once('response', (res) => {
+			resolveStatus(res.statusCode!)
+			res.setEncoding('utf8')
+			res.on('data', (chunk: string) => {
+				text += chunk
+				for (const waiter of waiters.filter((w) => w.match.test(text))) {
+					waiters.splice(waiters.indexOf(waiter), 1)
+					waiter.resolve(text)
+				}
+			})
+		})
+	})
+	const finished = status.then(
+		() =>
+			new Promise<string>((resolve) => {
+				req.once('close', () => resolve(text))
+			}),
+	)
+	if (method === 'GET') req.end()
+	else req.flushHeaders()
+	return {
+		status,
+		received: (match) => (match.test(text) ? Promise.resolve(text) : new Promise((resolve) => waiters.push({ match, resolve }))),
+		write: (chunk) => req.write(chunk),
+		end: () => req.end(),
+		finished,
+		close: () => req.destroy(),
+	}
 }

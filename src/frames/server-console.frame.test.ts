@@ -21,6 +21,7 @@ function store(events: ConsoleEvent[], over: Partial<ConsoleFrame.Store> = {}): 
 		executeError: null,
 		historyCursor: null,
 		historyDraft: '',
+		terminalToken: null,
 		...over,
 	}
 }

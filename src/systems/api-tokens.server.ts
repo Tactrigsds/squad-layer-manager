@@ -182,16 +182,26 @@ export async function authenticate(ctx: C.Db & CS.AbortSignal, authorization: st
 	const row = DB.get(ctx, Q.tokenById({ id: parts.id }))
 	if (!row || !hashesMatch(row.secretHash, hashSecret(parts.secret))) return { code: 'unauthorized:not-found' }
 
-	const denied = await Rbac.tryDenyPermissionsForUser({ ...ctx, user: { discordId: row.userId } }, RBAC.perm('site:authorized'))
-	if (denied) return denied
-	const dbUser = Users.getDbUser(ctx, row.userId)
-	if (!dbUser) return { code: 'unauthorized:not-found' }
+	const owner = await tokenOwner(ctx, row.userId)
+	if (owner.code !== 'ok') return owner
 
 	const now = new Date()
 	if (!row.lastUsedAt || now.getTime() - row.lastUsedAt.getTime() > LAST_USED_WRITE_INTERVAL_MS) {
 		DB.run(ctx, Q.touchToken({ id: parts.id, lastUsedAt: now }))
 	}
-	return { code: 'ok', user: await Users.buildUser(dbUser), tokenId: parts.id }
+	return { code: 'ok', user: owner.user, tokenId: parts.id }
+}
+
+// The user a token acts as, who must still be allowed to use SLM at all
+export async function tokenOwner(
+	ctx: C.Db & CS.AbortSignal,
+	userId: bigint,
+): Promise<{ code: 'ok'; user: USR.User } | { code: 'unauthorized:not-found' } | RBAC.PermissionDeniedResponse> {
+	const denied = await Rbac.tryDenyPermissionsForUser({ ...ctx, user: { discordId: userId } }, RBAC.perm('site:authorized'))
+	if (denied) return denied
+	const dbUser = Users.getDbUser(ctx, userId)
+	if (!dbUser) return { code: 'unauthorized:not-found' }
+	return { code: 'ok', user: await Users.buildUser(dbUser) }
 }
 
 function hashesMatch(stored: string, given: string) {
