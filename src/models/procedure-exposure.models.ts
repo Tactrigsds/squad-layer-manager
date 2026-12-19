@@ -87,6 +87,7 @@ export const PROCEDURE_EXPOSURE = {
 	'squadServer.listAdminListGroups': 'The admin list groups SLM reads in-game admins from.',
 	'settings.public.watchPublicSettings': 'The servers and public settings the caller can see.',
 	'config.watchConfig': Expose.no(WEB_APP_STATE),
+	'config.getVersion': { description: 'The version of SLM this server runs, and the plugin API version it offers.', name: 'slm_version' },
 	'announcements.watch': 'The announcement SLM currently shows to its users, if any.',
 
 	// ---- layers
@@ -350,6 +351,7 @@ const byParam = (key: string) => (params: Rest.Params) => params[key]
 
 export const RESOURCES = {
 	// ---- the caller and users
+	'/version': { get: 'config.getVersion' },
 	'/me': { get: 'users.getLoggedInUser' },
 	'/me/roles': { get: 'rbac.getMyRoles' },
 	'/me/steam-accounts': { list: 'users.getMyLinkedSteamAccounts' },

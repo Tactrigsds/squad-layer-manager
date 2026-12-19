@@ -11,9 +11,8 @@ import type * as http from 'node:http'
 import * as Prom from '@/lib/promise-utils'
 import * as ApiJson from '@/models/api-json.models'
 import type * as C from '@/server/context'
+import * as Changelog from '@/systems/changelog.server'
 import * as ExposedApi from '@/systems/exposed-api.server'
-
-const SERVER_INFO = { name: 'squad-layer-manager', version: '1' }
 
 const INSTRUCTIONS = [
 	'Squad Layer Manager (SLM) manages the layer queue, votes, players and settings of Squad game servers.',
@@ -37,12 +36,16 @@ function listTools(): Tool[] {
 }
 
 // what initialize and tools/list answer with, for reading without an MCP client
+function serverInfo() {
+	return { name: 'squad-layer-manager', version: Changelog.version }
+}
+
 export function describe() {
-	return { serverInfo: SERVER_INFO, instructions: INSTRUCTIONS, tools: listTools() }
+	return { serverInfo: serverInfo(), instructions: INSTRUCTIONS, tools: listTools() }
 }
 
 export async function handleRequest(ctx: C.OrpcBase, req: http.IncomingMessage, res: http.ServerResponse, body: unknown) {
-	const server = new Server(SERVER_INFO, { capabilities: { tools: {} }, instructions: INSTRUCTIONS })
+	const server = new Server(serverInfo(), { capabilities: { tools: {} }, instructions: INSTRUCTIONS })
 	server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: listTools() }))
 	server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
 		const target = ExposedApi.byName(request.params.name)

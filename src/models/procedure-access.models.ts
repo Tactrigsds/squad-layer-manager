@@ -100,6 +100,7 @@ export const PROCEDURE_ACCESS = {
 	'vote.watchSimpleVote': VIEW_SERVER,
 
 	'config.watchConfig': Access.PUBLIC,
+	'config.getVersion': Access.PUBLIC,
 	'announcements.watch': Access.PUBLIC,
 
 	'settings.public.watchPublicSettings': Access.FILTERED,

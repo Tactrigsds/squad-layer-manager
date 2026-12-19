@@ -20,6 +20,7 @@ import * as ApiJson from '@/models/api-json.models'
 import * as EXP from '@/models/procedure-exposure.models'
 import * as RBAC from '@/rbac.models'
 import type * as C from '@/server/context'
+import * as Changelog from '@/systems/changelog.server'
 import * as ExposedApi from '@/systems/exposed-api.server'
 import * as OAuth from '@/systems/oauth.server'
 
@@ -350,7 +351,7 @@ function openApiDocument(): string {
 	for (const [path, operations] of Object.entries(extraOperations)) paths[path] = { ...paths[path], ...operations }
 	openApi = ApiJson.stringify({
 		openapi: '3.1.0',
-		info: { title: 'Squad Layer Manager', version: '1' },
+		info: { title: 'Squad Layer Manager', version: Changelog.version },
 		security: [{ bearer: [] }],
 		components: {
 			securitySchemes: { bearer: { type: 'http', scheme: 'bearer' } },

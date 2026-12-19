@@ -96,7 +96,8 @@ status or the next layer, answers with the value at the time of the call.
 The REST API is served under `/api/v1`. Send an access token, or an OAuth client's token, in an `Authorization: Bearer`
 header.
 `/api/v1/openapi.json` describes every endpoint, and can be loaded into an OpenAPI client or code generator. It can be
-opened in a browser without a token, and _MCP/API Access_ links to it.
+opened in a browser without a token, and _MCP/API Access_ links to it. `/api/v1/version` returns the version of SLM
+and of its plugin API.
 
 ```sh
 curl -H "Authorization: Bearer slm_pat_..." https://slm.example.com/api/v1/servers/my-server/queue

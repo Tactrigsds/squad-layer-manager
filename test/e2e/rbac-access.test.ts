@@ -209,6 +209,15 @@ test.describe('an access token', () => {
 
 		const history = await mcpCall(app, viewerToken, 'history__query', { query: { type: 'events', types: ['PLAYER_CONNECTED'] } })
 		expect(history).toMatchObject({ isError: true, body: { code: 'err:permission-denied' } })
+
+		const version = await restCall(app, viewerToken, 'GET', '/version')
+		expect(version).toMatchObject({
+			status: 200,
+			body: { version: expect.any(String), pluginApiVersion: expect.stringMatching(/^\d+\.\d+\.\d+$/) },
+		})
+		expect((await restCall(app, 'nope', 'GET', '/version')).status).toBe(401)
+		const openApi = (await (await fetch(`${app.appUrl}/api/v1/openapi.json`)).json()) as { info: { version: string } }
+		expect(openApi.info.version).toBe(version.body.version)
 	})
 
 	test("edits the queue with its user's permissions, against the version it read", async () => {

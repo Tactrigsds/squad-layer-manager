@@ -1,4 +1,5 @@
 import * as Rx from '@/lib/rxjs'
+import * as PLG from '@/models/plugins.models'
 import * as Project from '@/models/project.models'
 import * as SETTINGS from '@/models/settings.models'
 import { initModule } from '@/server/logger'
@@ -102,6 +103,8 @@ const module = initModule('config')
 const orpcBase = getOrpcBase(module)
 
 export const router = {
+	getVersion: orpcBase.handler(async () => ({ version: Changelog.version, pluginApiVersion: PLG.formatApiVersion() })),
+
 	watchConfig: orpcBase.meta({ logLevel: 'trace' }).handler(async function* ({ context: ctx, signal }) {
 		yield* Rx.Ext.toAsyncGenerator(
 			publicConfig$.pipe(
