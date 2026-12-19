@@ -46,6 +46,7 @@ import * as NavLinkIcons from '@/systems/nav-link-icons.server'
 import * as ApiRegistry from '@/systems/plugin-api-registry.server'
 import * as PluginsSys from '@/systems/plugins.server'
 import * as Rbac from '@/systems/rbac.server'
+import * as RestApi from '@/systems/rest-api.server'
 import * as ServerAgent from '@/systems/server-agent.server'
 import * as Sessions from '@/systems/sessions.server'
 import * as SquadServer from '@/systems/squad-server.server'
@@ -433,6 +434,9 @@ export const setup = Instr.spanOp('setup', { module }, async () => {
 		url: AR.route('/mcp'),
 		handler: async (_req, reply) => reply.code(405).header('Allow', 'POST').send(),
 	})
+
+	// -------- REST --------
+	RestApi.register(instance, buildFastifyRequestContext)
 
 	// -------- webpage serving --------
 	async function getHtmlResponse(req: FastifyRequest, res: FastifyReply) {

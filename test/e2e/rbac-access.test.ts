@@ -1,7 +1,7 @@
+import { mcpCall, restCall } from '../harness/api-clients'
 import { ADMIN_USER, type AppFixture, createAppFixture, type TestUser } from '../harness/app-fixture'
 import { role } from '../harness/arrange'
 import { savedQueue } from '../harness/inspect'
-import { mcpCall } from '../harness/mcp-client'
 import { createOrpcClient, type TestOrpcClient } from '../harness/orpc-client'
 import { gotoReady } from '../harness/ready'
 import { expect, test } from './fixtures'
@@ -161,7 +161,7 @@ test.describe('a historian without the console', () => {
 	})
 })
 
-// An access token acts over MCP as the user who created it, with that user's permissions and no more.
+// An access token acts over MCP and REST as the user who created it, with that user's permissions and no more.
 test.describe('an access token', () => {
 	let viewerToken: string
 	let adminToken: string
@@ -221,6 +221,29 @@ test.describe('an access token', () => {
 		})
 		expect(added).toMatchObject({ isError: false, body: { code: 'ok', version: queue.body.version + 1 } })
 		expect(savedQueue(app)).toHaveLength(before + 1)
+	})
+
+	test('serves the queue over REST, refusing a write against a stale ETag', async () => {
+		const path = `/servers/${app.serverId}/queue`
+		const read = await restCall(app, adminToken, 'GET', path)
+		expect(read.status).toBe(200)
+		const etag = read.headers.get('etag')!
+		expect((await restCall(app, adminToken, 'GET', path, { headers: { 'if-none-match': etag } })).status).toBe(304)
+
+		const layer = read.body.items.find((i: { type: string }) => i.type === 'layer').layer as string
+		const added = await restCall(app, adminToken, 'POST', `${path}/items`, { body: { layerIds: [layer] }, headers: { 'if-match': etag } })
+		expect(added.status).toBe(201)
+		expect(added.headers.get('etag')).not.toBe(etag)
+
+		const stale = await restCall(app, adminToken, 'POST', `${path}/items`, { body: { layerIds: [layer] }, headers: { 'if-match': etag } })
+		expect(stale).toMatchObject({ status: 412, body: { code: 'err:stale-version' } })
+
+		const itemId = (await restCall(app, adminToken, 'GET', path)).body.items.at(-1).itemId as string
+		expect((await restCall(app, adminToken, 'DELETE', `${path}/items/${itemId}`)).status).toBe(204)
+
+		const denied = await restCall(app, viewerToken, 'POST', `${path}/items`, { body: { layerIds: [layer] } })
+		expect(denied).toMatchObject({ status: 403, body: { code: 'err:permission-denied' } })
+		expect((await restCall(app, viewerToken, 'GET', `/servers/${app.serverId}/nope`)).status).toBe(404)
 	})
 
 	test('is refused once revoked', async ({ page }) => {

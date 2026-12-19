@@ -272,3 +272,218 @@ export const PROCEDURE_EXPOSURE = {
 	'changelog.markSeen': Expose.no(WEB_APP_STATE),
 	'changelog.setPrefs': Expose.no(WEB_APP_STATE),
 } satisfies { [P in PA.ProcedurePath]: Expose.Entry<P> }
+
+// ============================== REST resources ==============================
+// Where the REST API serves each exposed procedure. A key is a path template under /api/v1, and each verb on it binds
+// a procedure. Every exposed procedure must be bound at least once (rest-api.server.ts refuses to start otherwise).
+//
+// The input is the path params merged over the query string (list, get, delete) or the JSON body (create, update,
+// replace, action). Each {param} in a template must be a field of the bound procedure's input, unless the binding
+// builds the input itself with `input`.
+
+export namespace Rest {
+	export type Verb = 'list' | 'get' | 'create' | 'update' | 'replace' | 'delete' | 'action'
+
+	export const METHOD: Record<Verb, 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'> = {
+		list: 'GET',
+		get: 'GET',
+		create: 'POST',
+		update: 'PATCH',
+		replace: 'PUT',
+		delete: 'DELETE',
+		action: 'POST',
+	}
+
+	export const SUCCESS_STATUS: Record<Verb, number> = {
+		list: 200,
+		get: 200,
+		create: 201,
+		update: 200,
+		replace: 200,
+		delete: 204,
+		action: 200,
+	}
+
+	// path params, and the query string or the body, coerced to the types the procedure's input schema gives them
+	export type Params = Record<string, unknown>
+	export type InputFn = (params: Params, rest: Params) => unknown
+
+	export type Binding<P extends ExposedPath = ExposedPath> = P | { procedure: P; input: InputFn }
+
+	export function procedureOf(binding: Binding): ExposedPath {
+		return typeof binding === 'string' ? binding : binding.procedure
+	}
+}
+
+export type ExposedPath = {
+	[P in keyof typeof PROCEDURE_EXPOSURE]: (typeof PROCEDURE_EXPOSURE)[P] extends Expose.Excluded ? never : P
+}[keyof typeof PROCEDURE_EXPOSURE]
+
+type ParamsOf<T extends string> = T extends `${string}{${infer P}}${infer Rest}` ? P | ParamsOf<Rest> : never
+
+// the exposed procedures whose input has a field for every param in T
+type BindableBare<T extends string> = {
+	[P in ExposedPath]: [ParamsOf<T>] extends [never] ? P : [ParamsOf<T>] extends [keyof Extract<PA.ProcedureInput<P>, object>] ? P : never
+}[ExposedPath]
+
+type CheckedResources<R> = {
+	[T in keyof R & string]: {
+		[V in keyof R[T]]: V extends Rest.Verb ? BindableBare<T> | { procedure: ExposedPath; input: Rest.InputFn } : never
+	}
+}
+
+// a binding that builds the procedure's input itself
+const via = <P extends ExposedPath>(procedure: P, input: Rest.InputFn) => ({ procedure, input })
+const byParam = (key: string) => (params: Rest.Params) => params[key]
+
+export const RESOURCES = {
+	// ---- the caller and users
+	'/me': { get: 'users.getLoggedInUser' },
+	'/me/roles': { get: 'rbac.getMyRoles' },
+	'/me/steam-accounts': { list: 'users.getMyLinkedSteamAccounts' },
+	'/users': { list: via('users.getUsers', () => undefined) },
+	'/roles': { list: 'rbac.getUserDefinedRoles' },
+	'/steam-links/{steamId}': { get: 'users.getSteamAccountLink', replace: 'users.assignSteamLink', delete: 'users.removeSteamLink' },
+
+	// ---- servers and their live state
+	'/servers': { list: 'squadServer.watchLoadedServers' },
+	'/servers/pending-restarts': { list: 'squadServer.watchPendingRestarts' },
+	'/servers/{serverId}': { get: 'squadServer.watchServerInfo' },
+	'/servers/{serverId}/layers-status': { get: 'squadServer.watchLayersStatus' },
+	'/servers/{serverId}/tick-rate': { get: 'squadServer.watchTickRate' },
+	'/servers/{serverId}/rolling': { get: 'squadServer.watchServerRolling' },
+	'/servers/{serverId}/join-link': { get: 'squadServer.getJoinLink' },
+	'/servers/{serverId}/chat': { list: 'squadServer.watchChatEvents' },
+	'/admin-list-groups': { list: 'squadServer.listAdminListGroups' },
+	'/settings/public': { get: 'settings.public.watchPublicSettings' },
+	'/announcement': { get: 'announcements.watch' },
+	'/layers/{layerId}': { get: 'layerQueries.getLayerInfo' },
+
+	// ---- the layer queue
+	'/servers/{serverId}/queue': { get: 'layerQueue.getQueue' },
+	'/servers/{serverId}/queue/clear': { action: 'layerQueue.clear' },
+	'/servers/{serverId}/queue/items': { create: 'layerQueue.addItems' },
+	'/servers/{serverId}/queue/items/{itemId}': { update: 'layerQueue.editItem', delete: 'layerQueue.removeItem' },
+	'/servers/{serverId}/queue/items/{itemId}/move': { action: 'layerQueue.moveItem' },
+	'/servers/{serverId}/queue/next-layer-sync': { get: 'layerQueue.watchNextLayerSyncState' },
+	'/servers/{serverId}/queue/server-updates': { replace: 'layerQueue.toggleUpdatesToSquadServer' },
+	'/servers/{serverId}/ingame-vote': { get: 'layerQueue.watchIngameVote' },
+	'/servers/{serverId}/ingame-vote/enable': { action: 'layerQueue.enableIngameVoting' },
+
+	// ---- votes
+	'/servers/{serverId}/vote': { get: 'vote.watchUpdates', create: 'vote.startVote' },
+	'/servers/{serverId}/vote/autostart': { delete: 'vote.cancelVoteAutostart' },
+	'/servers/{serverId}/votes/{voteId}': { delete: 'vote.abortVote' },
+	'/servers/{serverId}/votes/{voteId}/end': { action: 'vote.endVoteEarly' },
+	'/servers/{serverId}/simple-vote': { get: 'vote.watchSimpleVote' },
+
+	// ---- players and squads on a live server
+	'/servers/{serverId}/players/warn': { action: 'squadServer.warnPlayers' },
+	'/servers/{serverId}/players/kick': { action: 'squadServer.kickPlayers' },
+	'/servers/{serverId}/players/kill': { action: 'squadServer.kill' },
+	'/servers/{serverId}/players/remove-from-squad': { action: 'squadServer.removePlayersFromSquad' },
+	'/servers/{serverId}/players/{playerId}': { get: 'matchHistory.getPlayerDetails' },
+	'/servers/{serverId}/players/{playerId}/remove-from-squad': { action: 'squadServer.removeFromSquad' },
+	'/servers/{serverId}/players/{playerId}/demote-commander': { action: 'squadServer.demoteCommander' },
+	'/servers/{serverId}/players/{playerId}/switch-team': { action: 'switchRequests.switchNow' },
+	'/servers/{serverId}/admins/warn': { action: 'squadServer.warnAdmins' },
+	'/servers/{serverId}/broadcast': { action: 'squadServer.broadcast' },
+	'/servers/{serverId}/teams/{teamId}/squads/{squadId}': { delete: 'squadServer.disbandSquad' },
+	'/servers/{serverId}/teams/{teamId}/squads/{squadId}/reset-name': { action: 'squadServer.renameSquad' },
+	'/servers/{serverId}/squads/{uniqueSquadId}': { get: 'matchHistory.getSquadDetails' },
+	'/servers/{serverId}/timeouts': { create: 'timeouts.timeoutPlayer' },
+	'/timeouts': { list: 'timeouts.listActiveTimeouts' },
+	'/timeouts/{timeoutId}': { delete: 'timeouts.cancelTimeout' },
+	'/servers/{serverId}/switch-requests': { get: 'switchRequests.watchUpdates' },
+	'/servers/{serverId}/team-swaps': { get: 'teamswaps.watchUpdates' },
+	'/servers/{serverId}/team-swaps/counterbalance': { action: 'teamswaps.counterbalanceNow' },
+	'/servers/{serverId}/team-swaps/skip': { action: 'teamswaps.skipCounterbalance' },
+
+	// ---- match control and the console
+	'/servers/{serverId}/match/end': { action: 'squadServer.endMatch' },
+	'/servers/{serverId}/fog-of-war': { replace: 'squadServer.toggleFogOfWar' },
+	'/servers/{serverId}/console': { list: 'serverConsole.watch' },
+	'/servers/{serverId}/console/execute': { action: 'serverConsole.execute' },
+
+	// ---- history and matches
+	'/history': { list: 'history.query' },
+	'/history/search': { action: 'history.query' },
+	'/history/selection-text': { action: 'history.selectionText' },
+	'/history/players': { list: 'history.searchPlayers' },
+	'/history/users': { list: 'history.listUsers' },
+	'/history/player-labels': { list: 'history.playerLabels' },
+	'/history/saved': { list: 'history.listSaved', create: 'history.save' },
+	'/history/saved/{id}': { delete: 'history.deleteSaved' },
+	'/servers/{serverId}/matches': { list: 'matchHistory.watchMatchHistoryState' },
+	'/servers/{serverId}/matches/{ordinal}/events': { list: 'matchHistory.getMatchEvents' },
+	'/servers/{serverId}/population': { get: 'matchHistory.getPopulation' },
+	'/app-events': { list: 'appEvents.list' },
+
+	// ---- player records
+	'/players/{playerId}': { get: 'history.playerInfo' },
+	'/players/{playerId}/incidents': { list: 'adminIncidents.timeline' },
+	'/players/{playerId}/incident-summary': { get: 'adminIncidents.summary' },
+	'/incidents/{incidentId}': { get: 'adminIncidents.incident' },
+	'/players/{playerId}/battlemetrics': { get: 'battlemetrics.getPlayerBmData' },
+	'/players/{playerId}/battlemetrics/flags': { update: 'battlemetrics.updateFlags' },
+	'/players/{playerId}/battlemetrics/notes': { list: 'battlemetrics.listPlayerNotes' },
+	'/battlemetrics/refresh': { action: 'battlemetrics.refreshPlayerBmData' },
+	'/battlemetrics/flags': { list: 'battlemetrics.listOrgFlags' },
+	'/battlemetrics/add-flags': { action: 'battlemetrics.addFlags' },
+	'/battlemetrics/notes': { create: 'battlemetrics.addNote' },
+
+	// ---- settings and roles
+	'/settings': { get: 'settings.global.watchSettings', update: 'settings.global.updateSettings' },
+	'/servers/{serverId}/settings': { get: 'settings.server.watchSettings', update: 'settings.server.updateSettings' },
+	'/settings/layer-tags/{id}': { replace: 'settings.global.upsertLayerTag' },
+	'/settings/rotation-tags/{id}': { replace: 'settings.global.upsertRotationTag' },
+	'/settings/repeat-rulesets/{id}': { replace: 'settings.global.saveRepeatRuleset' },
+	'/rbac/super-config': { get: 'rbac.getSuperConfig' },
+	'/rbac/guild-roles': { list: 'rbac.listGuildRoles' },
+	'/rbac/admin-list-groups': { list: 'rbac.listAdminListGroups' },
+
+	// ---- filters
+	'/filters': { list: 'filters.watchFilters', create: 'filters.createFilter' },
+	'/filters/references': { list: 'filters.watchFilterReferences' },
+	'/filters/problems': { list: 'filters.watchFilterProblems' },
+	'/filters/role-contributors': { list: 'filters.getAllFilterRoleContributors' },
+	'/filters/{filterId}': {
+		update: via('filters.updateFilter', (params, body) => [params.filterId, body]),
+		delete: via('filters.deleteFilter', byParam('filterId')),
+	},
+	'/filters/{filterId}/owner': { replace: 'filters.changeFilterOwner' },
+	'/filters/{filterId}/contributors': {
+		list: via('filters.getFilterContributors', byParam('filterId')),
+		create: 'filters.addFilterContributor',
+		delete: 'filters.removeFilterContributor',
+	},
+
+	// ---- rotations
+	'/rotations': { list: 'rotations.search', create: 'rotations.create' },
+	'/rotations/facets': { get: 'rotations.getFacets' },
+	'/rotations/names': { list: via('rotations.getNames', (_params, query) => query.ids) },
+	'/rotations/{rotationId}': {
+		get: via('rotations.get', byParam('rotationId')),
+		update: via('rotations.updateMeta', (params, body) => ({ rotationId: params.rotationId, patch: body })),
+		delete: via('rotations.delete', byParam('rotationId')),
+	},
+	'/rotations/{rotationId}/clone': {
+		action: via('rotations.clone', (params, body) => ({ ...body, sourceId: params.rotationId })),
+	},
+	'/rotations/{rotationId}/clone-id': { get: via('rotations.suggestCloneId', byParam('rotationId')) },
+	'/rotations/{rotationId}/contributors': {
+		list: via('rotations.getContributors', byParam('rotationId')),
+		create: 'rotations.addContributor',
+		delete: 'rotations.removeContributor',
+	},
+
+	// ---- plugins
+	'/plugins': { list: 'plugins.watchPlugins' },
+	'/plugins/{pluginId}': { update: 'plugins.setEnabled' },
+	'/plugins/{pluginId}/settings': { get: 'plugins.getSettings', update: 'plugins.updateSettings' },
+	'/plugins/{pluginId}/jobs': { list: 'plugins.listJobs' },
+	'/plugins/{pluginId}/jobs/{jobId}/runs': { create: 'plugins.runJobNow', delete: 'plugins.cancelJobRun' },
+	'/plugins/{pluginId}/procedures/{path}': { action: 'plugins.rpcCall' },
+} as const
+
+const _resourcesChecked: CheckedResources<typeof RESOURCES> = RESOURCES
