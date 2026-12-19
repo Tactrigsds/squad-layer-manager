@@ -40,6 +40,7 @@ or as markdown here:
   self-hosting
 - [Installing](docs/installing.md): get SLM running
 - [Configuring](docs/guide/configuring/overview.md): configure SLM for your squad server
+- [MCP and the REST API](docs/guide/connecting/mcp_and_rest.md): access tokens, and connecting MCP clients and scripts
 - [Learning SLM](docs/features/learning_slm.md): the in-app tutorials and the sandbox server
 - [FAQ](docs/faq.md): short answers to common questions, with links to the full docs
 - [Upgrading and downgrading](docs/guide/operations/upgrading.md): release channels, migrations and rolling back

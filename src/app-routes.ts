@@ -61,6 +61,9 @@ export const routes = [
 	// server agents authenticate with a per-server token, not a session cookie, so this route is unauthed and
 	// validates the token itself (see server-agent.server.ts)
 	defRoute('/server-agent', [], 'custom', { websocket: true, authed: false }),
+	// authenticated by a personal access token rather than the session cookie (see exposed-api.server.ts)
+	defRoute('/mcp', [], 'custom', { authed: false }),
+	defRoute('/api/v1/*', [], 'custom', { authed: false }),
 
 	defRoute('/', [], 'page'),
 	defRoute('/servers/:id', ['id'] as const, 'page'),

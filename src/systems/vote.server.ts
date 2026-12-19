@@ -94,7 +94,7 @@ export const router = {
 		.meta({ logLevel: 'trace' })
 		.input(z.object({ serverId: z.string() }))
 		.handler(async function* ({ context, signal, input }) {
-			const obs = SquadServer.stream$(context.wsClientId, input.serverId, (ctx) =>
+			const obs = SquadServer.stream$(context, input.serverId, (ctx) =>
 				ctx.vote.simple.update$.pipe(Rx.startWith({ code: 'state', state: ctx.vote.simple.state } satisfies V.SimpleVote.Update)),
 			).pipe(Rx.Ext.withAbortSignal(signal!))
 
@@ -105,7 +105,7 @@ export const router = {
 		.meta({ logLevel: 'trace' })
 		.input(z.object({ serverId: z.string() }))
 		.handler(async function* ({ context, signal, input }) {
-			const obs = SquadServer.stream$(context.wsClientId, input.serverId, (ctx) =>
+			const obs = SquadServer.stream$(context, input.serverId, (ctx) =>
 				ctx.vote.update$.pipe(
 					Rx.startWith(null),
 					Rx.concatMap(async (update): Promise<V.VoteStateUpdateOrInitialWithParts> => {

@@ -6,11 +6,11 @@ import type * as CS from '@/models/context-shared.models'
 import * as ATTRS from '@/models/otel-attrs.models'
 import type * as C from '@/server/context'
 import { initModule } from '@/server/logger'
-export const wsSessions = new Map<string, C.OrpcSessionBase>()
+export const wsSessions = new Map<string, C.WsSessionBase>()
 // `interrupted` is true when the socket closed without a clean handshake (the client never
 // communicated intent to leave), e.g. a network drop -- distinct from a normal/going-away close.
-export const disconnect$ = new IsolatedSubject<{ ctx: C.OrpcSessionBase; interrupted: boolean }>()
-export const connect$ = new IsolatedSubject<C.OrpcSessionBase>()
+export const disconnect$ = new IsolatedSubject<{ ctx: C.WsSessionBase; interrupted: boolean }>()
+export const connect$ = new IsolatedSubject<C.WsSessionBase>()
 
 // WebSocket close codes that indicate the peer communicated intent to close: 1000 (normal) and
 // 1001 (going away, e.g. tab close / navigation). Anything else -- notably 1006 (abnormal, no close
@@ -26,7 +26,7 @@ let log!: CS.Logger
 // and terminating anything that misses the next round's pong (browsers answer ping frames automatically)
 // bounds that to one interval -- the `ws` library's documented liveness pattern.
 const PING_INTERVAL = 30_000
-const socketAlive = new WeakMap<C.OrpcSessionBase['ws'], boolean>()
+const socketAlive = new WeakMap<C.WsSessionBase['ws'], boolean>()
 
 const meter = metrics.getMeter('ws-session')
 meter
@@ -63,7 +63,7 @@ function byteLength(data: unknown): number {
 
 // Per-connection rather than aggregate, because the byte counts are only available on the socket
 // itself. No client id on the attributes: it would mint a series per connection.
-function instrumentSocketIo(ws: C.OrpcSessionBase['ws']) {
+function instrumentSocketIo(ws: C.WsSessionBase['ws']) {
 	const sent = { [ATTRS.IO.DIRECTION]: 'sent' satisfies ATTRS.IO.Direction }
 	const received = { [ATTRS.IO.DIRECTION]: 'received' satisfies ATTRS.IO.Direction }
 
@@ -117,7 +117,7 @@ export function evictStaleSocket(wsClientId: string) {
 	}
 }
 
-export function registerClient(ctx: C.OrpcSessionBase) {
+export function registerClient(ctx: C.WsSessionBase) {
 	if (wsSessions.has(ctx.wsClientId)) {
 		// should be impossible
 		throw new Error(`Client with id ${ctx.wsClientId} already exists`)
@@ -144,7 +144,7 @@ export function registerClient(ctx: C.OrpcSessionBase) {
 export async function forceDisconnect(ids: { userId?: bigint; wsSessionId?: string; authSessionId?: string }) {
 	if (Object.keys(ids).length === 0) throw new Error('Must provide at least one id')
 
-	let sessions: C.OrpcSessionBase[] | undefined
+	let sessions: C.WsSessionBase[] | undefined
 	if (ids.wsSessionId) {
 		const session = wsSessions.get(ids.wsSessionId)
 		if (session) {

@@ -538,7 +538,7 @@ export const orpcRouter = {
 		.meta({ logLevel: 'trace' })
 		.input(z.object({ serverId: z.string() }))
 		.handler(async function* watchOps({ context, signal, input }) {
-			const obs = SquadServer.stream$(context.wsClientId, input.serverId, (ctx) => {
+			const obs = SquadServer.stream$(context, input.serverId, (ctx) => {
 				const init: TSW.UpdateForClient = {
 					code: 'init',
 					state: ctx.teamswaps.session.state,

@@ -36,6 +36,9 @@ export async function emit(ctx: PluginsSys.ServerCtx<any>, name: string, payload
  * Every app event recorded against this server, as it is recorded: queue saves, votes, matches ended, other
  * plugins' events. Hot and unbuffered, so a subscriber sees only what happens after it subscribes. Wrap it in
  * `durableSub`.
+ *
+ * `AppEvent` is open: a version your range accepts may add event types. Switch over `type` with a default branch, not
+ * assertNever().
  */
 export function events$(ctx: SQS.Ctx & CS.ServerId): Rx.Observable<AppEvents.AppEvent> {
 	return ctx.server.appEvent$.pipe(Rx.map(([_otel, event]) => event))

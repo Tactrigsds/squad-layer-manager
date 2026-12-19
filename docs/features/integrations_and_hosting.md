@@ -23,6 +23,12 @@ dashboard or in game. A grouping mode can sort players into groups by flag, for 
 SLM looks up the link that joins your server, through the Squad Browser API or through Steam, and the dashboard shows
 a button that opens your server in Squad.
 
+### MCP and the REST API
+
+AI assistants such as Claude can read and change SLM through its MCP server, and scripts through its REST API. Each
+acts as the user who created its access token, with that user's permissions. See
+[MCP and the REST API](../guide/connecting/mcp_and_rest.md).
+
 ## Plugins
 
 Plugins add commands, settings, behaviour and UI to SLM. A plugin installs from the URL its author provides, and is

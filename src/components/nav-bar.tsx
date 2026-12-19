@@ -5,6 +5,7 @@ import React from 'react'
 import * as ReactDOM from 'react-dom'
 
 import * as AR from '@/app-routes.ts'
+import ApiTokensDialog from '@/components/api-tokens-dialog'
 import BmTokenDialog from '@/components/bm-token-dialog'
 import LinkSteamAccountDialog from '@/components/link-steam-account-dialog'
 import LogoMark from '@/components/logo-mark'
@@ -42,6 +43,7 @@ import * as Obj from '@/lib/object-utils'
 import { usePriorityPlus } from '@/lib/use-priority-plus'
 import { cn } from '@/lib/utils'
 import * as Zus from '@/lib/zustand'
+import * as AT_Msgs from '@/messages/api-tokens.messages'
 import * as APP_Msgs from '@/messages/app.messages'
 import * as BM_Msgs from '@/messages/battlemetrics.messages'
 import * as CL_Msgs from '@/messages/changelog.messages'
@@ -95,7 +97,9 @@ export default function NavBar() {
 	// in single-column mode the dashboard has no room for its own tab cluster, so the switcher takes over the "Server" nav slot
 	const showDashboardTabs = !!isOnServerDashboard && !isDesktop && !isSmall
 
-	const [openState, setDropdownState] = React.useState<'primary' | 'permissions' | 'steam-link' | 'nickname' | 'bm-token' | null>(null)
+	const [openState, setDropdownState] = React.useState<
+		'primary' | 'permissions' | 'steam-link' | 'nickname' | 'bm-token' | 'api-tokens' | null
+	>(null)
 	const onPrimaryDropdownOpenChange = (newState: boolean) => {
 		if (openState !== 'primary' && openState !== null) return
 		setDropdownState(newState ? 'primary' : null)
@@ -113,6 +117,10 @@ export default function NavBar() {
 
 	const onBmTokenOpenChange = (newState: boolean) => {
 		setDropdownState(newState ? 'bm-token' : null)
+	}
+
+	const onApiTokensOpenChange = (newState: boolean) => {
+		setDropdownState(newState ? 'api-tokens' : null)
 	}
 
 	const { choice: localeChoice, setChoice: setLocaleChoice } = MessagesClient.useLocale()
@@ -253,6 +261,12 @@ export default function NavBar() {
 					onLinkSteam={() => setDropdownState('steam-link')}
 				/>
 			</React.Suspense>
+			<ApiTokensDialog onOpenChange={onApiTokensOpenChange} open={openState === 'api-tokens'}>
+				<DropdownMenuItem onClick={() => setDropdownState('api-tokens')}>
+					<Icons.KeySquare />
+					{tr.text(AT_Msgs.menuItem())}
+				</DropdownMenuItem>
+			</ApiTokensDialog>
 			<UserPermissionsDialog onOpenChange={onPermissionsOpenChange} open={openState === 'permissions'}>
 				<DropdownMenuItem onClick={() => setDropdownState('permissions')}>
 					<Icons.Shield />

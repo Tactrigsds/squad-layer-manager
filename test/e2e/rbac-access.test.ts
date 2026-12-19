@@ -1,5 +1,7 @@
-import { type AppFixture, createAppFixture, type TestUser } from '../harness/app-fixture'
+import { mcpCall, restCall } from '../harness/api-clients'
+import { ADMIN_USER, type AppFixture, createAppFixture, type TestUser } from '../harness/app-fixture'
 import { role } from '../harness/arrange'
+import { savedQueue } from '../harness/inspect'
 import { createOrpcClient, type TestOrpcClient } from '../harness/orpc-client'
 import { gotoReady } from '../harness/ready'
 import { expect, test } from './fixtures'
@@ -156,6 +158,126 @@ test.describe('a historian without the console', () => {
 		await expect(feed.getByRole('img', { name: REDACTED })).toBeVisible()
 		await expect(feed.locator('[data-tour="activity-feed"][data-synced]')).toBeVisible()
 		await expect(feed.getByText('ListSquads')).toHaveCount(0)
+	})
+})
+
+// An access token acts over MCP and REST as the user who created it, with that user's permissions and no more.
+test.describe('an access token', () => {
+	let viewerToken: string
+	let adminToken: string
+
+	test('is created in the user menu, shown once, and listed by its prefix', async ({ page }) => {
+		await gotoReady(page, app.loginUrl(VIEWER))
+		await page.getByLabel('User menu').click()
+		await page.getByRole('menuitem', { name: 'Access Tokens' }).click()
+		const dialog = page.getByRole('dialog', { name: 'Access Tokens' })
+		await dialog.getByLabel('Token name').fill('e2e client')
+		await dialog.getByRole('button', { name: 'Create Token' }).click()
+		viewerToken = (await dialog.getByTestId('created-api-token').textContent())!.trim()
+		expect(viewerToken).toMatch(/^slm_pat_[0-9A-Za-z]{8}_[0-9A-Za-z]{38}$/)
+
+		await dialog.getByRole('button', { name: 'Done' }).click()
+		const listed = dialog.getByRole('list', { name: 'Access Tokens' }).getByRole('listitem')
+		await expect(listed).toHaveCount(1)
+		await expect(listed).toContainText('e2e client')
+		await expect(listed).toContainText(viewerToken.slice(0, 'slm_pat_'.length + 8))
+		await expect(listed).not.toContainText(viewerToken.slice(-12))
+	})
+
+	test('reads what its user can see, and is refused what its user cannot do', async () => {
+		const queue = await mcpCall(app, viewerToken, 'layer_queue__get_queue', { serverId: app.serverId })
+		expect(queue).toMatchObject({ isError: false, body: { code: 'ok' } })
+
+		const layer = queue.body.items.find((i: { type: string }) => i.type === 'layer').layer as string
+		const added = await mcpCall(app, viewerToken, 'layer_queue__add_items', { serverId: app.serverId, layerIds: [layer] })
+		expect(added).toMatchObject({ isError: true, body: { code: 'err:permission-denied' } })
+		expect(JSON.stringify(added.body.failures)).toContain('queue:write')
+
+		const history = await mcpCall(app, viewerToken, 'history__query', { query: { type: 'events', types: ['PLAYER_CONNECTED'] } })
+		expect(history).toMatchObject({ isError: true, body: { code: 'err:permission-denied' } })
+	})
+
+	test("edits the queue with its user's permissions, against the version it read", async () => {
+		const admin = await createOrpcClient(app)
+		const created = await admin.apiTokens.create({ name: 'e2e admin' })
+		if (created.code !== 'ok') throw new Error(`token creation refused: ${created.code}`)
+		adminToken = created.token
+
+		const queue = await mcpCall(app, adminToken, 'layer_queue__get_queue', { serverId: app.serverId })
+		const layer = queue.body.items.find((i: { type: string }) => i.type === 'layer').layer as string
+		const before = savedQueue(app).length
+
+		const stale = await mcpCall(app, adminToken, 'layer_queue__add_items', {
+			serverId: app.serverId,
+			layerIds: [layer],
+			expectedVersion: queue.body.version + 1,
+		})
+		expect(stale).toMatchObject({ isError: true, body: { code: 'err:stale-version' } })
+
+		const added = await mcpCall(app, adminToken, 'layer_queue__add_items', {
+			serverId: app.serverId,
+			layerIds: [layer],
+			expectedVersion: queue.body.version,
+		})
+		expect(added).toMatchObject({ isError: false, body: { code: 'ok', version: queue.body.version + 1 } })
+		expect(savedQueue(app)).toHaveLength(before + 1)
+	})
+
+	test('serves the queue over REST, refusing a write against a stale ETag', async () => {
+		const path = `/servers/${app.serverId}/queue`
+		const read = await restCall(app, adminToken, 'GET', path)
+		expect(read.status).toBe(200)
+		const etag = read.headers.get('etag')!
+		expect((await restCall(app, adminToken, 'GET', path, { headers: { 'if-none-match': etag } })).status).toBe(304)
+
+		const layer = read.body.items.find((i: { type: string }) => i.type === 'layer').layer as string
+		const added = await restCall(app, adminToken, 'POST', `${path}/items`, { body: { layerIds: [layer] }, headers: { 'if-match': etag } })
+		expect(added.status).toBe(201)
+		expect(added.headers.get('etag')).not.toBe(etag)
+
+		const stale = await restCall(app, adminToken, 'POST', `${path}/items`, { body: { layerIds: [layer] }, headers: { 'if-match': etag } })
+		expect(stale).toMatchObject({ status: 412, body: { code: 'err:stale-version' } })
+
+		const itemId = (await restCall(app, adminToken, 'GET', path)).body.items.at(-1).itemId as string
+		expect((await restCall(app, adminToken, 'DELETE', `${path}/items/${itemId}`)).status).toBe(204)
+
+		const denied = await restCall(app, viewerToken, 'POST', `${path}/items`, { body: { layerIds: [layer] } })
+		expect(denied).toMatchObject({ status: 403, body: { code: 'err:permission-denied' } })
+		expect((await restCall(app, viewerToken, 'GET', `/servers/${app.serverId}/nope`)).status).toBe(404)
+	})
+
+	test('names layers by their text, unless REST asks for dense ids', async () => {
+		// the queue writes above are recorded as app events, which name each layer
+		const denseLayerId = /"layerId":\d/
+		const textLayerId = /"layerId":"[^"]+:/
+
+		const mcp = await mcpCall(app, adminToken, 'app_events__list', { limit: 50 })
+		expect(mcp.isError).toBe(false)
+		expect(JSON.stringify(mcp.body)).toMatch(textLayerId)
+		expect(JSON.stringify(mcp.body)).not.toMatch(denseLayerId)
+
+		const text = await restCall(app, adminToken, 'GET', '/app-events?limit=50')
+		expect(JSON.stringify(text.body)).toMatch(textLayerId)
+		expect(JSON.stringify(text.body)).not.toMatch(denseLayerId)
+
+		const dense = await restCall(app, adminToken, 'GET', '/app-events?limit=50&layerIds=dense')
+		expect(JSON.stringify(dense.body)).toMatch(denseLayerId)
+
+		expect((await restCall(app, adminToken, 'GET', '/app-events?layerIds=nope')).status).toBe(400)
+	})
+
+	test('is refused once revoked', async ({ page }) => {
+		await gotoReady(page, app.loginUrl(VIEWER))
+		await page.getByLabel('User menu').click()
+		await page.getByRole('menuitem', { name: 'Access Tokens' }).click()
+		const dialog = page.getByRole('dialog', { name: 'Access Tokens' })
+		await dialog.getByRole('button', { name: 'Revoke' }).click()
+		await dialog.getByRole('button', { name: 'Confirm Revoke' }).click()
+		await expect(dialog.getByText('No access tokens yet.')).toBeVisible()
+
+		expect(await mcpCall(app, viewerToken, 'whoami')).toMatchObject({ status: 401, body: { code: 'unauthorized:not-found' } })
+		// another user's token is untouched by the revocation
+		expect(await mcpCall(app, adminToken, 'whoami')).toMatchObject({ isError: false, body: { username: ADMIN_USER.username } })
 	})
 })
 

@@ -90,7 +90,10 @@ export const WebsocketDef = CD.defCtx<Websocket>()(['ws'], { name: 'websocket' }
 // (see the layerData middleware in orpc-base.ts).
 export type LayerDataSession = { layerData: 'current' | 'stale' | 'none' }
 
-export type OrpcSessionBase = CS.Ctx & AuthedUser & WSSession & Websocket & FastifyRequest & Db & LayerDataSession
+// A browser connection carries its websocket. An API call (MCP or REST, authenticated by an access token) has none:
+// its wsClientId names the call, and it is never registered as a connected client.
+export type OrpcSessionBase = CS.Ctx & AuthedUser & WSSession & Partial<Websocket> & FastifyRequest & Db & LayerDataSession
+export type WsSessionBase = OrpcSessionBase & Websocket
 
 export type OrpcBase = OrpcSessionBase & CS.AbortSignal
 

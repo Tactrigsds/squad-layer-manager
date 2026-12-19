@@ -27,7 +27,6 @@ import { initModule } from '@/server/logger'
 import * as Sql from '@/server/sql'
 import * as CleanupSys from '@/systems/cleanup.server'
 import * as Settings from '@/systems/settings.server'
-import * as WsSessionSys from '@/systems/ws-session.server'
 
 const module = initModule('squad-server')
 const SQL = Sql.forModule(module)
@@ -247,15 +246,16 @@ export async function tryCtx<T extends C.Db & USR.Ctx.Id & CS.AbortSignal>(
 	return { code: 'ok', ctx: withSignal(ctx, managedServer) }
 }
 
-// like selectedServerCtx$, but keyed by an explicit serverId instead of a wsClientId's session selection
-export function ctx$(wsClientId: string, serverId: string) {
+// like selectedServerCtx$, but keyed by an explicit serverId instead of a wsClientId's session selection. `caller` is
+// the calling connection's or API call's context, without its per-call signal.
+export function ctx$(caller: C.OrpcSessionBase, serverId: string) {
+	const { signal: _signal, ...session } = caller as C.OrpcSessionBase & Partial<CS.AbortSignal>
 	return globalState.lifecycleUpdate$.pipe(
 		Rx.filter((id) => id === serverId),
 		Rx.startWith(serverId),
 		Rx.map(() => {
 			const managedServer = globalState.managedServers.get(serverId)
 			if (!managedServer) return null
-			const session = WsSessionSys.wsSessions.get(wsClientId)!
 			return { ...getBaseCtx(), ...session, ...managedServer }
 		}),
 	)
@@ -267,11 +267,11 @@ export type ManagedServerCtx = NonNullable<Rx.ObservedValueOf<ReturnType<typeof 
 // rather than going silent (a silent stream leaves the client suspended forever), and it switches over to the real
 // source as soon as the managed server appears -- so a server being enabled, or coming back after a crash, self-heals.
 export function stream$<T>(
-	wsClientId: string,
+	caller: C.OrpcSessionBase,
 	serverId: string,
 	project: (ctx: ManagedServerCtx) => Rx.Observable<T>,
 ): Rx.Observable<T | SM.ServerNotLoaded> {
-	return ctx$(wsClientId, serverId).pipe(
+	return ctx$(caller, serverId).pipe(
 		Rx.switchMap((ctx): Rx.Observable<T | SM.ServerNotLoaded> => {
 			if (!ctx) return Rx.of(SM.serverNotLoaded(serverId))
 			return project(ctx)
