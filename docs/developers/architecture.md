@@ -325,6 +325,10 @@ registration, the authorization code grant with PKCE, rotating refresh tokens an
 An MCP tool over a stream answers with the stream's first value. REST answers a `GET` on a stream with server-sent
 events unless `?snapshot` asks for the first value. An `err:*` result maps to an HTTP status in `outcomeOf`.
 
+An MCP tool's input schema must be an object, or clients reject the whole tool list. `mcp.server.ts` merges a union of
+object inputs into one object, and offers any other input as `{ input }`, unwrapping it on the call. The app refuses to start, and the
+docs build fails, if a tool schema is still not an object.
+
 Outputs are written by `ApiJson.stringify` (`src/models/api-json.models.ts`), which names layers by layer text rather
 than dense ids, since an API caller cannot load the layer data a dense id is relative to. It finds dense ids by field
 name (`layerId`, `layerIds`, `<x>LayerId`, `<x>LayerIds`), so a new output needs nothing as long as its layer id

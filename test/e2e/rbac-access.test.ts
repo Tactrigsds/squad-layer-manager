@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import * as Crypto from 'node:crypto'
 
-import { mcpCall, restCall, restTextStream } from '../harness/api-clients'
+import { mcpCall, mcpListTools, restCall, restTextStream } from '../harness/api-clients'
 import { ADMIN_USER, type AppFixture, createAppFixture, type TestUser } from '../harness/app-fixture'
 import { role } from '../harness/arrange'
 import { savedQueue } from '../harness/inspect'
@@ -244,6 +244,22 @@ test.describe('an access token', () => {
 		})
 		expect(added).toMatchObject({ isError: false, body: { code: 'ok', version: queue.body.version + 1 } })
 		expect(savedQueue(app)).toHaveLength(before + 1)
+	})
+
+	test('lists every tool with an object input schema, and unwraps an input it wrapped', async () => {
+		const tools = await mcpListTools(app, adminToken)
+		const topLevelCombinators = tools.filter((t) => ['oneOf', 'anyOf', 'allOf'].some((key) => key in t.inputSchema)).map((t) => t.name)
+		expect(topLevelCombinators).toEqual([])
+
+		const startVote = tools.find((t) => t.name === 'vote__start_vote')!.inputSchema
+		expect(Object.keys(startVote.properties ?? {})).toEqual(expect.arrayContaining(['kind', 'itemId', 'choices']))
+		expect(startVote.required).toContain('kind')
+
+		const cloneId = tools.find((t) => t.name === 'rotations__suggest_clone_id')!.inputSchema
+		expect(cloneId.required).toEqual(['input'])
+		const suggested = await mcpCall(app, adminToken, 'rotations__suggest_clone_id', { input: 'some-rotation' })
+		expect(suggested).toMatchObject({ isError: false })
+		expect(suggested.body).toEqual(expect.stringContaining('some-rotation'))
 	})
 
 	test('serves the queue over REST, refusing a write against a stale ETag', async () => {

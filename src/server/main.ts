@@ -35,6 +35,7 @@ import * as MatchEventsCache from '@/systems/match-events-cache.server'
 import * as MatchHistory from '@/systems/match-history.server'
 import * as MatchLayers from '@/systems/match-layers.server'
 import * as MatchTallies from '@/systems/match-tallies.server'
+import * as Mcp from '@/systems/mcp.server'
 import * as Metrics from '@/systems/metrics.server'
 import * as OAuth from '@/systems/oauth.server'
 import * as PersistedCache from '@/systems/persistedCache.server'
@@ -133,6 +134,7 @@ await Instr.spanOp('main', { module }, async () => {
 	OAuth.setup()
 	ExposedApi.setup()
 	ConsoleTextApi.setup()
+	Mcp.setup()
 	Vote.setup()
 	WsSessionSys.setup()
 	// resolves the artifact pair and its etag. The artifact itself is not decompressed into wasm memory until
