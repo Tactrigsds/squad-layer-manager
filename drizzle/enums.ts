@@ -2,7 +2,7 @@ import { z } from '@/lib/zod'
 
 // this file exists so that most modules don't have to depend on a full module import of the schema. tree shaking probably would have taken care of it anyway but not in dev mode I guess :shrug:
 
-// this is APPEND ONLY, so that we don't mix up the existing enum indexes
+// stored as text, so order does not matter. Remove a type only once no stored row holds it.
 export const SERVER_EVENT_TYPE = z.enum([
 	'NEW_GAME',
 	'ROUND_ENDED',
@@ -33,7 +33,6 @@ export const SERVER_EVENT_TYPE = z.enum([
 	'RCON_DISCONNECTED',
 	'SQUAD_DETAILS_CHANGED',
 	'SQUAD_RENAMED',
-	'LAYER_CHANGED',
 	'TEAMS_POLLED_UPDATE',
 	'INGAME_VOTE_STARTED',
 	'VEHICLE_DESTROYED',
