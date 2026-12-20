@@ -44,6 +44,7 @@ import * as LayerData from '@/systems/layer-data.server'
 import * as LayerEngine from '@/systems/layer-engine.server'
 import * as Mcp from '@/systems/mcp.server'
 import * as NavLinkIcons from '@/systems/nav-link-icons.server'
+import * as OAuth from '@/systems/oauth.server'
 import * as ApiRegistry from '@/systems/plugin-api-registry.server'
 import * as PluginsSys from '@/systems/plugins.server'
 import * as Rbac from '@/systems/rbac.server'
@@ -173,7 +174,7 @@ export const setup = Instr.spanOp('setup', { module }, async () => {
 				return sendHtmlPage(reply, Landing.noAuthHtml(USR_Msgs.invalidUsername(), req.headers['accept-language']), 400)
 			}
 			await Sessions.logInWithoutAuth(buildHttpRequestContext(req, reply), parsed.data.username)
-			return reply.redirect(AR.route('/'), 302)
+			return reply.redirect(takeLoginReturnTo(req, reply), 302)
 		})
 	}
 
@@ -225,7 +226,7 @@ export const setup = Instr.spanOp('setup', { module }, async () => {
 
 		const requestCtx = buildHttpRequestContext(req, reply)
 		await Sessions.logInUser(requestCtx, discordUser)
-		reply.redirect(AR.route('/'), 302)
+		reply.redirect(takeLoginReturnTo(req, reply), 302)
 	}
 
 	instance.post(AR.route('/logout'), async function (req, res) {
@@ -363,6 +364,7 @@ export const setup = Instr.spanOp('setup', { module }, async () => {
 			case 'unauthorized:not-found':
 				reply = Sessions.clearInvalidSession({ ...CS.init(), res: reply })
 				if (servesPage) {
+					rememberLoginReturnTo(req, reply)
 					// unauthenticated visitors get the public login page at '/', not an automatic bounce to discord
 					if (baseCtx.route?.def.id === '/') return sendHtmlPage(reply, Landing.landingHtml(req.headers['accept-language']), 200)
 					return await reply.redirect(AR.route('/'), 302)
@@ -429,6 +431,7 @@ export const setup = Instr.spanOp('setup', { module }, async () => {
 		reply.hijack()
 		await Mcp.handleRequest(auth.ctx, req.raw, reply.raw, req.body)
 	})
+	instance.get(AR.route('/mcp/tools.json'), async (_req, reply) => reply.type('application/json').send(Mcp.describe()))
 	// the MCP server is stateless, so there is no session stream to open or session to end
 	instance.route({
 		method: ['GET', 'DELETE'],
@@ -439,6 +442,9 @@ export const setup = Instr.spanOp('setup', { module }, async () => {
 	// -------- REST --------
 	RestApi.register(instance, buildFastifyRequestContext)
 	ConsoleTextApi.register(instance, buildFastifyRequestContext)
+
+	// -------- OAuth --------
+	OAuth.registerRoutes(instance, buildFastifyRequestContext)
 
 	// -------- webpage serving --------
 	async function getHtmlResponse(req: FastifyRequest, res: FastifyReply) {
@@ -626,9 +632,35 @@ function isAllowedOrigin(origin: string, host: string | undefined): boolean {
 
 const LOOPBACK_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]'])
 
+// Only the OAuth consent page is returned to after signing in: an MCP client opens it in a browser that may not be
+// signed in yet, and the request it carries would otherwise be lost.
+const LOGIN_RETURN_PATH = '/oauth/authorize'
+const LOGIN_RETURN_MAX_AGE_SEC = 10 * 60
+
+function isLoginReturnPath(path: string | undefined): path is string {
+	return !!path && (path === LOGIN_RETURN_PATH || path.startsWith(`${LOGIN_RETURN_PATH}?`))
+}
+
+function rememberLoginReturnTo(req: FastifyRequest, reply: FastifyReply) {
+	if (!isLoginReturnPath(req.url)) return
+	reply.cookie(AR.COOKIE_KEY.enum['login-return-to'], req.url, {
+		...AR.COOKIE_DEFAULTS,
+		secure: ENV.ORIGIN.startsWith('https:'),
+		maxAge: LOGIN_RETURN_MAX_AGE_SEC,
+	})
+}
+
+function takeLoginReturnTo(req: FastifyRequest, reply: FastifyReply): string {
+	const cookies = req.headers.cookie ? AR.parseCookies(req.headers.cookie) : undefined
+	const path = cookies?.['login-return-to']
+	if (path === undefined) return AR.route('/')
+	reply.cookie(AR.COOKIE_KEY.enum['login-return-to'], '', { ...AR.COOKIE_DEFAULTS, maxAge: 0 })
+	return isLoginReturnPath(path) ? path : AR.route('/')
+}
+
 function sendApiUnauthorized(reply: FastifyReply, auth: ExposedApi.Unauthorized) {
 	if (auth.code === 'err:permission-denied') return reply.code(403).send(auth)
-	return reply.code(401).header('WWW-Authenticate', 'Bearer realm="slm"').send({ code: auth.code })
+	return reply.code(401).header('WWW-Authenticate', OAuth.wwwAuthenticate('/mcp', auth.code)).send({ code: auth.code })
 }
 
 function historySearchOf(req: FastifyRequest): HQ.Search {

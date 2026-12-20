@@ -1,3 +1,6 @@
+import type { Page } from '@playwright/test'
+import * as Crypto from 'node:crypto'
+
 import { mcpCall, restCall, restTextStream } from '../harness/api-clients'
 import { ADMIN_USER, type AppFixture, createAppFixture, type TestUser } from '../harness/app-fixture'
 import { role } from '../harness/arrange'
@@ -169,15 +172,26 @@ test.describe('an access token', () => {
 	test('is created in the user menu, shown once, and listed by its prefix', async ({ page }) => {
 		await gotoReady(page, app.loginUrl(VIEWER))
 		await page.getByLabel('User menu').click()
-		await page.getByRole('menuitem', { name: 'Access Tokens' }).click()
-		const dialog = page.getByRole('dialog', { name: 'Access Tokens' })
-		await dialog.getByLabel('Token name').fill('e2e client')
-		await dialog.getByRole('button', { name: 'Create Token' }).click()
-		viewerToken = (await dialog.getByTestId('created-api-token').textContent())!.trim()
+		await page.getByRole('menuitem', { name: 'MCP/API Access' }).click()
+		const dialog = page.getByRole('dialog', { name: 'MCP/API Access' })
+		await dialog.getByRole('button', { name: 'Create an access token' }).click()
+		const creator = page.getByRole('dialog', { name: 'New access token' })
+		await creator.getByLabel('Token name').fill('e2e client')
+		await creator.getByRole('button', { name: 'Create Token' }).click()
+		viewerToken = (await page.getByTestId('created-api-token').textContent())!.trim()
 		expect(viewerToken).toMatch(/^slm_pat_[0-9A-Za-z]{8}_[0-9A-Za-z]{38}$/)
+		const mcpUrl = `${new URL(page.url()).origin}/mcp`
+		const created = page.getByRole('dialog', { name: 'Token created' })
+		await expect(created).toContainText(`claude mcp add --transport http slm ${mcpUrl} --header "Authorization: Bearer ${viewerToken}"`)
 
-		await dialog.getByRole('button', { name: 'Done' }).click()
-		const listed = dialog.getByRole('list', { name: 'Access Tokens' }).getByRole('listitem')
+		await created.getByRole('button', { name: 'Done' }).click()
+		const toolsHref = await dialog.getByRole('link', { name: 'MCP tools (JSON)' }).getAttribute('href')
+		const tools = await (await fetch(toolsHref!)).json()
+		expect(tools.tools.map((t: { name: string }) => t.name)).toContain('layer_queue__get_queue')
+		const openApiHref = await dialog.getByRole('link', { name: 'OpenAPI description (JSON)' }).getAttribute('href')
+		expect((await fetch(openApiHref!)).status).toBe(200)
+
+		const listed = dialog.getByRole('list', { name: 'Clients' }).getByRole('listitem')
 		await expect(listed).toHaveCount(1)
 		await expect(listed).toContainText('e2e client')
 		await expect(listed).toContainText(viewerToken.slice(0, 'slm_pat_'.length + 8))
@@ -195,11 +209,20 @@ test.describe('an access token', () => {
 
 		const history = await mcpCall(app, viewerToken, 'history__query', { query: { type: 'events', types: ['PLAYER_CONNECTED'] } })
 		expect(history).toMatchObject({ isError: true, body: { code: 'err:permission-denied' } })
+
+		const version = await restCall(app, viewerToken, 'GET', '/version')
+		expect(version).toMatchObject({
+			status: 200,
+			body: { version: expect.any(String), pluginApiVersion: expect.stringMatching(/^\d+\.\d+\.\d+$/) },
+		})
+		expect((await restCall(app, 'nope', 'GET', '/version')).status).toBe(401)
+		const openApi = (await (await fetch(`${app.appUrl}/api/v1/openapi.json`)).json()) as { info: { version: string } }
+		expect(openApi.info.version).toBe(version.body.version)
 	})
 
 	test("edits the queue with its user's permissions, against the version it read", async () => {
 		const admin = await createOrpcClient(app)
-		const created = await admin.apiTokens.create({ name: 'e2e admin' })
+		const created = await admin.apiTokens.create({ name: 'e2e admin', grant: { readOnly: false, permissions: null, serverIds: null } })
 		if (created.code !== 'ok') throw new Error(`token creation refused: ${created.code}`)
 		adminToken = created.token
 
@@ -304,15 +327,224 @@ test.describe('an access token', () => {
 	test('is refused once revoked', async ({ page }) => {
 		await gotoReady(page, app.loginUrl(VIEWER))
 		await page.getByLabel('User menu').click()
-		await page.getByRole('menuitem', { name: 'Access Tokens' }).click()
-		const dialog = page.getByRole('dialog', { name: 'Access Tokens' })
+		await page.getByRole('menuitem', { name: 'MCP/API Access' }).click()
+		const dialog = page.getByRole('dialog', { name: 'MCP/API Access' })
 		await dialog.getByRole('button', { name: 'Revoke' }).click()
 		await dialog.getByRole('button', { name: 'Confirm Revoke' }).click()
-		await expect(dialog.getByText('No access tokens yet.')).toBeVisible()
+		await expect(dialog.getByText('No clients yet.')).toBeVisible()
 
 		expect(await mcpCall(app, viewerToken, 'whoami')).toMatchObject({ status: 401, body: { code: 'unauthorized:not-found' } })
 		// another user's token is untouched by the revocation
 		expect(await mcpCall(app, adminToken, 'whoami')).toMatchObject({ isError: false, body: { username: ADMIN_USER.username } })
+	})
+})
+
+// A token's grant narrows what its user may do, and never widens it.
+test.describe('a narrowed token', () => {
+	let admin: TestOrpcClient
+
+	test.beforeAll(async () => {
+		admin = await createOrpcClient(app)
+	})
+
+	async function tokenWith(grant: { readOnly: boolean; permissions: string[] | null; serverIds: string[] | null }) {
+		const created = await admin.apiTokens.create({ name: `e2e ${JSON.stringify(grant)}`.slice(0, 64), grant: grant as any })
+		if (created.code !== 'ok') throw new Error(`token creation refused: ${created.code}`)
+		return created.token
+	}
+
+	test('reads but writes nothing when read only', async () => {
+		const token = await tokenWith({ readOnly: true, permissions: null, serverIds: null })
+		const queue = await mcpCall(app, token, 'layer_queue__get_queue', { serverId: app.serverId })
+		expect(queue).toMatchObject({ isError: false, body: { code: 'ok' } })
+		const layer = queue.body.items.find((i: { type: string }) => i.type === 'layer').layer as string
+		const added = await mcpCall(app, token, 'layer_queue__add_items', { serverId: app.serverId, layerIds: [layer] })
+		expect(added).toMatchObject({ isError: true, body: { code: 'err:read-only-token' } })
+		expect((await restCall(app, token, 'POST', `/servers/${app.serverId}/queue/items`, { body: { layerIds: [layer] } })).status).toBe(403)
+	})
+
+	test('holds only the permissions it names', async () => {
+		const token = await tokenWith({ readOnly: false, permissions: ['squad-server:view'], serverIds: null })
+		const queue = await mcpCall(app, token, 'layer_queue__get_queue', { serverId: app.serverId })
+		expect(queue).toMatchObject({ isError: false, body: { code: 'ok' } })
+		const layer = queue.body.items.find((i: { type: string }) => i.type === 'layer').layer as string
+		const added = await mcpCall(app, token, 'layer_queue__add_items', { serverId: app.serverId, layerIds: [layer] })
+		expect(added).toMatchObject({ isError: true, body: { code: 'err:permission-denied' } })
+		expect(JSON.stringify(added.body.failures)).toContain('queue:write')
+	})
+
+	test('reaches only the servers it names', async () => {
+		const elsewhere = await tokenWith({ readOnly: false, permissions: null, serverIds: ['some-other-server'] })
+		const queue = await mcpCall(app, elsewhere, 'layer_queue__get_queue', { serverId: app.serverId })
+		expect(queue).toMatchObject({ isError: true, body: { code: 'err:permission-denied' } })
+		// a permission that acts on no server is not narrowed by the server list
+		expect(await mcpCall(app, elsewhere, 'whoami')).toMatchObject({ isError: false, body: { username: ADMIN_USER.username } })
+
+		const here = await tokenWith({ readOnly: false, permissions: null, serverIds: [app.serverId] })
+		expect(await mcpCall(app, here, 'layer_queue__get_queue', { serverId: app.serverId })).toMatchObject({ isError: false })
+	})
+})
+
+// An MCP client that supports OAuth connects without a token pasted into its config: it discovers SLM's
+// authorization server from a 401, registers itself, and sends the user to the consent page.
+test.describe('an OAuth client', () => {
+	const REDIRECT = 'http://127.0.0.1:9/callback'
+	const verifier = Crypto.randomBytes(32).toString('base64url')
+	const challenge = Crypto.createHash('sha256').update(verifier).digest('base64url')
+	let clientId: string
+	let accessToken: string
+	let refreshToken: string
+
+	function authorizeUrl(state: string, scope?: string) {
+		const params = new URLSearchParams({
+			response_type: 'code',
+			client_id: clientId,
+			redirect_uri: REDIRECT,
+			code_challenge: challenge,
+			code_challenge_method: 'S256',
+			state,
+			resource: `${app.appUrl}/mcp`,
+		})
+		if (scope) params.set('scope', scope)
+		return `${app.appUrl}/oauth/authorize?${params}`
+	}
+
+	async function token(body: Record<string, string>) {
+		const res = await fetch(`${app.appUrl}/oauth/token`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/x-www-form-urlencoded' },
+			body: new URLSearchParams(body),
+		})
+		return { status: res.status, body: (await res.json()) as any }
+	}
+
+	// stands in for the client's own listener, and returns the query the consent page redirected to it with
+	async function allowAndFollow(page: Page) {
+		await page.getByRole('button', { name: 'Allow' }).click()
+		await page.waitForURL(`${REDIRECT}**`)
+		return new URL(page.url())
+	}
+
+	test('discovers the authorization server and registers', async () => {
+		const challengeRes = await fetch(`${app.appUrl}/mcp`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
+		expect(challengeRes.status).toBe(401)
+		const metadataUrl = /resource_metadata="([^"]+)"/.exec(challengeRes.headers.get('www-authenticate') ?? '')?.[1]
+		const resource = (await (await fetch(metadataUrl!)).json()) as any
+		expect(resource.resource).toBe(`${app.appUrl}/mcp`)
+		const server = (await (await fetch(`${resource.authorization_servers[0]}/.well-known/oauth-authorization-server`)).json()) as any
+		expect(server.code_challenge_methods_supported).toEqual(['S256'])
+
+		const refused = await fetch(server.registration_endpoint, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ client_name: 'e2e app', redirect_uris: ['http://evil.example/cb'] }),
+		})
+		expect(refused.status).toBe(400)
+		const registered = await fetch(server.registration_endpoint, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ client_name: 'e2e app', redirect_uris: [REDIRECT] }),
+		})
+		expect(registered.status).toBe(201)
+		clientId = ((await registered.json()) as any).client_id
+	})
+
+	test('returns a signed-out user to the consent page once they sign in', async ({ browser }) => {
+		const context = await browser.newContext()
+		const page = await context.newPage()
+		await page.goto(authorizeUrl('signed-out'))
+		await page.locator('#username').fill(ADMIN_USER.username)
+		await page.locator('form[action="/login/no-auth"] button[type="submit"]').click()
+		await expect(page.getByRole('heading', { name: 'Connect an app' })).toBeVisible()
+		await expect(page).toHaveURL(/\/oauth\/authorize\?.*state=signed-out/)
+		await context.close()
+	})
+
+	test('is granted what the user allows, after PKCE', async ({ page }) => {
+		await page.route(`${REDIRECT}**`, (route) => route.fulfill({ status: 200, body: 'ok' }))
+		await gotoReady(page, app.loginUrl(ADMIN_USER))
+		await page.goto(authorizeUrl('first', 'slm:read'))
+		await expect(page.getByText('e2e app wants to use SLM')).toBeVisible()
+		await expect(page.getByRole('radio', { name: /Read only/ })).toBeChecked()
+		const callback = await allowAndFollow(page)
+		expect(callback.searchParams.get('state')).toBe('first')
+		expect(callback.searchParams.get('iss')).toBe(app.appUrl)
+		const code = callback.searchParams.get('code')!
+
+		const wrongVerifier = await token({
+			grant_type: 'authorization_code',
+			code,
+			client_id: clientId,
+			redirect_uri: REDIRECT,
+			code_verifier: Crypto.randomBytes(32).toString('base64url'),
+		})
+		expect(wrongVerifier).toMatchObject({ status: 400, body: { error: 'invalid_grant' } })
+
+		// the failed attempt spent the code, so the client starts over
+		await page.goto(authorizeUrl('second', 'slm:read'))
+		const secondCode = (await allowAndFollow(page)).searchParams.get('code')!
+		const issued = await token({
+			grant_type: 'authorization_code',
+			code: secondCode,
+			client_id: clientId,
+			redirect_uri: REDIRECT,
+			code_verifier: verifier,
+		})
+		expect(issued).toMatchObject({ status: 200, body: { token_type: 'Bearer', scope: 'slm:read' } })
+		accessToken = issued.body.access_token
+		refreshToken = issued.body.refresh_token
+
+		const queue = await mcpCall(app, accessToken, 'layer_queue__get_queue', { serverId: app.serverId })
+		expect(queue).toMatchObject({ isError: false, body: { code: 'ok' } })
+		const layer = queue.body.items.find((i: { type: string }) => i.type === 'layer').layer as string
+		const added = await mcpCall(app, accessToken, 'layer_queue__add_items', { serverId: app.serverId, layerIds: [layer] })
+		expect(added).toMatchObject({ isError: true, body: { code: 'err:read-only-token' } })
+	})
+
+	test('trades a refresh token once for new tokens', async () => {
+		const refreshed = await token({ grant_type: 'refresh_token', refresh_token: refreshToken, client_id: clientId })
+		expect(refreshed.status).toBe(200)
+		expect(await mcpCall(app, accessToken, 'whoami')).toMatchObject({ status: 401 })
+		expect(await token({ grant_type: 'refresh_token', refresh_token: refreshToken, client_id: clientId })).toMatchObject({
+			status: 400,
+			body: { error: 'invalid_grant' },
+		})
+		accessToken = refreshed.body.access_token
+		expect(await mcpCall(app, accessToken, 'whoami')).toMatchObject({ isError: false, body: { username: ADMIN_USER.username } })
+	})
+
+	test('has its access changed from MCP/API Access', async ({ page }) => {
+		await gotoReady(page, app.loginUrl(ADMIN_USER))
+		await page.getByLabel('User menu').click()
+		await page.getByRole('menuitem', { name: 'MCP/API Access' }).click()
+		const dialog = page.getByRole('dialog', { name: 'MCP/API Access' })
+		const apps = dialog.locator('li[data-client-kind="app"]')
+		await expect(apps).toHaveCount(1)
+		await expect(apps).toContainText('e2e app')
+		await expect(apps).toContainText('Read only')
+		await apps.getByRole('button', { name: 'Edit access' }).click()
+		const editor = page.getByRole('dialog', { name: 'Edit access: e2e app' })
+		await editor.getByRole('radio', { name: /Full access/ }).check()
+		await editor.getByRole('button', { name: 'Save' }).click()
+		await expect(apps).toContainText('Full access')
+
+		const queue = await mcpCall(app, accessToken, 'layer_queue__get_queue', { serverId: app.serverId })
+		const layer = queue.body.items.find((i: { type: string }) => i.type === 'layer').layer as string
+		const added = await mcpCall(app, accessToken, 'layer_queue__add_items', { serverId: app.serverId, layerIds: [layer] })
+		expect(added.body.code).not.toBe('err:read-only-token')
+	})
+
+	test('is disconnected from MCP/API Access', async ({ page }) => {
+		await gotoReady(page, app.loginUrl(ADMIN_USER))
+		await page.getByLabel('User menu').click()
+		await page.getByRole('menuitem', { name: 'MCP/API Access' }).click()
+		const dialog = page.getByRole('dialog', { name: 'MCP/API Access' })
+		const apps = dialog.locator('li[data-client-kind="app"]')
+		await expect(apps).toHaveCount(1)
+		await apps.getByRole('button', { name: 'Revoke' }).click()
+		await apps.getByRole('button', { name: 'Confirm Revoke' }).click()
+		await expect(apps).toHaveCount(0)
+		expect(await mcpCall(app, accessToken, 'whoami')).toMatchObject({ status: 401 })
 	})
 })
 

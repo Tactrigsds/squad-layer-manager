@@ -6,6 +6,7 @@ import * as Obj from '@/lib/object-utils'
 import * as Rx from '@/lib/rxjs'
 import { assertNever } from '@/lib/type-guards'
 import { z } from '@/lib/zod'
+import type * as AT from '@/models/api-tokens.models'
 import type * as CS from '@/models/context-shared.models'
 import * as ATTRS from '@/models/otel-attrs.models'
 import * as PA from '@/models/procedure-access.models'
@@ -304,7 +305,15 @@ namespace Q {
 	)
 }
 
-export const getRbacForDiscordUser = Instr.spanOp(
+// A call made with an API token gets its user's roles and the permissions the token's grant leaves them
+// (RBAC.narrowToGrant), so every check made on its behalf, in a handler or out, sees the narrowed set.
+export async function getRbacForDiscordUser(ctx: C.Db & USR.Ctx.Id & CS.AbortSignal & AT.Ctx.Grant): Promise<RBAC.UserRbac> {
+	const rbac = await getUnnarrowedRbacForDiscordUser(ctx)
+	if (!ctx.apiGrant) return rbac
+	return { roles: rbac.roles, perms: RBAC.narrowToGrant(rbac.perms, ctx.apiGrant, scopedServerIds) }
+}
+
+const getUnnarrowedRbacForDiscordUser = Instr.spanOp(
 	'getRbacForDiscordUser',
 	{ module, levels: { event: 'trace' }, attrs: (ctx: USR.Ctx.Id) => ({ [ATTRS.User.ID]: String(ctx.user.discordId) }) },
 	async (ctx: C.Db & USR.Ctx.Id & CS.AbortSignal) => {

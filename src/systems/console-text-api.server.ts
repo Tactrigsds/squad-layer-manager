@@ -17,6 +17,7 @@ import type { ServerResponse } from 'node:http'
 import * as Prom from '@/lib/promise-utils'
 import { assertNever } from '@/lib/type-guards'
 import type * as CS from '@/models/context-shared.models'
+import * as EXP from '@/models/procedure-exposure.models'
 import * as SC from '@/models/server-console.models'
 import * as SM from '@/models/squad.models'
 import * as RBAC from '@/rbac.models'
@@ -53,11 +54,15 @@ type Opened = {
 export function register(instance: FastifyInstance, requestCtx: (req: FastifyRequest) => C.FastifyRequestFull) {
 	instance.route({
 		method: ['PUT', 'POST'],
-		url: `${RestApi.PREFIX}/servers/:serverId/console/session`,
+		url: `${EXP.REST_PREFIX}/servers/:serverId/console/session`,
 		handler: (req, reply) => session(requestCtx(req), req, reply),
 	})
-	instance.get(`${RestApi.PREFIX}/servers/:serverId/console/logs`, (req, reply) => logs(requestCtx(req), req, reply))
+	instance.get(`${EXP.REST_PREFIX}/servers/:serverId/console/logs`, (req, reply) => logs(requestCtx(req), req, reply))
+	describeOperations()
+}
 
+// adds the console endpoints to the OpenAPI description, which the docs build publishes too
+export function describeOperations() {
 	const serverId = { name: 'serverId', in: 'path', required: true, schema: { type: 'string' } }
 	const format = { name: 'format', in: 'query', required: false, schema: { type: 'string', enum: FORMATS, default: 'text' } }
 	const backlog = {
@@ -262,7 +267,7 @@ async function authenticate(
 	const bearer = /^Bearer\s+(\S+)$/i.exec(reqCtx.req.headers.authorization ?? '')?.[1]
 	if (!bearer || !TerminalTokens.isTerminalToken(bearer)) {
 		const auth = await ExposedApi.authenticate(reqCtx)
-		return auth.code === 'ok' ? { code: 'ok', ctx: auth.ctx, streamKey: auth.tokenId } : auth
+		return auth.code === 'ok' ? { code: 'ok', ctx: auth.ctx, streamKey: auth.credentialId } : auth
 	}
 	const minted = TerminalTokens.verify(bearer, serverId)
 	if (!minted) return { code: 'unauthorized:not-found' }

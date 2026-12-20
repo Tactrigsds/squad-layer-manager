@@ -20,9 +20,10 @@ import * as ApiJson from '@/models/api-json.models'
 import * as EXP from '@/models/procedure-exposure.models'
 import * as RBAC from '@/rbac.models'
 import type * as C from '@/server/context'
+import * as Changelog from '@/systems/changelog.server'
 import * as ExposedApi from '@/systems/exposed-api.server'
+import * as OAuth from '@/systems/oauth.server'
 
-export const PREFIX = '/api/v1'
 export const MAX_STREAMS_PER_TOKEN = 8
 const KEEPALIVE_INTERVAL_MS = 5_000
 // Versions count from 0 again when SLM restarts, so a version ETag names the process that issued it
@@ -72,12 +73,12 @@ export function register(instance: FastifyInstance, requestCtx: (req: FastifyReq
 	for (const route of routes) {
 		instance.route({
 			method: route.method,
-			url: PREFIX + route.template.replace(/\{(\w+)\}/g, ':$1'),
+			url: EXP.REST_PREFIX + route.template.replace(/\{(\w+)\}/g, ':$1'),
 			handler: (req, reply) => handle(route, requestCtx(req), req, reply),
 		})
 	}
-	instance.get(`${PREFIX}/openapi.json`, async (_req, reply) => reply.type('application/json').send(openApiDocument()))
-	instance.all(`${PREFIX}/*`, async (_req, reply) => reply.code(404).send({ code: 'err:no-such-resource' }))
+	instance.get(EXP.OPENAPI_PATH, async (_req, reply) => reply.type('application/json').send(openApiDocument()))
+	instance.all(`${EXP.REST_PREFIX}/*`, async (_req, reply) => reply.code(404).send({ code: 'err:no-such-resource' }))
 }
 
 async function handle(route: Route, reqCtx: C.FastifyRequestFull, req: FastifyRequest, reply: FastifyReply) {
@@ -151,13 +152,13 @@ function wantsSnapshot(req: FastifyRequest) {
 
 async function stream(
 	route: Route,
-	auth: { ctx: C.OrpcBase; tokenId: string },
+	auth: { ctx: C.OrpcBase; credentialId: string },
 	input: unknown,
 	output: ApiJson.Options,
 	req: FastifyRequest,
 	reply: FastifyReply,
 ) {
-	if ((openStreams.get(auth.tokenId) ?? 0) >= MAX_STREAMS_PER_TOKEN) return sendTooManyStreams(reply)
+	if ((openStreams.get(auth.credentialId) ?? 0) >= MAX_STREAMS_PER_TOKEN) return sendTooManyStreams(reply)
 
 	const closed = new AbortController()
 	const ctx = { ...auth.ctx, signal: Prom.anySignal(auth.ctx.signal, closed.signal)! }
@@ -169,7 +170,7 @@ async function stream(
 		return sendError(reply, outcome.ok ? 500 : outcome.status, outcome.ok ? { code: 'err:internal' } : outcome.body)
 	}
 
-	const release = acquireStream(auth.tokenId)
+	const release = acquireStream(auth.credentialId)
 	if (!release) return sendTooManyStreams(reply)
 	reply.hijack()
 	const res = reply.raw
@@ -226,7 +227,7 @@ export function sendTooManyStreams(reply: FastifyReply) {
 
 export function sendUnauthorized(reply: FastifyReply, auth: ExposedApi.Unauthorized) {
 	if (auth.code === 'err:permission-denied') return sendError(reply, 403, auth)
-	reply.header('WWW-Authenticate', 'Bearer realm="slm"')
+	reply.header('WWW-Authenticate', OAuth.wwwAuthenticate(EXP.REST_PREFIX, auth.code))
 	return sendError(reply, 401, { code: auth.code })
 }
 
@@ -282,7 +283,7 @@ let openApi: string | undefined
 const extraOperations: Record<string, Record<string, unknown>> = {}
 
 export function addOpenApiOperations(path: string, operations: Record<string, unknown>) {
-	extraOperations[PREFIX + path] = { ...extraOperations[PREFIX + path], ...operations }
+	extraOperations[EXP.REST_PREFIX + path] = { ...extraOperations[EXP.REST_PREFIX + path], ...operations }
 	openApi = undefined
 }
 
@@ -295,8 +296,9 @@ const LAYER_IDS_PARAMETER = {
 	schema: { type: 'string', enum: ['text', 'dense'], default: 'text' },
 }
 
-function openApiDocument(): string {
-	if (openApi) return openApi
+export function openApiDocument(version: string = Changelog.version): string {
+	if (openApi && version === Changelog.version) return openApi
+	if (routes.length === 0) routes = buildRoutes()
 	const schemas: Record<string, unknown> = {}
 	const paths: Record<string, Record<string, unknown>> = {}
 	for (const route of routes) {
@@ -337,7 +339,7 @@ function openApiDocument(): string {
 					: { description: 'OK', ...(success === 204 ? {} : { content: { 'application/json': {} } }) },
 			'4XX': { description: 'Refused, with an err:* code in the body' },
 		}
-		const openApiPath = PREFIX + route.template
+		const openApiPath = EXP.REST_PREFIX + route.template
 		paths[openApiPath] ??= {}
 		paths[openApiPath][route.method.toLowerCase()] = {
 			operationId: route.operationId,
@@ -348,9 +350,9 @@ function openApiDocument(): string {
 		}
 	}
 	for (const [path, operations] of Object.entries(extraOperations)) paths[path] = { ...paths[path], ...operations }
-	openApi = ApiJson.stringify({
+	const document = ApiJson.stringify({
 		openapi: '3.1.0',
-		info: { title: 'Squad Layer Manager', version: '1' },
+		info: { title: 'Squad Layer Manager', version },
 		security: [{ bearer: [] }],
 		components: {
 			securitySchemes: { bearer: { type: 'http', scheme: 'bearer' } },
@@ -359,7 +361,8 @@ function openApiDocument(): string {
 		},
 		paths,
 	})
-	return openApi
+	if (version === Changelog.version) openApi = document
+	return document
 }
 
 // moves a schema's $defs into components.schemas under names unique to the operation, and points its refs there

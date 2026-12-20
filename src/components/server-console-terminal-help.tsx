@@ -79,7 +79,7 @@ export function ServerConsoleTerminalHelp(props: { stores: ConsoleFrame.KeyProp;
 					{props.canExecute && <p className="text-xs text-muted-foreground">{tr.text(SC_Msgs.terminalProxyNote())}</p>}
 				</PopoverContent>
 			</Popover>
-			<ApiTokensDialog open={tokenDialogOpen} onOpenChange={setTokenDialogOpen} />
+			<ApiTokensDialog open={tokenDialogOpen} onOpenChange={setTokenDialogOpen} startCreating />
 		</>
 	)
 }

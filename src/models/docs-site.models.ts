@@ -263,10 +263,24 @@ export function neighbours(page: Page) {
 	return { prev: list[i - 1] ?? null, next: list[i + 1] ?? null }
 }
 
+// Files the docs build writes into each version's folder, at the same path below docs/. A page links to one by that
+// repo path, which exists only on the site.
+export const GENERATED_FILES = ['docs/api/openapi.json', 'docs/api/mcp-tools.json'] as const
+export type GeneratedFile = (typeof GENERATED_FILES)[number]
+
+export function isGeneratedFile(file: string): file is GeneratedFile {
+	return (GENERATED_FILES as readonly string[]).includes(file)
+}
+
+export function generatedHref(base: string, file: GeneratedFile) {
+	return `${base}${file.slice('docs/'.length)}`
+}
+
 export type Link =
 	| { kind: 'page'; page: Page; hash: string }
 	| { kind: 'asset'; file: string }
 	| { kind: 'repo'; file: string; hash: string }
+	| { kind: 'generated'; file: GeneratedFile }
 	| { kind: 'external' | 'anchor'; href: string }
 
 const EXTERNAL = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i
@@ -283,6 +297,7 @@ export function resolveLink(fromFile: string, href: string): Link {
 	const file = joinRepoPath(dirOf(fromFile), decodeURI(target))
 	const page = PAGE_BY_FILE.get(file)
 	if (page) return { kind: 'page', page, hash }
+	if (isGeneratedFile(file)) return { kind: 'generated', file }
 	if (IMAGE.test(file)) return { kind: 'asset', file }
 	return { kind: 'repo', file, hash }
 }

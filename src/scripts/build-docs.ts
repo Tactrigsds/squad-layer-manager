@@ -25,6 +25,10 @@ import * as PLG from '@/models/plugins.models'
 import * as Project from '@/models/project.models'
 import * as TPN from '@/scripts/third-party-notices'
 import * as ChangelogFiles from '@/systems/changelog-files.server'
+import * as ConsoleTextApi from '@/systems/console-text-api.server'
+import * as ExposedApi from '@/systems/exposed-api.server'
+import * as Mcp from '@/systems/mcp.server'
+import * as RestApi from '@/systems/rest-api.server'
 
 // Builds the documentation site. Run with `pnpm docs:build`, or `pnpm docs:dev` to rebuild on change and serve it.
 //
@@ -195,11 +199,27 @@ async function buildVersion(highlighter: Highlighter) {
 		),
 	)
 	copyAssets(dir, assets, problems)
+	writeApiDescriptions(dir, release ?? VERSION)
 	if (problems.length > 0) {
 		for (const p of problems) console.error(`docs: ${p.file}: ${p.message}`)
 		throw new Error(`${problems.length} problem(s) in the docs`)
 	}
 	await buildSearchIndex(dir)
+}
+
+// the OpenAPI description and the MCP tool list, as a server of this version serves them
+function writeApiDescriptions(dir: string, version: string) {
+	ExposedApi.loadCalls()
+	ConsoleTextApi.describeOperations()
+	const files: Record<DS.GeneratedFile, string> = {
+		'docs/api/openapi.json': RestApi.openApiDocument(version),
+		'docs/api/mcp-tools.json': JSON.stringify(Mcp.describe(version)),
+	}
+	for (const [file, content] of Object.entries(files)) {
+		const dest = path.join(dir, DS.generatedHref('', file as DS.GeneratedFile))
+		fs.mkdirSync(path.dirname(dest), { recursive: true })
+		fs.writeFileSync(dest, content)
+	}
 }
 
 // The changelog pages are rendered from the fragments: the changelog lists each release, and Latest changes lists the
@@ -519,6 +539,8 @@ function linkHref(site: Site.SiteInfo, link: DS.Link, assets: Set<string>) {
 		case 'asset':
 			assets.add(link.file)
 			return DS.assetHref(site.assetBase, link.file)
+		case 'generated':
+			return DS.generatedHref(site.base, link.file)
 		case 'repo':
 			return `${site.repoUrl}/blob/${site.ref}/${link.file}${link.hash}`
 		case 'external':

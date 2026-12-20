@@ -100,6 +100,7 @@ export const PROCEDURE_ACCESS = {
 	'vote.watchSimpleVote': VIEW_SERVER,
 
 	'config.watchConfig': Access.PUBLIC,
+	'config.getVersion': Access.PUBLIC,
 	'announcements.watch': Access.PUBLIC,
 
 	'settings.public.watchPublicSettings': Access.FILTERED,
@@ -284,6 +285,13 @@ export const PROCEDURE_ACCESS = {
 	'apiTokens.list': Access.SELF,
 	'apiTokens.create': Access.SELF,
 	'apiTokens.revoke': Access.SELF,
+	'apiTokens.revokeGrant': Access.SELF,
+	'apiTokens.updateAccess': Access.SELF,
+
+	// the consent page acts on the signed-in user's own behalf
+	'oauth.describeRequest': Access.SELF,
+	'oauth.approve': Access.SELF,
+	'oauth.deny': Access.SELF,
 } satisfies { [P in ProcedurePath]: RBAC.Access<ProcedureInput<P>> }
 
 // What a client that loaded no layer data may call (C.LayerDataSession): the procedures the server console popout

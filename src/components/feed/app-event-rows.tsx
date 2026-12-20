@@ -904,6 +904,7 @@ export function AppEventRow(props: { ctx: RC.RenderCtx; event: AppEventEntry }):
 		appEvent.type === 'SLM_ROTATION_CONTRIBUTOR_CHANGED' ||
 		appEvent.type === 'SLM_USER_ACCOUNT_CHANGED' ||
 		appEvent.type === 'SLM_API_TOKEN_CHANGED' ||
+		appEvent.type === 'SLM_OAUTH_GRANT_CHANGED' ||
 		appEvent.type === 'SLM_PLAYER_FLAGS_UPDATED' ||
 		appEvent.type === 'SLM_PLAYER_NOTE_ADDED' ||
 		appEvent.type === 'SLM_APP_STARTED' ||

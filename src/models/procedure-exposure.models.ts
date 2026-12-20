@@ -10,6 +10,9 @@
 
 import type * as PA from '@/models/procedure-access.models'
 
+export const REST_PREFIX = '/api/v1'
+export const OPENAPI_PATH = `${REST_PREFIX}/openapi.json`
+
 export namespace Expose {
 	export type Kind = 'read' | 'write'
 
@@ -66,6 +69,11 @@ export const PROCEDURE_EXPOSURE = {
 	'apiTokens.list': Expose.no('token management stays in the web app'),
 	'apiTokens.create': Expose.no('token management stays in the web app'),
 	'apiTokens.revoke': Expose.no('token management stays in the web app'),
+	'apiTokens.revokeGrant': Expose.no('token management stays in the web app'),
+	'apiTokens.updateAccess': Expose.no('token management stays in the web app'),
+	'oauth.describeRequest': Expose.no('a token may not authorize another client'),
+	'oauth.approve': Expose.no('a token may not authorize another client'),
+	'oauth.deny': Expose.no('a token may not authorize another client'),
 
 	// ---- servers and live state
 	'squadServer.watchLoadedServers': { description: 'The game servers SLM manages that the caller can see.', name: 'list_servers' },
@@ -79,6 +87,7 @@ export const PROCEDURE_EXPOSURE = {
 	'squadServer.listAdminListGroups': 'The admin list groups SLM reads in-game admins from.',
 	'settings.public.watchPublicSettings': 'The servers and public settings the caller can see.',
 	'config.watchConfig': Expose.no(WEB_APP_STATE),
+	'config.getVersion': { description: 'The version of SLM this server runs, and the plugin API version it offers.', name: 'slm_version' },
 	'announcements.watch': 'The announcement SLM currently shows to its users, if any.',
 
 	// ---- layers
@@ -342,6 +351,7 @@ const byParam = (key: string) => (params: Rest.Params) => params[key]
 
 export const RESOURCES = {
 	// ---- the caller and users
+	'/version': { get: 'config.getVersion' },
 	'/me': { get: 'users.getLoggedInUser' },
 	'/me/roles': { get: 'rbac.getMyRoles' },
 	'/me/steam-accounts': { list: 'users.getMyLinkedSteamAccounts' },
