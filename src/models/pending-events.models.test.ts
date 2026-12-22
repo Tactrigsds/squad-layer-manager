@@ -1549,8 +1549,7 @@ describe('PendingEvents', () => {
 				[makePlayer('eos-1', 1, { squadId: 1, isLeader: true }), makePlayer('eos-2', 1, { squadId: 1 })],
 				[makeSquad(1, 1, 'eos-1', 101)],
 			)
-			// a poll that lost everyone: the players are kept until they miss more polls, the squads are not
-			PendingEvents.onTeamsPolled(state, makeTeams([], []), 2000)
+			PendingEvents.onTeamsPolled(state, makeTeams([makePlayer('eos-1', 1), makePlayer('eos-2', 1)], []), 2000)
 			PendingEvents.onLogEvent(state, makeUnknownLogEvent(2001))
 			expect(await collect(state)).toContainEqual(expect.objectContaining({ type: 'SQUAD_DISBANDED', uniqueId: 101 }))
 			expect(state.currTeams!.players.get('eos-1')).toMatchObject({ squadId: null, isLeader: false })
@@ -1569,6 +1568,55 @@ describe('PendingEvents', () => {
 					.map((e) => (e as SE.PlayerJoinedSquad).player)
 					.sort(),
 			).toEqual(['eos-1', 'eos-2'])
+		})
+
+		// prod match 9576: one poll came back without ListSquads, and every squad was disbanded and later re-synthesized
+		describe('a poll that misses squads that still exist', () => {
+			const alpha: SM.Squad = { squadId: 1, teamId: 1, creator: 'eos-1', squadName: 'Squad 1', locked: false }
+			const members = () => [makePlayer('eos-1', 1, { squadId: 1, isLeader: true }), makePlayer('eos-2', 1, { squadId: 1 })]
+			const syncedState = () => makeSyncedState(members(), [makeSquad(1, 1, 'eos-1', 101)])
+
+			async function pollTwice(state: PendingEvents.State, missing: SM.Teams): Promise<SE.Event[]> {
+				PendingEvents.onTeamsPolled(state, missing, 2000)
+				PendingEvents.onLogEvent(state, makeUnknownLogEvent(2001))
+				const events = await collect(state)
+				PendingEvents.onTeamsPolled(state, makeTeams(members(), [alpha]), 3000)
+				PendingEvents.onLogEvent(state, makeUnknownLogEvent(3001))
+				events.push(...(await collect(state)))
+				return events
+			}
+
+			it('keeps the squads when the poll lost the squad list but kept the players', async () => {
+				const state = syncedState()
+				const events = await pollTwice(state, makeTeams(members(), []))
+				expect(events.filter((e) => e.type.includes('SQUAD'))).toEqual([])
+				expect(state.currTeams!.squads.get(101)).toBeDefined()
+				expect(state.currTeams!.players.get('eos-1')).toMatchObject({ squadId: 1, isLeader: true })
+			})
+
+			it('keeps the squads when the poll lost both lists', async () => {
+				const state = syncedState()
+				const events = await pollTwice(state, makeTeams([], []))
+				expect(events.filter((e) => e.type.includes('SQUAD') || e.type === 'PLAYER_DISCONNECTED')).toEqual([])
+				expect(state.currTeams!.squads.get(101)).toBeDefined()
+			})
+
+			it('disbands a squad at once when another squad takes its id', async () => {
+				const state = syncedState()
+				const bravo: SM.Squad = { squadId: 1, teamId: 1, creator: 'eos-2', squadName: 'Squad 1', locked: false }
+				const players = [makePlayer('eos-1', 1), makePlayer('eos-2', 1, { squadId: 1, isLeader: true })]
+				let events: SE.Event[] = []
+				for (let i = 0; i < PendingEvents.UNKNOWN_SQUAD_SYNTHESIS_THRESHOLD; i++) {
+					PendingEvents.onTeamsPolled(state, makeTeams(players, [bravo]), 2000 + i * 1000)
+					PendingEvents.onLogEvent(state, makeUnknownLogEvent(2001 + i * 1000))
+					events = await collect(state)
+				}
+				const created = events.find((e) => e.type === 'SQUAD_CREATED') as SE.SquadCreated
+				expect(events).toContainEqual(expect.objectContaining({ type: 'SQUAD_DISBANDED', uniqueId: 101 }))
+				expect(events).toContainEqual(
+					expect.objectContaining({ type: 'PLAYER_JOINED_SQUAD', player: 'eos-2', uniqueId: created.squad.uniqueId }),
+				)
+			})
 		})
 
 		it('synthesizes SQUAD_CREATED once the unknown-squad poll streak reaches the threshold', async () => {
