@@ -233,8 +233,8 @@ export type State = {
 		| 'PENDING'
 
 	// Sync/roll lifecycle. In both 'syncing' and 'rolling' we've established the match boundary (and emitted a
-	// roster-less NEW_GAME for new matches) and are awaiting the first teams poll timestamped after `boundaryTime`;
-	// that poll produces the RESET carrying the definitive roster and flips us to 'synced'. Polls at or before
+	// NEW_GAME for new matches) and are awaiting the first teams poll timestamped after `boundaryTime`; that poll
+	// is resynced against the roster (see resyncRoster) and flips us to 'synced'. Polls at or before
 	// `boundaryTime` are stale (previous match / pre-boundary) and discarded. 'rolling' additionally waits for the
 	// real-layer NEW_GAME log (`newGameEvent`) after the TransitionMap before its boundary is known.
 	syncState:
@@ -258,7 +258,7 @@ export type State = {
 
 	// consecutive teams polls in which a polled squad had no match in currTeams (keyed by team-squadId:creator).
 	// Once a streak reaches UNKNOWN_SQUAD_SYNTHESIS_THRESHOLD we assume the SQUAD_CREATED log was missed and
-	// synthesize the event from poll data instead of blocking team updates until the next RESET. Self-pruning.
+	// synthesize the event from poll data instead of blocking team updates until the next resync. Self-pruning.
 	unknownSquadStreaks: Map<string, number>
 
 	// the roster changes log and rcon events made since the last poll was requested (see reconcileTeamsUpdate)
@@ -269,13 +269,10 @@ export type State = {
 	persistedTeams: SM.LiveTeams
 	// The players a replay of the persisted events counts as having taken part in the match (its recentPlayers).
 	persistedRecentPlayerIds: Set<SM.PlayerId>
+	// the match persistedTeams belongs to, null before anything was persisted or seeded (see seedPersisted)
+	persistedMatchId: number | null
 	// the logger the persisted roster's mutations report to
 	persistedLog: CS.Log
-
-	// the roster at the moment of the last RCON disconnect. When the reconnect resolves to the SAME match, the
-	// reseeding RESET reuses these squads' uniqueIds (an RCON blip shouldn't make every squad look recreated) and
-	// backfills name-derived player ids (usernameNoTag) that polls can't provide. Consumed on the next sync.
-	staleTeamsFromDisconnect: { matchId: number; teams: SM.LiveTeams } | null
 
 	// Until when a player's recorded clan tag outlasts a poll that reports them without it (see
 	// SM.PlayerIds.lacksKnownTag). Set as a player enters the roster, which is when the tag has yet to load.
@@ -347,7 +344,7 @@ type PendingEvent = State['eventBufs'][keyof State['eventBufs']][number]
 
 export const TeamModifyingEventTypes = z.enum([
 	'NEW_GAME',
-	'RESET',
+	'ROSTER_SYNCED',
 	'PLAYER_CONNECTED',
 	'PLAYER_RECONCILED',
 	'PLAYER_DISCONNECTED',
@@ -371,8 +368,8 @@ export function init(opts: {
 		rosterChangesAwaitingPoll: initRosterChanges(),
 		persistedTeams: { players: new Map(), squads: new Map() },
 		persistedRecentPlayerIds: new Set(),
+		persistedMatchId: null,
 		persistedLog: { log: opts.log, ...CS.init() },
-		staleTeamsFromDisconnect: null,
 		unassignedPlayers: new Set(),
 		tagHolds: new Map(),
 		destruction: DSTR.init(),
@@ -578,17 +575,34 @@ async function createEvent(state: State, event: SE.NewEvent, ids?: SM.PlayerIds.
 	}
 	applyExpectations(state, event)
 	const created = await state.hooks.createEvent(event)
-	if (created.type === 'NEW_GAME') {
-		// A replay of a stored match starts at its NEW_GAME with nothing, and a NEW_GAME states no roster since the
-		// RESET after it took that over. Whatever the last match left is dropped here too, so that the server
-		// accepts no event a replay of the new match would not.
-		const roster = SE.eventRoster(created)
+	persistEvent(state, created)
+	return created
+}
+
+// Folds a persisted event into the roster a replay of its match holds. A replay of a stored match starts at its
+// NEW_GAME with the roster that carries, or with nothing on a legacy match, so whatever the last match left is dropped
+// there too, and the server accepts no event a replay of the new match would not.
+function persistEvent(state: State, event: SE.Event) {
+	if (event.type === 'NEW_GAME') {
+		const roster = SE.eventRoster(event)
 		state.persistedTeams = roster ? SM.toLiveTeams(roster) : { players: new Map(), squads: new Map() }
 	} else {
-		applyEventTeamMutations(state.persistedLog, state.persistedTeams, created)
+		applyEventTeamMutations(state.persistedLog, state.persistedTeams, event)
 	}
-	recordRecentPlayers(state, created)
-	return created
+	state.persistedMatchId = event.matchId
+	recordRecentPlayers(state, event)
+}
+
+// Rebuilds the persisted roster from a match's stored events, so a restarted SLM that rejoins the same match confirms
+// its roster against the one a replay of the match holds.
+export function seedPersisted(state: State, events: SE.Event[]) {
+	const matchId = events.at(-1)?.matchId
+	if (matchId === undefined) return
+	state.persistedTeams = { players: new Map(), squads: new Map() }
+	state.persistedRecentPlayerIds = new Set()
+	for (const event of events) {
+		if (event.matchId === matchId) persistEvent(state, event)
+	}
 }
 
 // the player a `seen` on `event` would record
@@ -631,6 +645,7 @@ function recordRecentPlayers(state: State, event: SE.Event) {
 		case 'INGAME_VOTE_STARTED':
 		case 'RCON_CONNECTED':
 		case 'RCON_DISCONNECTED':
+		case 'ROSTER_SYNCED':
 		case 'ROUND_ENDED':
 		case 'PLAYER_DISCONNECTED':
 		case 'ADMIN_BROADCAST':
@@ -741,6 +756,7 @@ export function rosterConflict(teams: SM.LiveTeams, recent: { has(id: SM.PlayerI
 		case 'RESET':
 		case 'RCON_CONNECTED':
 		case 'RCON_DISCONNECTED':
+		case 'ROSTER_SYNCED':
 		case 'ROUND_ENDED':
 		case 'PLAYER_RECONCILED':
 		case 'ADMIN_BROADCAST':
@@ -779,7 +795,7 @@ async function emitUnapplied(state: State, out: SE.Event[], newEvent: SE.NewEven
 // mutations. Runs once the event is already on disk.
 function applyEventToState(state: State, ctx: CS.Log, event: SE.Event, changes?: RosterChanges) {
 	if (SE.eventRoster(event) && !state.currTeams) {
-		state.currTeams = initUniqueTeams(state, { players: [], squads: [] })
+		state.currTeams = { players: new Map(), squads: new Map() }
 	}
 	if (state.currTeams) {
 		applyEventTeamMutations(ctx, state.currTeams, event, changes)
@@ -787,8 +803,8 @@ function applyEventToState(state: State, ctx: CS.Log, event: SE.Event, changes?:
 }
 
 // Watchdog recovery: re-establish sync from RCON's current layer when the log-driven roll/sync got wedged. Mirrors
-// the RCON_CONNECTED sync-begin (resolve the match, enter 'syncing', emit a roster-less NEW_GAME for a new match)
-// so the next teams poll produces the RESET that reseeds the roster.
+// the RCON_CONNECTED sync-begin (resolve the match, enter 'syncing', emit an empty NEW_GAME for a new match) so the
+// next teams poll resyncs the roster.
 async function forceResync(state: State, pass: Pass, time: number): Promise<void> {
 	const layersStatus = await state.hooks.fetchLayersStatus()
 	if (!layersStatus) {
@@ -807,6 +823,7 @@ async function forceResync(state: State, pass: Pass, time: number): Promise<void
 			matchId: state.currentMatch.historyEntryId,
 			source: 'new-game-detected',
 			time,
+			state: { players: [], squads: [] },
 		})
 	}
 }
@@ -823,7 +840,7 @@ export async function process(state: State, time: number): Promise<SE.Event[]> {
 
 	// Roll/sync watchdog. While non-synced every event but a MAP_SET is dropped (see the synced gate), so a roll whose real-layer
 	// NEW_GAME log never arrived would wedge us in 'rolling' indefinitely. If we've been mid-sync past the timeout,
-	// force a resync from RCON's current layer; the next poll then produces the RESET that reseeds the roster.
+	// force a resync from RCON's current layer; the next poll then resyncs the roster.
 	if (state.syncState.type === 'syncing' || state.syncState.type === 'rolling') {
 		state.nonSyncedSince ??= time
 		if (time - state.nonSyncedSince >= SYNC_WATCHDOG_TIMEOUT_MS) {
@@ -952,8 +969,8 @@ export function applyEventTeamMutations(ctx: CS.Log, teams: SM.LiveTeams, event:
 	switch (event.type) {
 		case 'NEW_GAME':
 		case 'RESET': {
-			// A roster-less NEW_GAME (post-split boundary marker) leaves the roster untouched -- the following RESET
-			// reseeds it. RESET, and legacy NEW_GAME-with-state, replace the roster wholesale.
+			// A NEW_GAME's starting roster, and a legacy RESET, replace the roster wholesale. A legacy roster-less
+			// NEW_GAME leaves it untouched for the RESET that followed it.
 			const roster = SE.eventRoster(event)
 			if (!roster) break
 			if (changes) {
@@ -976,9 +993,9 @@ export function applyEventTeamMutations(ctx: CS.Log, teams: SM.LiveTeams, event:
 			const squad: SM.UniqueSquad = event.squad
 			teams.squads.set(squad.uniqueId, squad)
 			recordSquadChange(changes, squad, event.time)
-			// a synthesized event carries no creation-time membership info; the join/promote events reconciled from
-			// the same poll establish it instead
-			if (event.synthesized) break
+			// a synthesized or resync event carries no creation-time membership info; the join/promote events
+			// reconciled from the same poll establish it instead
+			if (event.synthesized || event.resync) break
 			// the squad is tracked even when the creator can't be resolved (they may have already left) -- refusing to
 			// track it would deadlock poll reconciliation on the unknown squad. We just can't establish membership.
 			const creator = teams.players.get(event.squad.creator)
@@ -1268,8 +1285,9 @@ async function processPendingEvent(state: State, pass: Pass, time: number, pendi
 			})
 		}
 
-		// Roster-less boundary marker for a genuinely new match; the roster follows on the first post-boundary poll
-		// (RESET). A same-match reconnect (isNewMatch=false) emits no NEW_GAME -- just the RESET reseed.
+		// A genuinely new match starts from an empty roster, since SLM did not follow the server into it; the first
+		// post-boundary poll connects everyone as resync events. A same-match reconnect emits no NEW_GAME, and its
+		// first poll is confirmed against the roster persisted for the match.
 		if (isNewMatch) {
 			await emit(state, pass, {
 				type: 'NEW_GAME',
@@ -1277,6 +1295,7 @@ async function processPendingEvent(state: State, pass: Pass, time: number, pendi
 				matchId: state.currentMatch.historyEntryId,
 				source: state.isFirstConnection ? 'slm-started' : 'rcon-reconnected',
 				time: pendingEvent.time,
+				state: { players: [], squads: [] },
 			})
 		}
 	}
@@ -1284,9 +1303,6 @@ async function processPendingEvent(state: State, pass: Pass, time: number, pendi
 	if (pendingEvent.type === 'RCON_DISCONNECTED') {
 		if (state.syncState.type !== 'rolling') {
 			state.syncState = { type: 'desynced' }
-		}
-		if (state.currTeams && state.currentMatch !== 'PENDING') {
-			state.staleTeamsFromDisconnect = { matchId: state.currentMatch.historyEntryId, teams: state.currTeams }
 		}
 		state.currTeams = null
 		// team state is gone; any pending forced-team-change attribution can no longer be matched to a poll
@@ -1314,32 +1330,12 @@ async function processPendingEvent(state: State, pass: Pass, time: number, pendi
 		// pre-disconnect response fails rather than arriving late. Using polledAt here would only risk discarding the
 		// first genuine post-connect poll (its request can be issued a hair before boundaryTime) and stalling sync.
 		if (pendingEvent.time < state.syncState.boundaryTime) break outerIf
-		// Snapshot only players already assigned to a team. Requiring every listed player to be teamed would let a
-		// single still-loading/spectating straggler defer sync indefinitely and widen the window in which connects
-		// are dropped. Team-less stragglers are added later by reconcileTeamsUpdate as they get sorted onto a team.
-		// Only defer a poll that has players but none teamed yet (a purely transitional snapshot); an empty server
-		// (no players at all) still syncs.
-		const teamedPlayers = pendingEvent.teams.players.filter((p) => p.teamId != null)
-		if (pendingEvent.teams.players.length > 0 && teamedPlayers.length === 0) break outerIf
-		const stale = state.staleTeamsFromDisconnect
-		state.staleTeamsFromDisconnect = null
-		const prior = stale ? { teams: stale.teams, sameMatch: stale.matchId === state.currentMatch.historyEntryId } : undefined
-		const teams = initUniqueTeams(state, { players: teamedPlayers, squads: pendingEvent.teams.squads }, prior)
-		await backfillRecordedNames(state, teams)
-		state.tagHolds.clear()
-		holdTags(state, teams.players.keys(), pendingEvent.time)
-
-		// The definitive roster always arrives via RESET. For a new match the roster-less NEW_GAME boundary was
-		// already emitted at RCON_CONNECTED; a same-match reconnect emits only this RESET.
-		await emit(state, pass, {
-			type: 'RESET',
-			matchId: state.currentMatch.historyEntryId,
-			// the roster crosses into the event in its array form, which is what the db and the wire carry
-			state: SM.fromLiveTeams(teams),
-			time: pendingEvent.time,
-			source: state.isFirstConnection ? 'slm-started' : 'rcon-reconnected',
-		})
-		state.syncState = { type: 'synced' }
+		if (isTransitionalPoll(pendingEvent)) break outerIf
+		if (!state.syncState.isNewMatch && state.persistedMatchId !== state.currentMatch.historyEntryId) {
+			// the persisted roster belongs to another match, so a replay of this one would disagree with what follows
+			log.error('resyncing match %d against a roster persisted for match %s', state.currentMatch.historyEntryId, state.persistedMatchId)
+		}
+		await resyncRoster(state, pass, pendingEvent, state.isFirstConnection ? 'slm-started' : 'rcon-reconnected')
 	}
 
 	outerIf: if (
@@ -1352,27 +1348,8 @@ async function processPendingEvent(state: State, pass: Pass, time: number, pendi
 		state.syncState.newGameEvent.time < pendingEvent.polledAt &&
 		state.currentMatch !== 'PENDING'
 	) {
-		// See the syncing branch above: snapshot the teamed players, don't stall on team-less stragglers.
-		const teamedPlayers = pendingEvent.teams.players.filter((p) => p.teamId != null)
-		if (pendingEvent.teams.players.length > 0 && teamedPlayers.length === 0) break outerIf
-
-		// the stale pre-roll roster is a different match (never reuse squad ids), but its name-derived player ids carry over
-		const prior = state.currTeams ? { teams: state.currTeams, sameMatch: false } : undefined
-		const teams = initUniqueTeams(state, { players: teamedPlayers, squads: pendingEvent.teams.squads }, prior)
-		await backfillRecordedNames(state, teams)
-		state.tagHolds.clear()
-		holdTags(state, teams.players.keys(), pendingEvent.time)
-		// The roster-less NEW_GAME(server-roll) boundary was emitted when the real-layer NEW_GAME log arrived; this
-		// first post-boundary poll carries the definitive roster as a RESET. The reducer applies it to currTeams.
-		await emit(state, pass, {
-			type: 'RESET',
-			time: pendingEvent.time,
-			matchId: state.currentMatch.historyEntryId,
-			// the roster crosses into the event in its array form, which is what the db and the wire carry
-			state: SM.fromLiveTeams(teams),
-			source: 'server-roll',
-		})
-		state.syncState = { type: 'synced' }
+		if (isTransitionalPoll(pendingEvent)) break outerIf
+		await resyncRoster(state, pass, pendingEvent, 'server-roll')
 	}
 
 	if (pendingEvent.type === 'NEW_GAME') {
@@ -1428,17 +1405,18 @@ async function processPendingEvent(state: State, pass: Pass, time: number, pendi
 				// we don't emit a MAP_SET event here as we've assumd the caller has already handled this logic in onNewGameDuringRoll
 				state.nextLayerId = nextLayerId
 			}
-			// Match resolved: now commit newGameEvent so the next post-boundary poll produces the RESET.
+			// Match resolved: now commit newGameEvent so the next post-boundary poll resyncs the roster.
 			state.syncState = { type: 'rolling', newGameEvent: pendingEvent }
 
-			// Roster-less boundary marker, emitted promptly at the real-layer log. The roster follows on the first
-			// teams poll timestamped after this (see the rolling TEAMS_UPDATE branch), as a RESET.
+			// Emitted promptly at the real-layer log, with the players who stayed connected. The first teams poll
+			// timestamped after this confirms the rest (see the rolling TEAMS_UPDATE branch).
 			await emit(state, pass, {
 				type: 'NEW_GAME',
 				layerId: state.currentMatch.layerId,
 				matchId: state.currentMatch.historyEntryId,
 				source: 'server-roll',
 				time: pendingEvent.time,
+				state: rosterCarriedOver(state.persistedTeams),
 			})
 		}
 	}
@@ -1710,7 +1688,7 @@ async function processPendingEvent(state: State, pass: Pass, time: number, pendi
 
 			// A roster we already hold them in owns the join: this is the log catching up on something a snapshot
 			// took in first, not a second arrival. Happens whenever the log stream is delayed past the poll that
-			// carried them -- most visibly across a roll, where the RESET absorbs everyone who connected during
+			// carried them -- most visibly across a roll, where the resync connects everyone who connected during
 			// the loading screen and the connect line can land after it.
 			const held = state.currTeams.players.get(SM.PlayerIds.getPlayerId(player.ids))
 			if (held) {
@@ -2488,11 +2466,60 @@ function withChangesSincePoll(changes: RosterChanges, currTeams: SM.LiveTeams, e
 	return { players: nextPlayers, squads: nextSquads }
 }
 
-async function reconcileTeamsUpdate(state: State, event: TeamsUpdateEvent, out: SE.Event[]): Promise<void> {
+// A poll with players but none on a team yet is a snapshot of the loading screen, which would resync everyone as
+// team-less. An empty server still resyncs.
+function isTransitionalPoll(event: TeamsUpdateEvent) {
+	return event.teams.players.length > 0 && event.teams.players.every((p) => p.teamId == null)
+}
+
+// The players who stay connected across a roll, as the next match starts with them: the server has yet to put them on
+// a team, in a squad or in a vehicle. Their role stays as it was until a poll reports the new one.
+function rosterCarriedOver(teams: SM.LiveTeams): SM.UniqueTeams {
+	const players: SM.Player[] = []
+	for (const player of teams.players.values()) {
+		const carried: SM.Player = { ...player, teamId: null, squadId: null, isLeader: false }
+		if (carried.isCommander) carried.isCommander = false
+		if (carried.vehicle) carried.vehicle = null
+		players.push(carried)
+	}
+	return { players, squads: [] }
+}
+
+// Confirms the roster against the first teams poll after a match boundary or an RCON reconnect. The roster a replay
+// holds at this point is the starting point, and every difference the poll shows is emitted as a `resync` event, so
+// the match's events stay replayable on their own. ROSTER_SYNCED closes them.
+async function resyncRoster(state: State, pass: Pass, poll: TeamsUpdateEvent, source: SE.RosterSynced['source']) {
+	if (state.currentMatch === 'PENDING') throw new Error('Unexpected missing current match')
+	// roster values are replaced rather than mutated, so copying the maps is enough
+	state.currTeams = { players: new Map(state.persistedTeams.players), squads: new Map(state.persistedTeams.squads) }
+	state.rosterChangesAwaitingPoll = initRosterChanges()
+	state.pollAbsenceStreaks.clear()
+	state.unknownSquadStreaks.clear()
+	state.unassignedPlayers.clear()
+	state.tagHolds.clear()
+	holdTags(state, state.currTeams.players.keys(), poll.time)
+	const events: SE.Event[] = []
+	await reconcileTeamsUpdate(state, poll, events, { resync: true })
+	for (const event of events) {
+		applyEventToState(state, pass.ctx, event)
+		pass.events.push(event)
+	}
+	await emit(state, pass, { type: 'ROSTER_SYNCED', source, matchId: state.currentMatch.historyEntryId, time: poll.time })
+	state.syncState = { type: 'synced' }
+}
+
+async function reconcileTeamsUpdate(
+	state: State,
+	event: TeamsUpdateEvent,
+	out: SE.Event[],
+	opts: { resync?: boolean } = {},
+): Promise<void> {
 	if (!state.currTeams || state.currentMatch === 'PENDING') return
 	const nextTeams = withChangesSincePoll(state.rosterChangesAwaitingPoll, state.currTeams, event)
 	const nextSquads: SM.UniqueSquad[] = []
 	const base = { matchId: state.currentMatch.historyEntryId, time: event.time }
+	// marks the roster changes of a resync (see resyncRoster)
+	const resync = opts.resync ? ({ resync: true } as const) : {}
 	const log = state.log
 
 	const tickets = event.tickets
@@ -2569,6 +2596,7 @@ async function reconcileTeamsUpdate(state: State, event: TeamsUpdateEvent, out: 
 			await emitUnapplied(state, out, {
 				type: 'PLAYER_RECONCILED',
 				player: { ...known, isAdmin: nextPlayer.isAdmin, adminGroups: nextPlayer.adminGroups, role: nextPlayer.role },
+				...resync,
 				...base,
 			})
 			continue
@@ -2586,6 +2614,7 @@ async function reconcileTeamsUpdate(state: State, event: TeamsUpdateEvent, out: 
 				adminGroups: nextPlayer.adminGroups,
 				role: nextPlayer.role,
 			},
+			...resync,
 			...base,
 		})
 	}
@@ -2600,7 +2629,8 @@ async function reconcileTeamsUpdate(state: State, event: TeamsUpdateEvent, out: 
 			continue
 		}
 		const streak = (state.pollAbsenceStreaks.get(playerId) ?? 0) + 1
-		if (streak < POLL_ABSENCE_CULL_THRESHOLD) {
+		// a resync has no earlier poll of this roster to have been dropped
+		if (!opts.resync && streak < POLL_ABSENCE_CULL_THRESHOLD) {
 			state.pollAbsenceStreaks.set(playerId, streak)
 			continue
 		}
@@ -2609,6 +2639,7 @@ async function reconcileTeamsUpdate(state: State, event: TeamsUpdateEvent, out: 
 		await emitUnapplied(state, out, {
 			type: 'PLAYER_DISCONNECTED',
 			player: playerId,
+			...resync,
 			...base,
 		})
 	}
@@ -2616,7 +2647,7 @@ async function reconcileTeamsUpdate(state: State, event: TeamsUpdateEvent, out: 
 	// we want the SQUAD_CREATED event to have always landed before attempting to process teams updates, so an unknown
 	// squad skips the cycle for a few polls to give the log pipeline time to deliver it. If it still hasn't landed
 	// (missed/unparseable/dropped log), the poll is authoritative at that point: synthesize the SQUAD_CREATED from
-	// poll data rather than blocking all team updates until the next RESET.
+	// poll data rather than blocking all team updates until the next resync.
 	const currentUnknownSquadKeys = new Set<string>()
 	let awaitingSquadCreated = false
 	for (const squad of nextTeams.squads) {
@@ -2632,6 +2663,14 @@ async function reconcileTeamsUpdate(state: State, event: TeamsUpdateEvent, out: 
 				...squad,
 				uniqueId: prevSquad.uniqueId,
 			})
+			continue
+		}
+		if (opts.resync) {
+			// a squad that formed while SLM was not watching has no creation log to wait for
+			const uniqueSquad: SM.UniqueSquad = { ...Obj.deepClone(squad), uniqueId: Gen.next(state.counters.squadId) }
+			emittedEvent = true
+			await emitUnapplied(state, out, { type: 'SQUAD_CREATED', squad: uniqueSquad, ...resync, ...base })
+			nextSquads.push(uniqueSquad)
 			continue
 		}
 		const key = `${SM.Squads.printKey(squad)}:${squad.creator}`
@@ -2679,6 +2718,7 @@ async function reconcileTeamsUpdate(state: State, event: TeamsUpdateEvent, out: 
 				type: 'PLAYER_LEFT_SQUAD',
 				player: playerId,
 				uniqueId: currSquad.uniqueId,
+				...resync,
 				...base,
 			})
 		}
@@ -2693,6 +2733,7 @@ async function reconcileTeamsUpdate(state: State, event: TeamsUpdateEvent, out: 
 			await emitUnapplied(state, out, {
 				type: 'SQUAD_DISBANDED',
 				uniqueId: currSquad.uniqueId,
+				...resync,
 				...base,
 			})
 			continue
@@ -2706,6 +2747,7 @@ async function reconcileTeamsUpdate(state: State, event: TeamsUpdateEvent, out: 
 				type: 'SQUAD_DETAILS_CHANGED',
 				uniqueId: currSquad.uniqueId,
 				details,
+				...resync,
 				...base,
 			})
 		}
@@ -2723,6 +2765,7 @@ async function reconcileTeamsUpdate(state: State, event: TeamsUpdateEvent, out: 
 				newTeamId: nextPlayer.teamId,
 				// attributed if an admin forced this change (recorded from the log); undefined for organic switches
 				source: state.forcedTeamChanges.get(playerId)?.source,
+				...resync,
 				...base,
 			})
 			state.forcedTeamChanges.delete(playerId)
@@ -2745,6 +2788,7 @@ async function reconcileTeamsUpdate(state: State, event: TeamsUpdateEvent, out: 
 					type: 'PLAYER_JOINED_SQUAD',
 					uniqueId: squad.uniqueId,
 					player: playerId,
+					...resync,
 					...base,
 				})
 			}
@@ -2759,6 +2803,7 @@ async function reconcileTeamsUpdate(state: State, event: TeamsUpdateEvent, out: 
 					type: 'PLAYER_PROMOTED_TO_LEADER',
 					uniqueId: squad.uniqueId,
 					player: playerId,
+					...resync,
 					...base,
 				})
 			}
@@ -2780,12 +2825,14 @@ async function reconcileTeamsUpdate(state: State, event: TeamsUpdateEvent, out: 
 					player: SM.PlayerIds.getPlayerId(player.ids),
 					details,
 					newUsername,
+					...resync,
 					...base,
 				} satisfies Types.DistributiveOmit<SE.PlayerDetailsChanged, 'id'>)
 			}
 		}
 	}
-	if (emittedEvent) {
+	// a resync is closed by its ROSTER_SYNCED instead
+	if (emittedEvent && !opts.resync) {
 		await emitUnapplied(state, out, {
 			type: 'TEAMS_POLLED_UPDATE',
 			matchId: state.currentMatch.historyEntryId,
@@ -2884,42 +2931,4 @@ function lackingNoTag(players: Iterable<SM.Player>): SM.PlayerId[] {
 function withRecordedName<P extends { ids: SM.Player['ids'] }>(player: P, recorded: RecordedName | undefined): P {
 	const merged = recorded && player.ids.username ? SM.PlayerIds.mergeRecordedName(recorded, player.ids.username) : undefined
 	return merged ? { ...player, ids: { ...player.ids, ...merged } } : player
-}
-
-// Fills the name-derived ids of players whose join log we never saw. Mutates `teams`, which must not be shared yet.
-async function backfillRecordedNames(state: State, teams: SM.LiveTeams) {
-	for (const [id, recorded] of await fetchRecordedNames(state, lackingNoTag(teams.players.values()))) {
-		teams.players.set(id, withRecordedName(teams.players.get(id)!, recorded))
-	}
-}
-
-// `prior` (when available) carries identity across a reseed that RCON polls can't provide: usernameNoTag gathered
-// from join logs, and, for a same-match reseed (RCON blip), squad uniqueIds -- so a reconnect doesn't make every
-// squad look recreated.
-function initUniqueTeams(state: State, teams: SM.Teams, prior?: { teams: SM.LiveTeams; sameMatch: boolean }): SM.LiveTeams {
-	const players = new Map<SM.PlayerId, SM.Player>()
-	for (const player of teams.players) {
-		const id = SM.PlayerIds.getPlayerId(player.ids)
-		const prev = prior?.teams.players.get(id)
-		// RCON does not report the commander, so a same-match reseed keeps the one already known
-		const carried = prior?.sameMatch && prev?.isCommander && prev.teamId === player.teamId ? { ...player, isCommander: true } : player
-		const recorded =
-			prev?.ids.username && prev.ids.usernameNoTag ? { username: prev.ids.username, usernameNoTag: prev.ids.usernameNoTag } : undefined
-		players.set(id, withRecordedName(carried, recorded))
-	}
-	const squads = new Map<number, SM.UniqueSquad>()
-	for (const squad of teams.squads) {
-		let prev: SM.UniqueSquad | undefined
-		if (prior?.sameMatch) {
-			for (const candidate of prior.teams.squads.values()) {
-				if (SM.Squads.idsEqual(candidate, squad) && candidate.creator === squad.creator) {
-					prev = candidate
-					break
-				}
-			}
-		}
-		const uniqueId = prev?.uniqueId ?? Gen.next(state.counters.squadId)
-		squads.set(uniqueId, { ...Obj.deepClone(squad), uniqueId })
-	}
-	return { players, squads }
 }

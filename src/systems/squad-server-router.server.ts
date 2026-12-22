@@ -108,7 +108,9 @@ export const orpcRouter = {
 							},
 						}
 					}
-					const event$ = serverCtx.server.event$.pipe(Rx.filter(([, event]) => ['NEW_GAME', 'MAP_SET', 'RESET'].includes(event.type)))
+					const event$ = serverCtx.server.event$.pipe(
+						Rx.filter(([, event]) => ['NEW_GAME', 'MAP_SET', 'ROSTER_SYNCED'].includes(event.type)),
+					)
 					return Rx.merge(serverCtx.squadRcon.layersStatus.observe(serverCtx), event$).pipe(
 						Rx.startWith(null),
 						Rx.switchMap(() => read()),
@@ -424,7 +426,7 @@ export const orpcRouter = {
 			const ctxRes = await SquadServer.tryCtx(_ctx, input.serverId)
 			if (ctxRes.code !== 'ok') return ctxRes
 			const ctx = ctxRes.ctx
-			const currTeams = SquadServer.getCurrTeams(ctx)
+			const currTeams = SquadServer.getCurrTeams(ctx)?.teams
 			const squad = currTeams && SM.findSquadForPlayer(currTeams.squads, { squadId: input.squadId, teamId: input.teamId })
 			const reasonRes = SquadServerActions.resolveReasonInput('disband-squad', input, squad ? { squadName: squad.squadName } : undefined)
 			if (reasonRes.code !== 'ok') return reasonRes

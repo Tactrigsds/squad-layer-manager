@@ -27,16 +27,18 @@ export function lastActive(ctx: SQS.Ctx, playerId: SM.PlayerId): number | undefi
 	return ctx.server.activity.lastActive.get(playerId)
 }
 
-/** Whether a player on the server counts as idle at `now`. False when they are not on it. */
+/** Whether a player on the server counts as idle at `now`. False when they are not on it, or the roster is not settled. */
 export function isIdle(ctx: SQS.Ctx, playerId: SM.PlayerId, thresholdMs = idleThresholdMs(), now = Date.now()): boolean {
-	const player = SquadServer.getCurrTeams(ctx)?.players.get(playerId)
+	const curr = SquadServer.getCurrTeams(ctx)
+	const player = curr?.settled ? curr.teams.players.get(playerId) : undefined
 	return !!player && Activity.isIdle(player, lastActive(ctx, playerId), now, thresholdMs)
 }
 
-/** Every idle player on the server at `now`, longest idle first. */
+/** Every idle player on the server at `now`, longest idle first. Empty while the roster is not settled. */
 export function idlePlayers(ctx: SQS.Ctx, thresholdMs = idleThresholdMs(), now = Date.now()): IdlePlayer[] {
-	const roster = SquadServer.getCurrTeams(ctx)?.players
-	if (!roster) return []
+	const curr = SquadServer.getCurrTeams(ctx)
+	if (!curr?.settled) return []
+	const roster = curr.teams.players
 	const out: IdlePlayer[] = []
 	for (const [id, player] of roster) {
 		const since = lastActive(ctx, id)

@@ -67,8 +67,9 @@ function rosterApplied(state: PendingEvents.State, teams: { players: SM.Player[]
 	if (state.teamsPolledThrough === null || state.teamsPolledThrough < teams.polledAt) return false
 	return teams.players.every((player) => {
 		const id = SM.PlayerIds.getPlayerId(player.ids)
-		if (player.teamId === null) return state.unassignedPlayers.has(id)
 		const held = state.currTeams?.players.get(id)
+		// a player who joined with no team waits outside the roster, but one carried over a roll waits on it
+		if (player.teamId === null && !held) return state.unassignedPlayers.has(id)
 		return held !== undefined && held.teamId === player.teamId && held.squadId === player.squadId
 	})
 }

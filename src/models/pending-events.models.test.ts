@@ -137,6 +137,7 @@ function reseedRosters(state: PendingEvents.State) {
 	state.persistedTeams = SM.toLiveTeams(teams)
 	for (const player of teams.players) state.persistedRecentPlayerIds.add(SM.PlayerIds.getPlayerId(player.ids))
 	const matchId = state.currentMatch === 'PENDING' ? 0 : state.currentMatch.historyEntryId
+	state.persistedMatchId = matchId
 	CHAT.interpolateEvent(replayOf.get(state)!, { type: 'RESET', id: -1, time: 0, matchId, source: 'slm-started', state: teams })
 }
 
@@ -230,16 +231,15 @@ async function syncUp(state: PendingEvents.State, opts: { layerId?: L.LayerId; t
 
 describe('PendingEvents', () => {
 	describe('sync flow', () => {
-		it('first connection: yields RCON_CONNECTED, MAP_SET, roster-less NEW_GAME, then RESET with source=slm-started', async () => {
+		it('first connection: yields RCON_CONNECTED, MAP_SET, an empty NEW_GAME, then ROSTER_SYNCED with source=slm-started', async () => {
 			const { state } = makeState()
 			const events = await syncUp(state)
 			expect(events).toHaveLength(4)
 			expect(events[0]).toMatchObject({ type: 'RCON_CONNECTED' })
 			expect(events[1]).toMatchObject({ type: 'MAP_SET' })
-			// NEW_GAME is now a roster-less boundary marker; the roster arrives on the following RESET
-			expect(events[2]).toMatchObject({ type: 'NEW_GAME', source: 'slm-started' })
-			expect((events[2] as SE.NewGame).state).toBeUndefined()
-			expect(events[3]).toMatchObject({ type: 'RESET', source: 'slm-started' })
+			expect(events[2]).toMatchObject({ type: 'NEW_GAME', source: 'slm-started', state: { players: [], squads: [] } })
+			expect(events[3]).toMatchObject({ type: 'ROSTER_SYNCED', source: 'slm-started' })
+			expect(state.syncState.type).toBe('synced')
 		})
 
 		it('second connection: NEW_GAME has source=rcon-reconnected', async () => {
@@ -251,31 +251,46 @@ describe('PendingEvents', () => {
 			expect(events.find((e) => e.type === 'NEW_GAME')).toMatchObject({ source: 'rcon-reconnected' })
 		})
 
-		it('same-match reconnect: yields RESET instead of NEW_GAME', async () => {
+		it('startup into a stored match: confirms the stored roster, emitting only the differences', async () => {
 			const { state } = makeState({ isNewMatch: false })
-			const events = await syncUp(state)
-			expect(events.find((e) => e.type === 'RESET')).toBeDefined()
+			const p1 = makePlayer('eos-001', 1)
+			const p2 = makePlayer('eos-002', 2)
+			const stored: SE.Event[] = [
+				{ type: 'NEW_GAME', id: 1, time: 0, matchId: 1, source: 'server-roll', layerId: LAYER_A, state: { players: [], squads: [] } },
+				{ type: 'PLAYER_CONNECTED', id: 2, time: 1, matchId: 1, player: p1 },
+				{ type: 'PLAYER_CONNECTED', id: 3, time: 2, matchId: 1, player: makePlayer('eos-003', 1) },
+			]
+			PendingEvents.seedPersisted(state, stored)
+			for (const event of stored) CHAT.interpolateEvent(replayOf.get(state)!, event)
+
+			const events = await syncUp(state, { teams: makeTeams([p1, p2]) })
 			expect(events.find((e) => e.type === 'NEW_GAME')).toBeUndefined()
+			const roster = events.filter((e) => e.type !== 'RCON_CONNECTED' && e.type !== 'MAP_SET')
+			expect(roster).toEqual([
+				expect.objectContaining({ type: 'PLAYER_CONNECTED', resync: true, player: expect.objectContaining({ ids: p2.ids }) }),
+				expect.objectContaining({ type: 'PLAYER_DISCONNECTED', resync: true, player: 'eos-003' }),
+				expect.objectContaining({ type: 'ROSTER_SYNCED', source: 'slm-started' }),
+			])
+			expect([...state.currTeams!.players.keys()].sort()).toEqual(['eos-001', 'eos-002'])
 		})
 
-		it('RESET carries the teams state from TEAMS_UPDATE (NEW_GAME is roster-less)', async () => {
+		it('connects every polled player as a resync event when the match is new', async () => {
 			const { state } = makeState()
 			const p1 = makePlayer('eos-001', 1)
 			const events = await syncUp(state, { teams: makeTeams([p1]) })
-			expect((events.find((e) => e.type === 'NEW_GAME') as SE.NewGame).state).toBeUndefined()
-			const reset = events.find((e) => e.type === 'RESET') as SE.Reset
-			expect(reset.state.players).toHaveLength(1)
-			expect([...reset.state.players.values()][0]).toMatchObject({ ids: { eos: 'eos-001' } })
+			const connected = events.filter((e) => e.type === 'PLAYER_CONNECTED')
+			expect(connected).toEqual([expect.objectContaining({ resync: true, player: expect.objectContaining({ ids: p1.ids }) })])
+			expect(events.at(-1)).toMatchObject({ type: 'ROSTER_SYNCED' })
 		})
 
-		it('RESET backfills usernameNoTag from a join log recorded earlier', async () => {
+		it('resync connects carry the usernameNoTag of a join log recorded earlier', async () => {
 			const { state } = makeState()
 			const fetchRecordedNames = vi.fn().mockResolvedValue(new Map([['eos-001', { username: 'eos-001', usernameNoTag: 'One' }]]))
 			state.hooks.fetchRecordedNames = fetchRecordedNames
 			const events = await syncUp(state, { teams: makeTeams([makePlayer('eos-001', 1)]) })
 			expect(fetchRecordedNames).toHaveBeenCalledWith(['eos-001'])
-			const reset = events.find((e) => e.type === 'RESET') as SE.Reset
-			expect(reset.state.players[0].ids.usernameNoTag).toBe('One')
+			const connected = events.find((e) => e.type === 'PLAYER_CONNECTED') as SE.PlayerConnected
+			expect(connected.player.ids.usernameNoTag).toBe('One')
 			expect(state.currTeams!.players.get('eos-001')!.ids.usernameNoTag).toBe('One')
 		})
 
@@ -386,7 +401,7 @@ describe('PendingEvents', () => {
 			expect(state.syncState.type).toBe('rolling')
 			expect(state.currTeams?.players).toHaveLength(2)
 
-			// 3. Actual layer loads — non-TransitionMap NEW_GAME emits the roster-less boundary marker immediately
+			// 3. Actual layer loads — NEW_GAME carries over the connected players, with no team or squad
 			PendingEvents.onLogEvent(state, {
 				type: 'NEW_GAME',
 				time: 400,
@@ -398,26 +413,31 @@ describe('PendingEvents', () => {
 			const batch3 = await collect(state)
 			expect(batch3).toHaveLength(1)
 			expect(batch3[0]).toMatchObject({ type: 'NEW_GAME', source: 'server-roll' })
-			expect((batch3[0] as SE.NewGame).state).toBeUndefined()
+			const baseline = (batch3[0] as SE.NewGame).state!
+			expect(baseline.squads).toEqual([])
+			expect(baseline.players.map((p) => [p.ids.eos, p.teamId, p.squadId, p.isLeader])).toEqual([
+				['eos-001', null, null, false],
+				['eos-002', null, null, false],
+			])
 			expect(state.syncState).toMatchObject({ type: 'rolling', newGameEvent: expect.objectContaining({ type: 'NEW_GAME' }) })
 
-			// 4. TEAMS_UPDATE arrives — carries the definitive roster as a RESET(server-roll)
-			const newPlayers = [makePlayer('eos-new', 1)]
-			PendingEvents.onTeamsPolled(state, makeTeams(newPlayers), 401)
+			// 4. The first poll after the roll is confirmed against that baseline as resync events
+			PendingEvents.onTeamsPolled(state, makeTeams([makePlayer('eos-001', 2), makePlayer('eos-new', 1)]), 401)
 			PendingEvents.onLogEvent(state, makeUnknownLogEvent(402))
 			const batch4 = await collect(state)
 
-			expect(batch4).toHaveLength(1)
-			const reset = batch4[0] as SE.Reset
-			expect(reset).toMatchObject({ type: 'RESET', source: 'server-roll' })
-			expect(reset.state.players).toHaveLength(1)
-			expect([...reset.state.players.values()][0]).toMatchObject({ ids: { eos: 'eos-new' } })
+			expect(batch4).toEqual([
+				expect.objectContaining({ type: 'PLAYER_CONNECTED', resync: true, player: expect.objectContaining({ teamId: 1 }) }),
+				expect.objectContaining({ type: 'PLAYER_DISCONNECTED', resync: true, player: 'eos-002' }),
+				expect.objectContaining({ type: 'PLAYER_CHANGED_TEAM', resync: true, player: 'eos-001', newTeamId: 2 }),
+				expect.objectContaining({ type: 'ROSTER_SYNCED', source: 'server-roll' }),
+			])
 			expect(state.syncState.type).toBe('synced')
 		})
 
 		// A ListPlayers response can be in flight across the (near-instant, in tests) roll: it still reflects the
 		// pre-roll roster yet is RECEIVED after the destination NEW_GAME. Gating roll completion on receive time
-		// would let that stale snapshot become the RESET, and the next genuine poll -- showing the automatic
+		// would let that stale snapshot complete the resync, and the next genuine poll -- showing the automatic
 		// side-swap -- would then surface as an organic PLAYER_CHANGED_TEAM. Gating on polledAt (issue time) rejects it.
 		it('a poll in flight across the roll (received after the boundary but issued before it) does not complete the roll', async () => {
 			const { state } = makeState({ layerId: LAYER_A })
@@ -448,27 +468,59 @@ describe('PendingEvents', () => {
 			PendingEvents.onTeamsPolled(state, makeTeams([makePlayer('eos-001', 1)]), 410, 350)
 			PendingEvents.onLogEvent(state, makeUnknownLogEvent(411))
 			const staleBatch = await collect(state)
-			expect(staleBatch.some((e) => e.type === 'RESET')).toBe(false)
+			expect(staleBatch).toEqual([])
 			expect(state.syncState.type).toBe('rolling')
 
 			// the genuine first post-roll poll: issued after the boundary, carrying the swapped roster (team 2)
 			PendingEvents.onTeamsPolled(state, makeTeams([makePlayer('eos-001', 2)]), 500, 450)
 			PendingEvents.onLogEvent(state, makeUnknownLogEvent(501))
 			const rollBatch = await collect(state)
-			const reset = rollBatch.find((e) => e.type === 'RESET') as SE.Reset
-			expect(reset).toMatchObject({ source: 'server-roll' })
-			expect(reset.state.players.map((p) => ({ eos: p.ids.eos, teamId: p.teamId }))).toEqual([{ eos: 'eos-001', teamId: 2 }])
+			expect(rollBatch).toEqual([
+				expect.objectContaining({ type: 'PLAYER_CHANGED_TEAM', resync: true, player: 'eos-001', newTeamId: 2 }),
+				expect.objectContaining({ type: 'ROSTER_SYNCED', source: 'server-roll' }),
+			])
 			expect(state.syncState.type).toBe('synced')
-
-			// the automatic side-swap arrived via the wholesale RESET, never as an individual team change
-			expect([...staleBatch, ...rollBatch].some((e) => e.type === 'PLAYER_CHANGED_TEAM')).toBe(false)
 		})
 
-		// End-to-end for B + C + A: a player still loading (team-less) during the roll is excluded from the
-		// snapshot, but is recovered by reconcile as soon as a later poll shows them teamed.
-		it('a player team-less during the roll is excluded from the snapshot then recovered once teamed', async () => {
+		it('a squad formed during the roll is resynced with its members and leader', async () => {
 			const { state } = makeState({ layerId: LAYER_A })
-			await syncUp(state, { layerId: LAYER_A, teams: makeTeams([makePlayer('eos-001', 1)]) })
+			await syncUp(state, { layerId: LAYER_A, teams: makeTeams([makePlayer('eos-001', 1), makePlayer('eos-002', 1)]) })
+			state.nextLayerId = LAYER_A
+			for (const [time, layerClassname] of [
+				[300, 'TransitionMap'],
+				[400, LAYER_A_CLASSNAME],
+			] as const) {
+				PendingEvents.onLogEvent(state, { type: 'NEW_GAME', time, chainID: 0, raw: '', mapClassname: 'Gorodok', layerClassname })
+				await collect(state)
+			}
+
+			const squad: SM.Squad = { squadId: 1, teamId: 2, creator: 'eos-001', squadName: 'Squad 1', locked: false }
+			const players = [makePlayer('eos-001', 2, { squadId: 1, isLeader: true }), makePlayer('eos-002', 2, { squadId: 1 })]
+			PendingEvents.onTeamsPolled(state, makeTeams(players, [squad]), 401)
+			PendingEvents.onLogEvent(state, makeUnknownLogEvent(402))
+			const batch = await collect(state)
+
+			expect(batch.every((e) => e.type === 'ROSTER_SYNCED' || ('resync' in e && e.resync))).toBe(true)
+			expect(batch.map((e) => e.type).sort()).toEqual(
+				[
+					'PLAYER_CHANGED_TEAM',
+					'PLAYER_CHANGED_TEAM',
+					'PLAYER_JOINED_SQUAD',
+					'PLAYER_JOINED_SQUAD',
+					'PLAYER_PROMOTED_TO_LEADER',
+					'ROSTER_SYNCED',
+					'SQUAD_CREATED',
+				].sort(),
+			)
+			const uniqueId = (batch.find((e) => e.type === 'SQUAD_CREATED') as SE.SquadCreated).squad.uniqueId
+			expect(state.currTeams!.players.get('eos-001')).toMatchObject({ teamId: 2, squadId: 1, isLeader: true })
+			expect(state.currTeams!.players.get('eos-002')).toMatchObject({ teamId: 2, squadId: 1, isLeader: false })
+			expect([...state.currTeams!.squads.keys()]).toEqual([uniqueId])
+		})
+
+		it('a player still loading after the roll stays on the roster with no team until a poll places them', async () => {
+			const { state } = makeState({ layerId: LAYER_A })
+			await syncUp(state, { layerId: LAYER_A, teams: makeTeams([makePlayer('eos-001', 1), makePlayer('eos-straggler', 1)]) })
 			state.nextLayerId = LAYER_A
 
 			PendingEvents.onLogEvent(state, {
@@ -494,22 +546,19 @@ describe('PendingEvents', () => {
 			PendingEvents.onTeamsPolled(state, makeTeams([makePlayer('eos-001', 1), makePlayer('eos-straggler', 1, { teamId: null })]), 401)
 			PendingEvents.onLogEvent(state, makeUnknownLogEvent(402))
 			const rollBatch = await collect(state)
-			const reset = rollBatch.find((e) => e.type === 'RESET') as SE.Reset
-			expect(reset).toMatchObject({ source: 'server-roll' })
-			expect(reset.state.players.map((p) => p.ids.eos)).toEqual(['eos-001']) // straggler excluded from snapshot
+			expect(rollBatch.map((e) => e.type)).toEqual(['PLAYER_CHANGED_TEAM', 'ROSTER_SYNCED'])
 			expect(state.syncState.type).toBe('synced')
-			expect(state.currTeams!.players.has('eos-straggler')).toBe(false)
+			expect(state.currTeams!.players.get('eos-straggler')?.teamId).toBeNull()
 
-			// next poll: straggler now teamed -> reconcile ADD recovers them (as PLAYER_RECONCILED, not a fresh connect)
 			PendingEvents.onTeamsPolled(state, makeTeams([makePlayer('eos-001', 1), makePlayer('eos-straggler', 2)]), 500)
 			PendingEvents.onLogEvent(state, makeUnknownLogEvent(501))
 			const batch2 = await collect(state)
-			expect(batch2.some((e) => e.type === 'PLAYER_RECONCILED')).toBe(true)
-			expect(batch2.some((e) => e.type === 'PLAYER_CONNECTED')).toBe(false)
+			expect(batch2).toContainEqual(expect.objectContaining({ type: 'PLAYER_CHANGED_TEAM', player: 'eos-straggler', newTeamId: 2 }))
+			expect(batch2.some((e) => e.type === 'PLAYER_CONNECTED' || e.type === 'PLAYER_RECONCILED')).toBe(false)
 			expect(state.currTeams!.players.get('eos-straggler')?.teamId).toBe(2)
 		})
 
-		it('names a player who chats still team-less after a roll, as a replay of the new match alone needs', async () => {
+		it('a replay of the new match alone knows a carried-over player who chats before they have a team', async () => {
 			const { state } = makeState({ layerId: LAYER_A })
 			await syncUp(state, { layerId: LAYER_A, teams: makeTeams([makePlayer('eos-001', 1), makePlayer('eos-straggler', 2)]) })
 			state.nextLayerId = LAYER_A
@@ -529,7 +578,8 @@ describe('PendingEvents', () => {
 			PendingEvents.onLogEvent(state, makeUnknownLogEvent(420))
 			persisted.push(...(await collect(state)))
 
-			expect(persisted.find((e) => e.type === 'CHAT_MESSAGE')).toMatchObject({ seen: { ids: { eos: 'eos-straggler' } } })
+			// the NEW_GAME's baseline names them, so the chat needs no `seen`
+			expect(persisted.find((e) => e.type === 'CHAT_MESSAGE')).not.toHaveProperty('seen')
 			const newMatch = persisted.slice(persisted.findIndex((e) => e.type === 'NEW_GAME' && e.source === 'server-roll'))
 			const replay = CHAT.getInitialInterpolatedState()
 			const noops = newMatch.map((e) => CHAT.interpolateEvent(replay, e)).filter((e) => e.type === 'NOOP' && e.cause === 'inconsistent')
@@ -542,16 +592,16 @@ describe('PendingEvents', () => {
 			PendingEvents.onLogEvent(state, makeUnknownLogEvent(101))
 			PendingEvents.onTeamsPolled(state, makeTeams([makePlayer('eos-001', 1, { teamId: null })]), 100)
 			const batch = await collect(state)
-			// the roster-less NEW_GAME boundary is emitted at connect, but the roster (RESET) is deferred
+			// the NEW_GAME is emitted at connect, but the resync waits
 			expect(batch.some((e) => e.type === 'NEW_GAME')).toBe(true)
-			expect(batch.some((e) => e.type === 'RESET')).toBe(false)
+			expect(batch.some((e) => e.type === 'ROSTER_SYNCED')).toBe(false)
 			expect(state.syncState.type).toBe('syncing')
 
-			// once a player is teamed, sync completes with the RESET
+			// once a player is teamed, the resync completes
 			PendingEvents.onTeamsPolled(state, makeTeams([makePlayer('eos-001', 1)]), 200)
 			PendingEvents.onLogEvent(state, makeUnknownLogEvent(201))
 			const batch2 = await collect(state)
-			expect(batch2.some((e) => e.type === 'RESET')).toBe(true)
+			expect(batch2.some((e) => e.type === 'ROSTER_SYNCED')).toBe(true)
 			expect(state.syncState.type).toBe('synced')
 		})
 	})
@@ -573,11 +623,11 @@ describe('PendingEvents', () => {
 			await collect(state)
 
 			expect(state.syncState.type).toBe('rolling')
-			// B: the roster is kept (stale) rather than nulled; the post-roll NEW_GAME snapshot replaces it.
+			// the roster is kept (stale) rather than nulled; the post-roll NEW_GAME replaces it
 			expect(state.currTeams?.players).toHaveLength(1)
 		})
 
-		it('non-TransitionMap NEW_GAME yields a roster-less NEW_GAME(server-roll) then a RESET carrying the roster', async () => {
+		it('non-TransitionMap NEW_GAME yields NEW_GAME(server-roll), then the poll resyncs the roster', async () => {
 			const { state } = makeState({ layerId: LAYER_A })
 			await syncUp(state, { layerId: LAYER_A })
 
@@ -606,14 +656,11 @@ describe('PendingEvents', () => {
 			PendingEvents.onLogEvent(state, makeUnknownLogEvent(500))
 			const events = await collect(state)
 
-			const newGame = events.find((e) => e.type === 'NEW_GAME') as SE.NewGame | undefined
-			expect(newGame).toBeDefined()
-			expect(newGame!.source).toBe('server-roll')
-			expect(newGame!.state).toBeUndefined()
-			const reset = events.find((e) => e.type === 'RESET') as SE.Reset | undefined
-			expect(reset).toBeDefined()
-			expect(reset!.source).toBe('server-roll')
-			expect(reset!.state.players).toHaveLength(1)
+			expect(events).toEqual([
+				expect.objectContaining({ type: 'NEW_GAME', source: 'server-roll', state: { players: [], squads: [] } }),
+				expect.objectContaining({ type: 'PLAYER_CONNECTED', resync: true }),
+				expect.objectContaining({ type: 'ROSTER_SYNCED', source: 'server-roll' }),
+			])
 		})
 	})
 
@@ -1450,8 +1497,8 @@ describe('PendingEvents', () => {
 			const { state } = makeState()
 			state.hooks.fetchRecordedNames = vi.fn().mockResolvedValue(new Map([['eos-001', tagged]]))
 			const events = await syncUp(state, { teams: makeTeams([makePlayer('eos-001', 1, { ids: { eos: 'eos-001', username: 'grey' } })]) })
-			const reset = events.find((e) => e.type === 'RESET') as SE.Reset
-			expect(reset.state.players[0].ids).toMatchObject(tagged)
+			const connected = events.find((e) => e.type === 'PLAYER_CONNECTED') as SE.PlayerConnected
+			expect(connected.player.ids).toMatchObject(tagged)
 
 			expect(await poll(state, 10_000, 'grey')).toEqual([])
 			expect(state.currTeams!.players.get('eos-001')!.ids.username).toBe('[TT] grey')
@@ -1574,48 +1621,45 @@ describe('PendingEvents', () => {
 		})
 	})
 
-	describe('reconnect roster reseed', () => {
+	describe('reconnect roster resync', () => {
 		const rosterTeams = () =>
 			makeTeams(
 				[makePlayer('eos-001', 1, { squadId: 1, isLeader: true })],
 				[{ squadId: 1, teamId: 1, creator: 'eos-001', squadName: 'Alpha', locked: false }],
 			)
 
-		it('preserves squad uniqueIds when the reconnect resolves to the same match', async () => {
-			const { state } = makeState({ isNewMatch: false })
-			const events1 = await syncUp(state, { teams: rosterTeams() })
-			const reset1 = events1.find((e) => e.type === 'RESET') as SE.Reset
-			const originalUniqueId = [...reset1.state.squads.values()][0].uniqueId
-
+		async function reconnect(state: PendingEvents.State) {
 			PendingEvents.onRconDisconnected(state, 300)
 			await collect(state)
-
 			PendingEvents.onRconConnected(state, 400, LAYER_A, LAYER_A)
 			PendingEvents.onTeamsPolled(state, rosterTeams(), 410)
 			PendingEvents.onLogEvent(state, makeUnknownLogEvent(411))
-			const events2 = await collect(state)
-			const reset2 = events2.find((e) => e.type === 'RESET') as SE.Reset
-			expect([...reset2.state.squads.values()][0].uniqueId).toBe(originalUniqueId)
+			return collect(state)
+		}
+
+		it('keeps the squads of a same-match reconnect, emitting nothing for an unchanged roster', async () => {
+			const { state, hooks } = makeState()
+			const events1 = await syncUp(state, { teams: rosterTeams() })
+			const created = events1.find((e) => e.type === 'SQUAD_CREATED') as SE.SquadCreated
+			expect(created).toMatchObject({ resync: true })
+
+			vi.mocked(hooks.onNewGameDuringSync).mockResolvedValue({ match: makeMatchDetails(1, LAYER_A), isNewMatch: false })
+			const events2 = await reconnect(state)
+			expect(events2.map((e) => e.type)).toEqual(['RCON_CONNECTED', 'ROSTER_SYNCED'])
+			expect(events2.at(-1)).toMatchObject({ source: 'rcon-reconnected' })
+			expect([...state.currTeams!.squads.keys()]).toEqual([created.squad.uniqueId])
 		})
 
 		it('mints fresh uniqueIds when the reconnect resolves to a different match', async () => {
-			const { state, hooks } = makeState({ isNewMatch: false })
+			const { state, hooks } = makeState()
 			const events1 = await syncUp(state, { teams: rosterTeams() })
-			const reset1 = events1.find((e) => e.type === 'RESET') as SE.Reset
-			const originalUniqueId = [...reset1.state.squads.values()][0].uniqueId
+			const original = events1.find((e) => e.type === 'SQUAD_CREATED') as SE.SquadCreated
 
-			PendingEvents.onRconDisconnected(state, 300)
-			await collect(state)
-			;(hooks.onNewGameDuringSync as ReturnType<typeof vi.fn>).mockResolvedValue({
-				match: makeMatchDetails(99, LAYER_A),
-				isNewMatch: true,
-			})
-			PendingEvents.onRconConnected(state, 400, LAYER_A, LAYER_A)
-			PendingEvents.onTeamsPolled(state, rosterTeams(), 410)
-			PendingEvents.onLogEvent(state, makeUnknownLogEvent(411))
-			const events2 = await collect(state)
-			const reset2 = events2.find((e) => e.type === 'RESET') as SE.Reset
-			expect([...reset2.state.squads.values()][0].uniqueId).not.toBe(originalUniqueId)
+			vi.mocked(hooks.onNewGameDuringSync).mockResolvedValue({ match: makeMatchDetails(99, LAYER_A), isNewMatch: true })
+			const events2 = await reconnect(state)
+			const created = events2.find((e) => e.type === 'SQUAD_CREATED') as SE.SquadCreated
+			expect(created).toMatchObject({ resync: true, matchId: 99 })
+			expect(created.squad.uniqueId).not.toBe(original.squad.uniqueId)
 		})
 	})
 

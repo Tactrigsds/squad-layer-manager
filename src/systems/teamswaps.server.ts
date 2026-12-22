@@ -133,10 +133,12 @@ export function initContext(ctx: SQS.Ctx & C.Db & C.ManagedServerCleanup) {
 					// watchExecution's first check. it only ever completes -- a player who hasn't swapped yet may still be
 					// about to (or may be about to be re-fired at), so failing the execution is watchExecution's call alone.
 					function tryEndSwapping() {
-						const players = SquadServer.getCurrTeams(ctx)?.players
+						const curr = SquadServer.getCurrTeams(ctx)
 						const state = getState(ctx)
 						const executedAt = ctx.teamswaps.teamswapExecutedAt
-						if (!players || !state.swapping || executedAt === null) return
+						// an unsettled roster can show a swapped player on no team, which reads as done
+						if (!curr?.settled || !state.swapping || executedAt === null) return
+						const players = curr.teams.players
 						// buffer event time to deal with potential latency
 						if (executedAt >= e.time) return
 
@@ -164,34 +166,38 @@ export function initContext(ctx: SQS.Ctx & C.Db & C.ManagedServerCleanup) {
 							playerId: SM.PlayerIds.getPlayerId(e.player.ids),
 							team,
 						})
-					} else if (e.type === 'NEW_GAME' || e.type === 'RESET') {
-						// A roster-less NEW_GAME is just the match-boundary marker; the roster (and thus reset-players)
-						// arrives on the following RESET. Only act on the roster-bearing event.
-						const roster = SE.eventRoster(e)
-						if (roster) {
+					} else if (e.type === 'NEW_GAME') {
+						// a roll carries players over with no team, and the resync that follows places them
+						const players = new Map<string, MH.NormedTeamId>()
+						for (const p of SE.eventRoster(e)?.players ?? []) {
+							if (p.teamId == null) continue
+							players.set(SM.PlayerIds.getPlayerId(p.ids), MH.getNormedTeamId(p.teamId, match.ordinal))
+						}
+						ops.push({
+							opId: TSW.createOpId(),
+							code: 'reset-players',
+							players,
+						})
+					} else if (e.type === 'ROSTER_SYNCED') {
+						tryEndSwapping()
+						restoreSavedBlock: if (!ctx.teamswaps.haveReadSavedSwapsFromDb) {
+							ctx.teamswaps.haveReadSavedSwapsFromDb = true
+							// after a restart, resync events name only the players who changed while SLM was down
 							const players = new Map<string, MH.NormedTeamId>()
-							for (const p of roster.players) {
-								if (p.teamId == null) throw new Error(`Player ${SM.PlayerIds.getPlayerId(p.ids)} has no teamId`)
+							for (const p of SquadServer.getCurrTeams(ctx)?.teams.players.values() ?? []) {
+								if (p.teamId == null) continue
 								players.set(SM.PlayerIds.getPlayerId(p.ids), MH.getNormedTeamId(p.teamId, match.ordinal))
 							}
-							ops.push({
-								opId: TSW.createOpId(),
-								code: 'reset-players',
-								players,
-							})
-							tryEndSwapping()
-							restoreSavedBlock: if (!ctx.teamswaps.haveReadSavedSwapsFromDb) {
-								ctx.teamswaps.haveReadSavedSwapsFromDb = true
-								const serverState = SquadServer.getServerState(ctx)
-								if (!serverState.teamswaps) break restoreSavedBlock
-								const { matchHistoryEntryId, swaps } = serverState.teamswaps
-								if (matchHistoryEntryId === match.historyEntryId) {
-									ops.push({
-										opId: TSW.createOpId(),
-										code: 'init-saved-teamswaps',
-										swaps,
-									})
-								}
+							ops.push({ opId: TSW.createOpId(), code: 'reset-players', players })
+							const serverState = SquadServer.getServerState(ctx)
+							if (!serverState.teamswaps) break restoreSavedBlock
+							const { matchHistoryEntryId, swaps } = serverState.teamswaps
+							if (matchHistoryEntryId === match.historyEntryId) {
+								ops.push({
+									opId: TSW.createOpId(),
+									code: 'init-saved-teamswaps',
+									swaps,
+								})
 							}
 						}
 					} else if (e.type === 'PLAYER_CHANGED_TEAM') {
@@ -352,14 +358,14 @@ const ROLL_ROSTER_POLL_MS = 2_000
 
 // A roll travels every player at once, and the server places them on their new teams over the next few seconds. A
 // player with no team yet can't be swapped (the execution skips them), so the queue has to wait for them rather
-// than fire into the gap. Two things are needed to see out of it: the new match's roster event, which is what
+// than fire into the gap. Two things are needed to see out of it: the new match's ROSTER_SYNCED, which is what
 // establishes that the app is looking at the match the swaps are for, and then a live rcon read -- the roster the
-// app carries is a poll behind by construction, since the boundary snapshot holds only the players already sorted.
+// app carries is a poll behind by construction, since the first poll after a roll holds only the players already sorted.
 async function waitForQueuedPlayers(ctx: TSW.Ctx & SQS.Ctx & SR.Ctx.Rcon & CS.AbortSignal, matchId: number) {
 	const deadline = Date.now() + ROLL_ROSTER_TIMEOUT_MS
 	await Rx.firstValueFrom(
 		ctx.server.event$.pipe(
-			Rx.filter(([, e]) => e.matchId === matchId && !!SE.eventRoster(e)),
+			Rx.filter(([, e]) => e.matchId === matchId && e.type === 'ROSTER_SYNCED'),
 			Rx.timeout(ROLL_ROSTER_TIMEOUT_MS),
 			Rx.catchError(() => Rx.of(null)),
 			Rx.Ext.withAbortSignal(ctx.signal),
@@ -793,7 +799,7 @@ const dispatchOp = Instr.spanOp(
 							const current = L.toLayer(currentMatch.layerId)
 							const layer =
 								current.Faction_1 && current.Faction_2 ? { Faction_1: current.Faction_1, Faction_2: current.Faction_2 } : null
-							const currPlayers = [...(SquadServer.getCurrTeams(ctx)?.players.values() ?? [])]
+							const currPlayers = [...(SquadServer.getCurrTeams(ctx)?.teams.players.values() ?? [])]
 							const groups = (playerIds: SM.PlayerId[], swaps: TSW.TeamswapCollection) =>
 								buildSwapGroups(playerIds, swaps, currPlayers, layer, currentMatch.ordinal)
 							// the players this save changed are named; the queue it left behind is only counted, so a long

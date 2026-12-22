@@ -831,7 +831,7 @@ export function compileEventCond(node: HQ.Node, art: ResolvedArtifacts, t: Event
 
 // "an event this player is named in", optionally only where they are named as one end of a kill. Per-event,
 // not per-row: an event's rows differ by player, so the condition has to hold for the event as a whole. Being on
-// the roster a RESET restates is not being named in it, or every player's history would hold every RESET.
+// the roster a NEW_GAME or RESET states is not being named in it, or every player's history would hold every one.
 function eventPlayerCond(t: EventTable, comp: F.CompNode, playerIds: string[], assocType?: HQ.PlayerRole): E.SQL {
 	const assoc = playerAssocCond(assocType)
 	const cond =

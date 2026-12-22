@@ -816,6 +816,15 @@ polls, ordering them into a single event stream while mutating the live roster. 
 attribution: an action arms an expectation before issuing the RCON command, so the resulting event can be stamped with
 its cause. It is pure (`init` + `on*` transitions) and the most heavily tested module in the codebase.
 
+Every roster change is a named event, and a match's events replay to its roster with nothing from outside the match.
+A `NEW_GAME` carries the roster the match starts with: after a roll, the players who stayed connected, with no team
+or squad; after a lost connection, nobody. While rolling or syncing, pending events drops roster changes, so the
+first teams poll after the boundary or a reconnect is diffed against the roster a replay holds (`persistedTeams`)
+and every difference is emitted flagged `resync`. `ROSTER_SYNCED` closes the batch, and until it lands
+`getCurrTeams` reports the roster as unsettled. On boot, `seedPersisted` rebuilds `persistedTeams` from the current
+match's stored events, so rejoining that match resyncs against it. Matches stored before this carry a `RESET` with
+the whole roster instead, which every replay still reads.
+
 ### Settings
 
 Almost all configuration is runtime-editable settings in the database, not config files, so hosts get a smooth

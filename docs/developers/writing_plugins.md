@@ -78,7 +78,7 @@ export default definePlugin({
 	id: 'my-plugin',
 	name: 'My Plugin',
 	version: '1.0.0',
-	apiVersion: '^7.1',
+	apiVersion: '^8.0',
 	description: 'One line, shown to admins in settings.',
 	configSchema: z.object({
 		greeting: z.string().prefault('hello').describe('What the plugin answers with'),
@@ -1313,6 +1313,15 @@ functions where one exists: they parse the reply and record a more specific even
 `slm/systems/squad-rcon` answer from what SLM last polled, so calling them often adds no RCON traffic. To act on a
 change, subscribe to `teams$`, `serverInfo$` or `layerStatus$` rather than polling on a timer. `getCurrentLayer` and
 `getNextLayer` send an RCON command on every call.
+
+**The roster is unsettled after a roll or an RCON reconnect.** `SquadServer.getCurrTeams(sctx)` returns the
+roster with `settled: false` from a match boundary or an RCON reconnect until SLM confirms it against the server.
+After a roll, players are on no team and in no squad until then. Skip anything that acts on teams or squads while
+`settled` is false, or wait for the `ROSTER_SYNCED` event on `SquadServer.events$`. The changes SLM finds when it
+confirms the roster arrive as ordinary events flagged `resync`, such as a `SQUAD_CREATED` for a squad that formed
+during the roll. A player who stays connected across a roll gets no `PLAYER_CONNECTED`: the `NEW_GAME` lists them.
+A plugin that starts partway through a match, including after SLM restarts, sees only what changes from then on.
+Read the roster once from `getCurrTeams` when it is settled, and let the events that follow keep it current.
 
 **A layer id can be a number.** `L.LayerId` is `number | string`, so string methods throw on one, and an object
 key turns it into a string that no longer `===` the id. A number stored in your own tables names a different layer

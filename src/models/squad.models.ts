@@ -650,7 +650,7 @@ export type UniqueTeams<P = Player> = { players: P[]; squads: UniqueSquad[] }
  *
  * Every lookup the pipeline does is by player id or squad uniqueId, and doing them by linear scan over ~100 players
  * was 77% of the time spent replaying a match. `UniqueTeams` stays the array-shaped form, because that is what a
- * RESET carries on disk and over the wire; this is what everything holds between those boundaries.
+ * NEW_GAME carries on disk and over the wire; this is what everything holds between those boundaries.
  *
  * Squads keep no ordering here. The one consumer that wants them ordered (the teams panel's squad filter) sorts at
  * read, which is where the requirement actually lives.
@@ -690,7 +690,7 @@ export function findSquadForPlayer(
 	}
 	return undefined
 }
-// The roster in its persisted form (P = Player), i.e. what a RESET (and a legacy NEW_GAME) carries. The generic
+// The roster in its persisted form (P = Player), i.e. what a NEW_GAME (and a legacy RESET) carries. The generic
 // above stays hand-written since zod can't express it; this validates the one instantiation that hits the db.
 export const UniqueTeamsSchema = z.object({
 	players: z.array(PlayerSchema),

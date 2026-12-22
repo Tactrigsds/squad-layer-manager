@@ -182,10 +182,10 @@ export const setupInstance = Instr.spanOp(
 		// nothing else retries it: the queue has not changed, and the reconnect reports the layer the server still had.
 		// Keyed off the processed reconnect rather than the socket, so the server's next layer the reconnect records
 		// predates this write and can't be read back as somebody else setting it. A reconnect mid-roll is folded into
-		// the roll, whose server-roll RESET is then the first event processed with RCON back.
+		// the roll, whose server-roll ROSTER_SYNCED is then the first event processed with RCON back.
 		ctx.server.event$
 			.pipe(
-				Rx.filter(([, event]) => event.type === 'RCON_CONNECTED' || (event.type === 'RESET' && event.source === 'server-roll')),
+				Rx.filter(([, event]) => event.type === 'RCON_CONNECTED' || (event.type === 'ROSTER_SYNCED' && event.source === 'server-roll')),
 				// the roll writes the head itself, and holds the rolling flag until that write has finished
 				Rx.concatMap((value) =>
 					ctx.server.serverRolling$.pipe(

@@ -3,10 +3,10 @@ import { LAYERS, queue } from './arrange'
 import { latestMatch as latestMatchOf } from './inspect'
 
 // The map roll is the trickiest window in the event pipeline: the app enters `syncState: 'rolling'` on the
-// TransitionMap log, commits the destination NEW_GAME once it arrives, then waits for the first roster poll
-// timestamped after that to produce the boundary-completing RESET (see pending-events.models.ts). Anything
-// that happens to a player in between -- connecting, disconnecting, changing team on their own -- is folded
-// into that one wholesale roster snapshot rather than reported as an individual event, by design.
+// TransitionMap log, emits the destination NEW_GAME with the players it carries over once it arrives, then waits
+// for the first roster poll timestamped after that to resync the roster (see pending-events.models.ts). Anything
+// that happens to a player in between -- connecting, disconnecting, changing team on their own -- is reported by
+// that resync as an event flagged `resync`, rather than at the moment it happened, by design.
 //
 // On the real game server, players are also blocked from self-serve team changes for a few seconds after the
 // destination "Bringing World" line, so an organic team change can only be genuine either shortly before a
@@ -37,10 +37,11 @@ export type RollingFixture = AppFixture & {
 	// match creation is purely log-driven (onNewGameDuringRoll), so it can lag slightly behind
 	// waitForRosterSync's RCON-based notion of "settled" -- poll rather than read once
 	waitForNewMatch: (oldMatchId: number) => Promise<{ id: number; layerId: string }>
-	// a RESET's roster is recorded via playerEventIndex (assocType 'game-participant'), so "was this
-	// player in the roster this RESET carried" is just a join, no need to touch the superjson-encoded payload
-	inResetRoster: (matchId: number, eos: string) => boolean
-	countEventsFor: (type: string, eos: string, matchId?: number) => number
+	// a NEW_GAME's roster is recorded via playerEventIndex (assocType 'game-participant'), so "was this player
+	// carried over into the match" is just a join, no need to touch the superjson-encoded payload
+	inNewGameRoster: (matchId: number, eos: string) => boolean
+	// `fields` match top-level fields of the stored payload, such as `{ resync: true }`. An absent field reads as null
+	countEventsFor: (type: string, eos: string, matchId?: number, fields?: Record<string, string | number | boolean | null>) => number
 	// appEventId is only populated when the event's source links back to an app event (an admin/system action);
 	// an organic change inferred purely from team polling never carries one. See buildEventRows in
 	// squad-server.server.ts.
@@ -102,14 +103,14 @@ export async function createRollingFixture(opts?: { env?: Record<string, string>
 				},
 				{ label: 'the roll producing a new match history row' },
 			),
-		inResetRoster: (matchId, eos) => {
+		inNewGameRoster: (matchId, eos) => {
 			const db = app.readDb()
 			try {
 				const row = db
 					.prepare(
 						`SELECT se.id FROM serverEvents se
 						 JOIN playerEventIndex pei ON pei.serverEventId = se.id
-						 WHERE se.type = 'RESET' AND se.matchId = ? AND pei.playerId = ?`,
+						 WHERE se.type = 'NEW_GAME' AND se.matchId = ? AND pei.playerId = ?`,
 					)
 					.get(matchId, eos)
 				return !!row
@@ -117,17 +118,28 @@ export async function createRollingFixture(opts?: { env?: Record<string, string>
 				db.close()
 			}
 		},
-		countEventsFor: (type, eos, matchId) => {
+		countEventsFor: (type, eos, matchId, fields = {}) => {
 			const db = app.readDb()
 			try {
-				const row = db
-					.prepare(
-						`SELECT count(*) as n FROM serverEvents se
-						 JOIN playerEventIndex pei ON pei.serverEventId = se.id
-						 WHERE se.type = ? AND pei.playerId = ?${matchId !== undefined ? ' AND se.matchId = ?' : ''}`,
-					)
-					.get(...(matchId !== undefined ? [type, eos, matchId] : [type, eos])) as { n: number }
-				return row.n
+				let sql = `SELECT count(*) as n FROM serverEvents se
+					JOIN playerEventIndex pei ON pei.serverEventId = se.id
+					WHERE se.type = ? AND pei.playerId = ?`
+				const params: (string | number)[] = [type, eos]
+				if (matchId !== undefined) {
+					sql += ' AND se.matchId = ?'
+					params.push(matchId)
+				}
+				for (const [field, value] of Object.entries(fields)) {
+					// superjson keeps the event under `json`, and sqlite reads a JSON boolean back as 0 or 1
+					const path = `'$.json.${field}'`
+					if (value === null) {
+						sql += ` AND json_extract(se.data, ${path}) IS NULL`
+					} else {
+						sql += ` AND json_extract(se.data, ${path}) = ?`
+						params.push(typeof value === 'boolean' ? Number(value) : value)
+					}
+				}
+				return (db.prepare(sql).get(...params) as { n: number }).n
 			} finally {
 				db.close()
 			}

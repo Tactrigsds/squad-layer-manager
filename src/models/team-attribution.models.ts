@@ -159,7 +159,6 @@ export function computeTeamAttribution(events: readonly CHAT.EventEnriched[], se
 				break
 			}
 			case 'NEW_GAME': {
-				// legacy matches carried the initial roster here; see server-events.models.ts
 				if (event.state) applyRoster(event.state, event.time)
 				break
 			}
@@ -180,7 +179,9 @@ export function computeTeamAttribution(events: readonly CHAT.EventEnriched[], se
 			}
 			case 'SQUAD_CREATED': {
 				recordSquad(event.squad)
-				// a creator who has left is off the roster, with no team
+				// a creator who has left is off the roster, with no team. A synthesized or resync creation carries no
+				// membership: the join and promote events that follow establish it
+				if (event.synthesized || event.resync) break
 				if (event.creator && event.creator.teamId !== null) get(event.creator).squad = event.squad.uniqueId
 				break
 			}

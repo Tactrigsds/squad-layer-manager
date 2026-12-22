@@ -108,9 +108,10 @@ export function tally(events: readonly MatchHistory.MatchEvent[]): MatchTally {
 
 	for (const event of events) {
 		switch (event.type) {
+			case 'NEW_GAME':
 			case 'RESET':
-				for (const player of event.state.players) nameOf(player)
-				for (const squad of event.state.squads) trackSquad(squad)
+				for (const player of event.state?.players ?? []) nameOf(player)
+				for (const squad of event.state?.squads ?? []) trackSquad(squad)
 				break
 			case 'PLAYER_CONNECTED':
 			case 'PLAYER_RECONCILED':

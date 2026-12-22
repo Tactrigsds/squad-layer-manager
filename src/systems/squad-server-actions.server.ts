@@ -345,7 +345,7 @@ function warnScope(ctx: SQS.Ctx, audience: WarnAudience | undefined): AppEvents.
 		case 'squad': {
 			const { teamId, squadId, squadName } = audience.squad
 			let leaderId: SM.PlayerId | null = null
-			for (const [id, player] of SquadServer.getCurrTeams(ctx)?.players ?? []) {
+			for (const [id, player] of SquadServer.getCurrTeams(ctx)?.teams.players ?? []) {
 				if (player.teamId === teamId && player.squadId === squadId && player.isLeader) leaderId = id
 			}
 			return { type: 'squad', teamId, squadId, squadName, leaderId }
@@ -403,7 +403,7 @@ export async function disbandSquadAction(
 	reason?: AMS.AppliedReason,
 ) {
 	const currentMatch = await MatchHistory.getCurrentMatch(ctx)
-	const teams = SquadServer.getCurrTeams(ctx)
+	const teams = SquadServer.getCurrTeams(ctx)?.teams
 	const squad = teams && SM.findSquadForPlayer(teams.squads, { squadId, teamId })
 	const members: SM.PlayerId[] = []
 	for (const [id, player] of teams?.players ?? []) {
@@ -569,7 +569,7 @@ export async function renameSquadAction(
 	actor: AppEvents.Actor,
 ) {
 	const currentMatch = await MatchHistory.getCurrentMatch(ctx)
-	const renameTeams = SquadServer.getCurrTeams(ctx)
+	const renameTeams = SquadServer.getCurrTeams(ctx)?.teams
 	const squad = renameTeams && SM.findSquadForPlayer(renameTeams.squads, { squadId, teamId })
 	const appEvent = AppEvents.create<AppEvents.SquadRenamed>({
 		type: 'SLM_SQUAD_RENAMED',

@@ -30,7 +30,7 @@ import * as SquadServerActions from '@/systems/squad-server-actions.server'
 import * as SquadServer from '@/systems/squad-server.server'
 
 // Kick timeouts: a row is active while cancelled=false and expiresAt > now, and is enforced globally --
-// players with an active timeout are re-kicked on PLAYER_CONNECTED / roster RESET on every SLM server
+// players with an active timeout are re-kicked on PLAYER_CONNECTED and on every NEW_GAME's roster on every SLM server
 // (see the enforcement subscription in squad-server-lifecycle.server.ts).
 
 const module = initModule('timeouts')

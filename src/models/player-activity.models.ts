@@ -50,6 +50,8 @@ function idOf(player: PlayerRef): SM.PlayerId | undefined {
  * anything an admin or SLM did to the player, and squads SLM synthesized from a poll.
  */
 export function actors(event: AnyEvent): SM.PlayerId[] {
+	// a resync event records a change made while SLM could not see the server, at the moment SLM saw it
+	if ('resync' in event && event.resync) return []
 	const ids: PlayerRef[] = []
 	switch (event.type) {
 		case 'CHAT_MESSAGE':
@@ -120,7 +122,6 @@ export function note(tracker: Tracker, event: AnyEvent, time: number = event.tim
 	switch (event.type) {
 		case 'NEW_GAME':
 			tracker.lastActive.clear()
-			// legacy matches carried the initial roster here; see server-events.models.ts
 			if (event.state) seeAll(tracker, event.state.players, time)
 			return
 		case 'RESET':

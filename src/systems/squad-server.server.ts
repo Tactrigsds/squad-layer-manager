@@ -117,9 +117,14 @@ export function getFullServerState(ctx: C.Db & LQ.Ctx) {
 	return Settings.parseServerStateRow(DB.get(ctx, Q.serverById({ id: ctx.serverId })))
 }
 
-/** The current teams on the server, as tracked by the server event state */
-export function getCurrTeams(ctx: SQS.Ctx) {
-	return ctx.server.eventState.currTeams
+/**
+ * The players and squads on the server, as SLM tracks them. Null while RCON is down. `settled` is false from a match
+ * boundary or an RCON reconnect until the ROSTER_SYNCED that confirms the roster: until then the roster may be out of
+ * date, and after a roll it holds players with no team or squad yet.
+ */
+export function getCurrTeams(ctx: SQS.Ctx): { teams: SM.LiveTeams; settled: boolean } | null {
+	const state = ctx.server.eventState
+	return state.currTeams && { teams: state.currTeams, settled: state.syncState.type === 'synced' }
 }
 
 /**
@@ -139,7 +144,7 @@ export function actorFromUser(ctx: SQS.Ctx, source: USR.GuiOrChatUserId | 'autos
 	if (source.discordId) return { type: 'slm-user', userId: source.discordId }
 	if (source.steamId) {
 		// by steam id, which the roster is not keyed on -- one of the few lookups that still has to scan
-		const player = SM.PlayerIds.find([...(getCurrTeams(ctx)?.players.values() ?? [])], (p) => p.ids, { steam: source.steamId })
+		const player = SM.PlayerIds.find([...(getCurrTeams(ctx)?.teams.players.values() ?? [])], (p) => p.ids, { steam: source.steamId })
 		if (player) return { type: 'ingame-user', playerId: SM.PlayerIds.getPlayerId(player.ids) }
 	}
 	return { type: 'system' }
@@ -322,8 +327,5 @@ export function updateServerState(
 
 export async function waitForSynced(ctx: SQS.Ctx & CS.AbortSignal) {
 	if (ctx.server.eventState.syncState.type === 'synced') return
-	await Rx.Ext.firstValueFrom(
-		ctx.server.event$.pipe(Rx.filter(([ctx, event]) => event.type === 'NEW_GAME' || event.type === 'RESET')),
-		ctx.signal,
-	)
+	await Rx.Ext.firstValueFrom(ctx.server.event$.pipe(Rx.filter(([_ctx, event]) => event.type === 'ROSTER_SYNCED')), ctx.signal)
 }
