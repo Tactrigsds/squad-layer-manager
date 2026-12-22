@@ -141,7 +141,7 @@ export const IndexSearchSchema = z.object({
 	author: z.string().optional(),
 	sort: INDEX_SORT.optional(),
 	dir: z.enum(['asc', 'desc']).optional(),
-	archived: z.boolean().optional(),
+	archived: z.boolean().optional().describe('Also return archived rotations. Archived rotations are left out by default.'),
 })
 export type IndexSearch = z.infer<typeof IndexSearchSchema>
 

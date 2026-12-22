@@ -437,7 +437,7 @@ namespace Q {
 
 // -------- procedures --------
 
-const PlayerInput = z.object({ playerId: z.string() })
+const PlayerInput = z.object({ playerId: z.string().describe('The EOS id of the player.') })
 
 export const router = {
 	timeline: orpcBase
@@ -446,10 +446,19 @@ export const router = {
 			const serverIds = await HistoryResolve.visibleServerIds(ctx)
 			return { code: 'ok' as const, ...(await timeline(ctx, { ...input, serverIds })) }
 		}),
-	summary: orpcBase.input(PlayerInput.extend({ since: z.number().nullable() })).handler(async ({ input, context: ctx }) => {
-		const serverIds = await HistoryResolve.visibleServerIds(ctx)
-		return { code: 'ok' as const, ...(await summary(ctx, { ...input, serverIds, recent: 0 })) }
-	}),
+	summary: orpcBase
+		.input(
+			PlayerInput.extend({
+				since: z
+					.number()
+					.nullable()
+					.describe('Counts only incidents that started at or after this time, in epoch milliseconds. null counts every incident.'),
+			}),
+		)
+		.handler(async ({ input, context: ctx }) => {
+			const serverIds = await HistoryResolve.visibleServerIds(ctx)
+			return { code: 'ok' as const, ...(await summary(ctx, { ...input, serverIds, recent: 0 })) }
+		}),
 	incident: orpcBase.input(z.object({ incidentId: z.number() })).handler(async ({ input, context: ctx }) => {
 		const serverIds = await HistoryResolve.visibleServerIds(ctx)
 		return { code: 'ok' as const, detail: (await incident(ctx, { ...input, serverIds })) ?? null }

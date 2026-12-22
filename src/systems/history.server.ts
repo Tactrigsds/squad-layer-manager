@@ -441,8 +441,8 @@ export const router = {
 			z.object({
 				query: HQ.QuerySchema,
 				// events page backwards from newest by compound cursor; players/matches page by offset
-				cursor: HQ.EventCursorSchema.optional(),
-				page: z.number().int().nonnegative().prefault(0),
+				cursor: HQ.EventCursorSchema.optional().describe('For an events query: the nextCursor of the previous page.'),
+				page: z.number().int().nonnegative().prefault(0).describe('For a players or matches query: the page number, from 0.'),
 				render: RenderSchema.prefault({}),
 				// events only. 'html' is the default because a results feed only displays what it gets; 'wire'
 				// is for a caller that has to do something with the events themselves, like interleave them

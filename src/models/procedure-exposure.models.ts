@@ -77,7 +77,8 @@ export const PROCEDURE_EXPOSURE = {
 
 	// ---- servers and live state
 	'squadServer.watchLoadedServers': { description: 'The game servers SLM manages that the caller can see.', name: 'list_servers' },
-	'squadServer.watchServerInfo': "A server's name, player count, current layer and next layer.",
+	'squadServer.watchServerInfo':
+		"A server's name, player count and queue lengths. squadServer.watchLayersStatus returns the current and next layer.",
 	'squadServer.watchLayersStatus': 'The current and next layer as the game server reports them.',
 	'squadServer.watchTickRate': "The game server's tick rate.",
 	'squadServer.watchServerRolling': 'Whether the server is in the middle of a layer roll.',
@@ -153,7 +154,11 @@ export const PROCEDURE_EXPOSURE = {
 	'serverConsole.createTerminalToken': Expose.no('a token for pasting into a terminal by hand'),
 
 	// ---- history and matches
-	'history.query': { description: 'Search past events, players and matches. Results come in pages.', layerIdKeys: ['choices'] },
+	'history.query': {
+		description:
+			'Search past events, players and matches. Events page by `cursor`, players and matches by `page`. An event that matches can be returned inside the entry that groups it: APP_EVENT (the SLM action that caused it), BURST (a run of similar events) or NOOP (an event SLM hides from the feed). In a PLAYER_DIED event with deathVariant diedOfWounds, damage and damageSource are what the game logged and do not describe a weapon. History queries run one at a time, so send them in small batches.',
+		layerIdKeys: ['choices'],
+	},
 	'history.selectionText': 'Selected history rows as text.',
 	'history.searchPlayers': 'Find players by name or id.',
 	'history.listUsers': 'SLM users who appear in history, for filtering a search by actor.',
@@ -162,18 +167,18 @@ export const PROCEDURE_EXPOSURE = {
 	'history.save': 'Save a history search.',
 	'history.deleteSaved': 'Delete a saved history search.',
 	'matchHistory.watchMatchHistoryState': {
-		description: 'Recent matches on a server, newest first.',
+		description: 'The last 100 matches on a server, oldest first, ending with the current match. history.query returns older matches.',
 		name: 'get_recent_matches',
 	},
 	'matchHistory.getMatchEvents': 'Everything that happened in one match.',
-	'matchHistory.getPopulation': 'Player counts over one match.',
+	'matchHistory.getPopulation': 'Player counts on a server over the last 6 hours, 24 hours or 7 days, in time buckets.',
 	'appEvents.list': { description: 'The SLM activity log: actions users and SLM took.', layerIdKeys: ['choices'] },
 
 	// ---- player records
 	'history.playerInfo': "A player's names, sessions, standing and SLM history.",
-	'matchHistory.getPlayerDetails': "A player's details in the current match.",
+	'matchHistory.getPlayerDetails': "A player's connection status, admin groups and known usernames on a server.",
 	'matchHistory.getSquadDetails': 'The members of a squad in the current match.',
-	'adminIncidents.timeline': 'Admin actions taken against a player, oldest first.',
+	'adminIncidents.timeline': 'Admin actions taken against a player, newest first.',
 	'adminIncidents.summary': 'A count of the admin actions taken against a player, by kind.',
 	'adminIncidents.incident': 'One admin incident and the events around it.',
 	'battlemetrics.getPlayerBmData': "A player's BattleMetrics profile and flags.",

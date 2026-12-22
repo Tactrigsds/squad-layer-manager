@@ -429,8 +429,8 @@ const QueryFieldsSchema = z.object({
 
 	// bounds, meaningful in both modes; every engine applies them outside the tree
 	servers: z.array(z.string()).optional(),
-	from: EpochMs.optional(),
-	to: EpochMs.optional(),
+	from: EpochMs.optional().describe('Start of the time range, in epoch milliseconds.'),
+	to: EpochMs.optional().describe('End of the time range, in epoch milliseconds.'),
 	idMin: z.number().int().optional(),
 	idMax: z.number().int().optional(),
 
