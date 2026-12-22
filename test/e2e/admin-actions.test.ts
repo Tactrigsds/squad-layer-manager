@@ -1,11 +1,12 @@
 import { type EmuPlayer, makePlayer } from '@/emulator'
 import type * as AppEvents from '@/models/app-events.models'
+import * as CHAT from '@/models/chat.models'
 import * as HQ from '@/models/history.models'
 
 import { type AppFixture, createAppFixture } from '../harness/app-fixture'
 import { LAYERS, queue } from '../harness/arrange'
 import * as Dash from '../harness/dashboard'
-import { appEventData, appEventTypes, incidentsOf } from '../harness/inspect'
+import { appEventData, appEventTypes, incidentsOf, latestMatch, matchOrdinal } from '../harness/inspect'
 import { createOrpcClient, type TestOrpcClient } from '../harness/orpc-client'
 import { expect, test } from './fixtures'
 
@@ -430,6 +431,19 @@ test.describe('admin actions from the teams panel', () => {
 		await box.getByRole('button', { name: 'Collapse the vote' }).click()
 		await expect(box.getByText('2. Hold the line')).toBeHidden()
 		expect(appEventTypes(app)).toEqual(expect.arrayContaining(['SLM_VOTE_STARTED', 'SLM_VOTE_ENDED']))
+
+		// the broadcasts read back from the database with the app event that sent them
+		rpc ??= await createOrpcClient(app)
+		const ordinal = matchOrdinal(app, latestMatch(app).id)
+		await expect
+			.poll(async () => {
+				const res = await rpc!.matchHistory.getMatchEvents({ serverId: app.serverId, ordinal, types: ['ADMIN_BROADCAST'] })
+				if (res.code !== 'ok') return res
+				return CHAT.Wire.decode(res.events)
+					.flatMap((e) => (e.type === 'APP_EVENT' ? e.collapsed : [e]))
+					.flatMap((e) => (e.type === 'ADMIN_BROADCAST' && e.message.includes('[WINNER] Hold the line') ? [e.source?.type] : []))
+			})
+			.toEqual(['event'])
 	})
 
 	test('a required reason holds the kick dialog shut until one is picked, and a kick can be left uncounted', async ({ page }) => {

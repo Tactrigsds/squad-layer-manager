@@ -204,7 +204,7 @@ export type AdminBroadcast = {
 	type: 'ADMIN_BROADCAST'
 	message: string
 	from?: SM.LogEvents.AdminBroadcast['from']
-	source?: SM.LogEvents.AdminBroadcast['source']
+	source?: ActionSource
 } & Base
 export const ADMIN_BROADCAST_META = meta<AdminBroadcast>()
 
@@ -731,7 +731,7 @@ export const ChatMessageSchema = event('CHAT_MESSAGE', {
 export const AdminBroadcastSchema = event('ADMIN_BROADCAST', {
 	message: z.string(),
 	from: z.union([z.literal('RCON'), z.literal('unknown'), SM.PlayerIds.Schema]).optional(),
-	source: SM.LogEvents.ActionSourceSchema.optional(),
+	source: ActionSourceSchema.optional(),
 })
 export const PossessedAdminCameraSchema = event('POSSESSED_ADMIN_CAMERA', { player: SM.PlayerIdSchema })
 export const UnpossessedAdminCameraSchema = event('UNPOSSESSED_ADMIN_CAMERA', { player: SM.PlayerIdSchema })
