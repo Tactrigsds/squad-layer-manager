@@ -212,7 +212,7 @@ function writeApiDescriptions(dir: string, version: string) {
 	ExposedApi.loadCalls()
 	ConsoleTextApi.describeOperations()
 	const files: Record<DS.GeneratedFile, string> = {
-		'docs/api/openapi.json': RestApi.openApiDocument(version),
+		'docs/api/openapi.json': RestApi.openApiDocument(),
 		'docs/api/mcp-tools.json': JSON.stringify(Mcp.describe(version)),
 	}
 	for (const [file, content] of Object.entries(files)) {

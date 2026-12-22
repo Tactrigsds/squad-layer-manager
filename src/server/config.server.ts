@@ -1,6 +1,7 @@
 import * as Rx from '@/lib/rxjs'
 import * as DS from '@/models/docs-site.models'
 import * as PLG from '@/models/plugins.models'
+import * as EXP from '@/models/procedure-exposure.models'
 import * as Project from '@/models/project.models'
 import * as SETTINGS from '@/models/settings.models'
 import { initModule } from '@/server/logger'
@@ -131,6 +132,7 @@ export function repoUrl() {
 export const router = {
 	getVersion: orpcBase.handler(async () => ({
 		version: Changelog.version,
+		apiVersion: EXP.formatApiVersion(),
 		pluginApiVersion: PLG.formatApiVersion(),
 		docsUrl: await docsUrl(),
 		repoUrl: repoUrl(),

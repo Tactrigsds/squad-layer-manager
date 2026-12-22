@@ -26,6 +26,7 @@ import * as HQ from '@/models/history.models'
 import type * as Msgs from '@/models/messages.models'
 import { PLUGIN_API_EXPORTS } from '@/models/plugin-api-exports.models'
 import * as SHIM from '@/models/plugin-api-shim.models'
+import * as EXP from '@/models/procedure-exposure.models'
 import * as USR from '@/models/users.models'
 import * as RBAC from '@/rbac.models'
 import type * as C from '@/server/context.ts'
@@ -106,8 +107,10 @@ export const setup = Instr.spanOp('setup', { module }, async () => {
 	instance.addHook('onRequestAbort', async (request) => {
 		;((request as any).ctxAbort as AbortController | undefined)?.abort(new DOMException('client disconnected', 'AbortError'))
 	})
-	instance.addHook('onRequest', async (request) => {
+	instance.addHook('onRequest', async (request, reply) => {
 		monkeyPatchContextAndLogs(request)
+		// on the raw response, so hijacked replies (MCP, server-sent events) carry it too
+		if (isApiUrl(request.url)) reply.raw.setHeader(EXP.API_VERSION_HEADER, API_VERSION_STR)
 		let level: 'info' | 'debug' = 'info'
 		if (request.method === 'GET') level = 'debug'
 		log[level](`%s %s`, request.method, request.url)
@@ -656,6 +659,19 @@ function takeLoginReturnTo(req: FastifyRequest, reply: FastifyReply): string {
 	if (path === undefined) return AR.route('/')
 	reply.cookie(AR.COOKIE_KEY.enum['login-return-to'], '', { ...AR.COOKIE_DEFAULTS, maxAge: 0 })
 	return isLoginReturnPath(path) ? path : AR.route('/')
+}
+
+const API_VERSION_STR = EXP.formatApiVersion()
+const MCP_PATH = AR.route('/mcp')
+
+function isApiUrl(url: string) {
+	return isUnder(url, MCP_PATH) || isUnder(url, EXP.REST_PREFIX)
+}
+
+function isUnder(url: string, prefix: string) {
+	if (!url.startsWith(prefix)) return false
+	const next = url[prefix.length]
+	return next === undefined || next === '/' || next === '?'
 }
 
 function sendApiUnauthorized(reply: FastifyReply, auth: ExposedApi.Unauthorized) {

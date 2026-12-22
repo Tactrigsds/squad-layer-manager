@@ -13,6 +13,50 @@ import type * as PA from '@/models/procedure-access.models'
 export const REST_PREFIX = '/api/v1'
 export const OPENAPI_PATH = `${REST_PREFIX}/openapi.json`
 
+/**
+ * The version of the SLM API, the surface the MCP server and the REST API offer to clients. It is apart from the
+ * version of SLM and from the plugin API's version (src/models/plugins.models.ts), and follows the same scheme.
+ *
+ * Bumps are set by hand. `pnpm exposed-api:report` refuses a changed src/exposed-api-report.md unless API_VERSION moved,
+ * and refuses a removed tool, operation or schema unless the bump is breaking. The report records inputs, not answers,
+ * so whether a change breaks clients is decided by the rules below.
+ *
+ * A breaking change moves the major, an addition the minor, and a fix the patch.
+ *
+ * A change is breaking when a client that worked against the old version can fail or behave differently against the
+ * new one. The direction a value flows decides most cases. A value SLM answers with may narrow but not widen. A value a
+ * client sends, such as a tool argument, a query parameter or a body field, may widen but not narrow.
+ *
+ * Breaking:
+ * - removing or renaming a tool, an endpoint, an input field or a field of an answer
+ * - a new required input field, or an optional input field becoming required
+ * - a narrowed input: a stricter type or limit, or a value SLM accepted and now refuses
+ * - a field of an answer becoming optional or nullable, or changing type
+ * - a new member in a closed union or enum that SLM answers with
+ * - a changed path, method, success status, ETag or If-Match behavior, or streaming behavior
+ * - a tool or endpoint requiring a permission it did not require before
+ * - an unchanged shape with a changed meaning: other units, other timing, a changed default
+ *
+ * Additions:
+ * - a new tool or endpoint
+ * - a new optional input field, or a new value an input accepts
+ * - a new field in an answer
+ * - a new `err:*` code. Error codes are an open union: a client handles a code it does not recognise as a refusal.
+ * - deprecating a tool, an endpoint or a field
+ *
+ * Fixes: behavior brought in line with the documented contract, and descriptions and schemas corrected to match what
+ * the runtime already did. A fix is breaking when a client relies on the old behavior.
+ */
+export const API_VERSION = { major: 1, minor: 0, patch: 0 }
+
+/** `API_VERSION` as a semver string. */
+export function formatApiVersion(): string {
+	return `${API_VERSION.major}.${API_VERSION.minor}.${API_VERSION.patch}`
+}
+
+/** The response header that carries formatApiVersion() on every response from /mcp and /api/v1. */
+export const API_VERSION_HEADER = 'SLM-API-Version'
+
 export namespace Expose {
 	export type Kind = 'read' | 'write'
 
@@ -100,7 +144,7 @@ export const PROCEDURE_EXPOSURE = {
 	'config.watchConfig': Expose.no(WEB_APP_STATE),
 	'config.getVersion': {
 		description:
-			'The version of SLM this server runs, the plugin API version it offers, and links to the documentation for this version and to the source repository.',
+			'The version of SLM this server runs, the version of the SLM API (these tools and the REST API) and of the plugin API it offers, and links to the documentation for this version and to the source repository.',
 		name: 'slm_version',
 	},
 	'announcements.watch': 'The announcement SLM currently shows to its users, if any.',

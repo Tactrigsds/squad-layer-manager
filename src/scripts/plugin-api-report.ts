@@ -4,6 +4,7 @@ import * as path from 'node:path'
 import { API, type Checker, fileNameToDocumentURI, NodeBuilderFlags, type Symbol as TsSymbol, SymbolFlags } from 'typescript/unstable/sync'
 
 import * as PLG from '@/models/plugins.models'
+import * as Semver from '@/scripts/api-report-semver'
 
 // Generates src/plugin-api/api-report.md: one line per export reachable through each slm/* entry,
 // with values carrying their resolved signature. The report is the plugin API contract made
@@ -225,73 +226,24 @@ function formatTs(content: string): string {
 	}
 }
 
-// ---- diffing & semver enforcement ----
+// ---- semver enforcement ----
 
-type Parsed = { version: number[]; entries: Map<string, string> }
-
-function parseReport(content: string): Parsed {
-	const versionMatch = /^api-version: (\d+)\.(\d+)\.(\d+)$/m.exec(content)
-	if (!versionMatch) throw new Error('report has no api-version header')
-	const entries = new Map<string, string>()
-	let module = ''
-	for (const line of content.split('\n')) {
-		const heading = /^## (.+)$/.exec(line)
-		if (heading) module = heading[1]
-		const entry = /^- `([^`]+)` — (.*)$/.exec(line)
-		if (entry) entries.set(`${module} :: ${entry[1]}`, entry[2].startsWith('value: ') ? normalizeObjectMembers(entry[2]) : entry[2])
-	}
-	return { version: versionMatch.slice(1, 4).map(Number), entries }
-}
-
-function classify(oldR: Parsed, newR: Parsed): 'none' | 'changed' | 'removed' {
-	for (const key of oldR.entries.keys()) {
-		if (!newR.entries.has(key)) return 'removed'
-	}
-	for (const [key, value] of newR.entries) {
-		if (oldR.entries.get(key) !== value) return 'changed'
-	}
-	return 'none'
-}
-
-// origin/main's report is the released baseline; the disk copy covers a branch's first generation
-function baseline(): string | null {
-	try {
-		return execFileSync('git', ['show', 'origin/main:src/plugin-api/api-report.md'], {
-			cwd: repoRoot,
-			encoding: 'utf8',
-			stdio: ['ignore', 'pipe', 'ignore'],
-		})
-	} catch {
-		return fs.existsSync(reportPath) ? fs.readFileSync(reportPath, 'utf8') : null
-	}
-}
-
-// lexicographic, so the first differing component decides
-function greater(a: number[], b: number[]): boolean {
-	for (let i = 0; i < a.length; i++) {
-		if (a[i] !== b[i]) return a[i] > b[i]
-	}
-	return false
-}
+const normalizeEntry = (d: string) => (d.startsWith('value: ') ? normalizeObjectMembers(d) : d)
 
 function enforceBump(oldContent: string, newContent: string): string | null {
-	const oldR = parseReport(oldContent)
-	const newR = parseReport(newContent)
-	const change = classify(oldR, newR)
-	if (change === 'none') return null
-	if (change === 'changed') {
-		if (greater(newR.version, oldR.version)) return null
-		return `the plugin API surface changed against ${oldR.version.join('.')}: bump API_VERSION, choosing the component by the rules on it (src/models/plugins.models.ts)`
+	const missing = Semver.missingBump(Semver.parseReport(oldContent, normalizeEntry), Semver.parseReport(newContent, normalizeEntry))
+	if (!missing) return null
+	if (missing.needs === 'any') {
+		return `the plugin API surface changed against ${missing.from}: bump API_VERSION, choosing the component by the rules on it (src/models/plugins.models.ts)`
 	}
-	if (newR.version[0] > oldR.version[0]) return null
-	return `the plugin API surface removed exports against ${oldR.version.join('.')}, which is breaking: bump API_VERSION.major (src/models/plugins.models.ts)`
+	return `the plugin API surface removed exports against ${missing.from}, which is breaking: bump API_VERSION.major (src/models/plugins.models.ts)`
 }
 
 const mode = process.argv[2] ?? 'generate'
 const allowNoBump = process.argv.includes('--allow-no-bump')
 const content = generateContent()
 const exportsContent = formatTs(exportsFileContent())
-const base = baseline()
+const base = Semver.baseline(repoRoot, 'src/plugin-api/api-report.md', reportPath)
 
 if (mode === 'check') {
 	const onDiskExports = fs.existsSync(exportsPath) ? fs.readFileSync(exportsPath, 'utf8') : null

@@ -20,7 +20,6 @@ import * as ApiJson from '@/models/api-json.models'
 import * as EXP from '@/models/procedure-exposure.models'
 import * as RBAC from '@/rbac.models'
 import type * as C from '@/server/context'
-import * as Changelog from '@/systems/changelog.server'
 import * as ExposedApi from '@/systems/exposed-api.server'
 import * as OAuth from '@/systems/oauth.server'
 
@@ -296,8 +295,8 @@ const LAYER_IDS_PARAMETER = {
 	schema: { type: 'string', enum: ['text', 'dense'], default: 'text' },
 }
 
-export function openApiDocument(version: string = Changelog.version): string {
-	if (openApi && version === Changelog.version) return openApi
+export function openApiDocument(): string {
+	if (openApi) return openApi
 	if (routes.length === 0) routes = buildRoutes()
 	const schemas: Record<string, unknown> = {}
 	const paths: Record<string, Record<string, unknown>> = {}
@@ -352,7 +351,7 @@ export function openApiDocument(version: string = Changelog.version): string {
 	for (const [path, operations] of Object.entries(extraOperations)) paths[path] = { ...paths[path], ...operations }
 	const document = ApiJson.stringify({
 		openapi: '3.1.0',
-		info: { title: 'Squad Layer Manager', version },
+		info: { title: 'Squad Layer Manager', version: EXP.formatApiVersion() },
 		security: [{ bearer: [] }],
 		components: {
 			securitySchemes: { bearer: { type: 'http', scheme: 'bearer' } },
@@ -361,7 +360,7 @@ export function openApiDocument(version: string = Changelog.version): string {
 		},
 		paths,
 	})
-	if (version === Changelog.version) openApi = document
+	openApi = document
 	return document
 }
 
