@@ -492,6 +492,17 @@ export namespace Wire {
 
 	// an event type with nothing to hoist crosses the wire untouched, so a match's several hundred teams polls cost
 	// neither a copy on the way out nor one on the way back
+	export const EVENT_TYPES = Object.keys(FIELDS) as [EventEnriched['type'], ...EventEnriched['type'][]]
+
+	// whether an event, or one that it groups, is of one of `types`
+	export function hasType(event: EventEnriched, types: ReadonlySet<string>): boolean {
+		if (types.has(event.type)) return true
+		const fields: Fields = FIELDS[event.type]
+		return (fields.nested ?? []).some((key) =>
+			((event as Record<string, any>)[key] as EventEnriched[] | undefined)?.some((nested) => hasType(nested, types)),
+		)
+	}
+
 	const HOISTS = new Set(
 		Object.entries(FIELDS)
 			.filter(([, f]) => Object.keys(f).length > 0)

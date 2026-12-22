@@ -37,10 +37,12 @@ import * as CleanupSys from '@/systems/cleanup.server'
 import * as HistoryQuery from '@/systems/history-query.shared'
 import type * as HistoryWorker from '@/systems/history-query.worker'
 import * as HistoryResolve from '@/systems/history-resolve.server'
+import * as MatchHistory from '@/systems/match-history.server'
 import * as PlayerUsernames from '@/systems/player-usernames.server'
 import * as PluginsSys from '@/systems/plugins.server'
 import * as Rbac from '@/systems/rbac.server'
 import * as Settings from '@/systems/settings.server'
+import * as SquadServer from '@/systems/squad-server.server'
 
 // The history page's server half. A query request is: authorize and resolve on the main thread
 // (history-resolve.server.ts), then dispatch the resolved tree to the query engine on a worker thread with
@@ -444,16 +446,25 @@ export const router = {
 				cursor: HQ.EventCursorSchema.optional().describe('For an events query: the nextCursor of the previous page.'),
 				page: z.number().int().nonnegative().prefault(0).describe('For a players or matches query: the page number, from 0.'),
 				render: RenderSchema.prefault({}),
-				// events only. 'html' is the default because a results feed only displays what it gets; 'wire'
-				// is for a caller that has to do something with the events themselves, like interleave them
-				// with live ones (the player details window).
-				format: z.enum(['html', 'wire']).prefault('html'),
+				// 'html' is the default because a results feed only displays what it gets; 'wire' is for a caller that
+				// has to do something with the results themselves, like interleave events with live ones (the player
+				// details window).
+				format: z
+					.enum(['html', 'wire'])
+					.prefault('html')
+					.describe(
+						'html returns rendered rows in rowsHtml. wire returns data instead: events in `events`, players in `rows`, matches in `matches`.',
+					),
 				// keep the match-boundary events of the matches on the page, even though no filter selected
 				// them. A slice of one player's history reads as a flat run of events without them.
 				includeMatchBoundaries: z.boolean().prefault(false),
 			}),
 		)
 		.handler(async ({ input, context: ctx }) => {
+			const { from, to } = input.query
+			if (from !== undefined && to !== undefined && from > to) {
+				return { code: 'err:invalid-range' as const, msg: '`from` is later than `to`.' }
+			}
 			const resolved = await resolveForQuery(ctx, input.query)
 			if (resolved.code !== 'ok') return resolved
 			const { node, bounds, unrecognisedLayerMatches, mayBeRedacted } = resolved
@@ -490,24 +501,29 @@ export const router = {
 					const res = await playersPage(ctx, resolved, input.query, input.page)
 					if (res.code !== 'ok') return res
 					const timeZone = resultZone(input.query, input.render, () => [HQ.soleServerId(input.query)])
+					const base = { code: 'ok' as const, type: 'players' as const, total: res.total, unrecognisedLayerMatches, mayBeRedacted }
+					if (input.format === 'wire') return { ...base, rowsHtml: [] as string[], rows: res.rows }
 					const rowGroup = await rowGroupOf(ctx, input.query)
 					const rowsHtml = withResultsAmbient(input.render, timeZone, () =>
 						res.rows.map((row) =>
 							renderToStaticMarkup(createElement(HistoryTemplates.PlayerRow, { row, timeZone, group: rowGroup(row) })),
 						),
 					)
-					return { code: 'ok' as const, type: 'players' as const, rowsHtml, total: res.total, unrecognisedLayerMatches, mayBeRedacted }
+					return { ...base, rowsHtml, rows: null }
 				}
 				case 'matches': {
 					const res = await matchesPage(ctx, resolved, input.query, input.page)
 					if (res.code !== 'ok') return res
 					const timeZone = resultZone(input.query, input.render, () => res.matches.map((details) => details.serverId))
 					const { displayTeamsNormalized } = input.render
-					const rowsHtml = withResultsAmbient(input.render, timeZone, () =>
-						matchRows(res).map((row) =>
-							renderToStaticMarkup(createElement(HistoryTemplates.MatchRow, { ...row, displayTeamsNormalized, timeZone })),
-						),
-					)
+					const rowsHtml =
+						input.format === 'wire'
+							? []
+							: withResultsAmbient(input.render, timeZone, () =>
+									matchRows(res).map((row) =>
+										renderToStaticMarkup(createElement(HistoryTemplates.MatchRow, { ...row, displayTeamsNormalized, timeZone })),
+									),
+								)
 					// the matches stay as data: the events a row expands to resolve their match tooltips and server frames against them
 					return {
 						code: 'ok' as const,
@@ -680,7 +696,9 @@ export const router = {
 
 function toMatchDetails(row: (typeof Schema.matchHistory)['$inferSelect']): MH.MatchDetails | undefined {
 	try {
-		return MH.matchHistoryEntryToMatchDetails(row, false)
+		const managed = SquadServer.globalState.managedServers.get(row.serverId)
+		const isCurrentMatch = !!managed && MatchHistory.peekCurrentMatch(managed)?.historyEntryId === row.id
+		return MH.matchHistoryEntryToMatchDetails(row, isCurrentMatch)
 	} catch (err) {
 		log.warn(err, 'match %d does not map to details; dropping it from the page', row.id)
 		return undefined

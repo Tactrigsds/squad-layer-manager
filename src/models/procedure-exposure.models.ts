@@ -26,6 +26,8 @@ export namespace Expose {
 		destructive?: boolean
 		// for a stream: what the snapshot returns, given the first value the stream yields
 		snapshot?: (first: Yielded<PA.ProcedureOutput<P>>) => unknown
+		// what a call answers with when the procedure returns null or undefined
+		notFound?: { code: `err:${string}`; msg: string }
 		// leave the procedure out of the MCP server
 		mcp?: false
 		// output fields that hold layer ids under a name that does not say so. Fields named layerId, layerIds,
@@ -52,9 +54,9 @@ const WEB_APP_STATE = 'state of the web app, with no use outside it'
 export const PROCEDURE_EXPOSURE = {
 	// ---- the caller
 	'users.getLoggedInUser': { description: 'The user the access token belongs to.', name: 'whoami' },
-	'rbac.getMyRoles': 'The roles and permissions of the user the access token belongs to.',
+	'rbac.getMyRoles': 'The roles of the user the access token belongs to. users.getLoggedInUser returns the permissions those roles grant.',
 	'users.getUsers': 'All SLM users, with their display names.',
-	'rbac.getUserDefinedRoles': 'The roles defined in SLM, with the permissions each grants.',
+	'rbac.getUserDefinedRoles': 'The roles defined in SLM. settings.global.watchSettings returns the permissions each role grants.',
 	'users.watchUserInvalidation': Expose.no(SNAPSHOT_HELD),
 	'users.getMyLinkedSteamAccounts': 'The Steam accounts linked to the caller.',
 	'users.beginSteamLinkVerification': Expose.no('verification needs an in-game step'),
@@ -92,7 +94,13 @@ export const PROCEDURE_EXPOSURE = {
 	'announcements.watch': 'The announcement SLM currently shows to its users, if any.',
 
 	// ---- layers
-	'layerQueries.getLayerInfo': 'Details of a layer: map, mode, factions and units, and its scores.',
+	'layerQueries.getLayerInfo': {
+		description: 'Details of a layer: map, mode, factions and units, and its scores.',
+		notFound: {
+			code: 'err:unknown-layer',
+			msg: 'No layer has this id. Layer text names the layer and both teams, as in "Gorodok_RAAS_v1:USA+CombinedArms:RGF+Armored".',
+		},
+	},
 
 	// ---- layer queue
 	'layerQueue.getQueue': {
@@ -141,7 +149,10 @@ export const PROCEDURE_EXPOSURE = {
 	// ---- match control
 	'squadServer.endMatch': { description: 'End the current match. The next layer in the queue starts.', destructive: true },
 	'squadServer.toggleFogOfWar': 'Turn fog of war on or off for the current match.',
-	'teamswaps.watchUpdates': 'Pending team swaps and the counterbalance state.',
+	'teamswaps.watchUpdates': {
+		description: 'Pending team swaps and the counterbalance state.',
+		snapshot: (first) => (first.code === 'init' ? first.state : first),
+	},
 	'teamswaps.dispatchOp': Expose.no('an edit-session op'),
 	'teamswaps.counterbalanceNow': { description: 'Run the team counterbalance now.', destructive: true },
 	'teamswaps.skipCounterbalance': 'Skip the next scheduled counterbalance.',
@@ -170,7 +181,8 @@ export const PROCEDURE_EXPOSURE = {
 		description: 'The last 100 matches on a server, oldest first, ending with the current match. history.query returns older matches.',
 		name: 'get_recent_matches',
 	},
-	'matchHistory.getMatchEvents': 'Everything that happened in one match.',
+	'matchHistory.getMatchEvents':
+		'Everything that happened in one match, the current match included. A whole match is large: pass `types` to return only some event types.',
 	'matchHistory.getPopulation': 'Player counts on a server over the last 6 hours, 24 hours or 7 days, in time buckets.',
 	'appEvents.list': { description: 'The SLM activity log: actions users and SLM took.', layerIdKeys: ['choices'] },
 

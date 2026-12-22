@@ -36,6 +36,7 @@ export type Call = {
 	stream: boolean
 	inputSchema: Record<string, unknown>
 	snapshot: (first: unknown) => unknown
+	notFound: Expose.Options<any>['notFound']
 	mcp: boolean
 	layerIdKeys: ReadonlySet<string>
 }
@@ -95,6 +96,7 @@ function resolve(path: PA.ProcedurePath, entry: Exclude<Expose.Entry<any>, Expos
 		stream,
 		inputSchema: inputJsonSchema(def.inputSchema),
 		snapshot: (options.snapshot as ((first: unknown) => unknown) | undefined) ?? ((first) => first),
+		notFound: options.notFound,
 		mcp: options.mcp !== false,
 		layerIdKeys: new Set(options.layerIdKeys),
 	}
@@ -170,9 +172,11 @@ function describeReq(req: RBAC.Req): string {
 export type Mode = 'snapshot' | 'stream'
 
 export async function invoke(ctx: C.OrpcBase & AT.Ctx.Grant, target: Call, input: unknown, mode: Mode): Promise<unknown> {
-	if (ctx.apiGrant?.readOnly && target.kind === 'write') return { code: 'err:read-only-token' as const }
+	if (ctx.apiGrant?.readOnly && target.kind === 'write') {
+		return { code: 'err:read-only-token' as const, msg: 'This access token is read-only and the call changes something.' }
+	}
 	const out = await call(target.procedure, input, { context: ctx, path: target.pathSegments, signal: ctx.signal })
-	if (!target.stream) return out
+	if (!target.stream) return out == null && target.notFound ? target.notFound : out
 	const iterator = out as AsyncIterator<unknown>
 	if (mode === 'stream') return iterator
 	try {
@@ -231,7 +235,17 @@ export type Outcome = { ok: true; value: unknown } | { ok: false; status: number
 export function outcomeOf(value: unknown): Outcome {
 	const code = (value as { code?: unknown } | null)?.code
 	if (typeof code !== 'string' || !code.startsWith('err:')) return { ok: true, value }
-	return { ok: false, status: statusOfErrCode(code), body: value as { code: string } }
+	return { ok: false, status: statusOfErrCode(code), body: errorBody(value as { code: string }) }
+}
+
+// Every refusal carries its explanation in `msg`. Procedures name that field `msg` or `message`, or leave it out, in
+// which case the code's own words stand in.
+function errorBody(value: { code: string; msg?: unknown; message?: unknown; [key: string]: unknown }) {
+	if (typeof value.msg === 'string') return value
+	const { message, ...rest } = value
+	if (typeof message === 'string') return { ...rest, msg: message }
+	const words = value.code.slice('err:'.length).replaceAll('-', ' ')
+	return { ...value, msg: words.charAt(0).toUpperCase() + words.slice(1) + '.' }
 }
 
 function statusOfErrCode(code: string) {
@@ -252,7 +266,12 @@ export function outcomeOfThrown(err: unknown): Outcome {
 		if (err.code === 'BAD_REQUEST') body.issues = (err.cause as { issues?: unknown } | undefined)?.issues ?? err.data
 		return { ok: false, status: err.status, body }
 	}
-	if (err instanceof Error && err.name === 'AbortError') return { ok: false, status: 499, body: { code: 'err:aborted' } }
+	if (err instanceof Error && err.name === 'AbortError')
+		return { ok: false, status: 499, body: { code: 'err:aborted', msg: 'The call was cancelled before it finished.' } }
 	log.error({ err }, 'an exposed procedure failed')
-	return { ok: false, status: 500, body: { code: 'err:internal' } }
+	return {
+		ok: false,
+		status: 500,
+		body: { code: 'err:internal', msg: 'SLM failed to answer. The cause is recorded in the SLM server log.' },
+	}
 }
