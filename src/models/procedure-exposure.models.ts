@@ -56,7 +56,9 @@ export const PROCEDURE_EXPOSURE = {
 	'users.getLoggedInUser': { description: 'The user the access token belongs to.', name: 'whoami' },
 	'rbac.getMyRoles': 'The roles of the user the access token belongs to. users.getLoggedInUser returns the permissions those roles grant.',
 	'users.getUsers': 'All SLM users, with their display names.',
-	'rbac.getUserDefinedRoles': 'The roles defined in SLM. settings.global.watchSettings returns the permissions each role grants.',
+	'rbac.getUserDefinedRoles': 'The roles defined in SLM. rbac.getRolePermissions returns the permissions each role grants.',
+	'rbac.getRolePermissions':
+		'The permissions each role grants, with the servers or other scope each permission is limited to. A permission marked `negating` takes that permission away from a user who holds it through another role.',
 	'users.watchUserInvalidation': Expose.no(SNAPSHOT_HELD),
 	'users.getMyLinkedSteamAccounts': 'The Steam accounts linked to the caller.',
 	'users.beginSteamLinkVerification': Expose.no('verification needs an in-game step'),
@@ -233,7 +235,11 @@ export const PROCEDURE_EXPOSURE = {
 	'battlemetrics.removeMyToken': Expose.no('passes a credential through the model'),
 
 	// ---- settings
-	'settings.server.watchSettings': "A server's settings.",
+	'settings.server.watchSettings': {
+		description: "A server's settings. settings.server.updateSettings changes them, one `path` into this object at a time.",
+		// the stream pairs the settings with the edit that produced them
+		snapshot: (first) => (Array.isArray(first) ? first[0] : first),
+	},
 	'settings.server.updateSettings': { description: "Change a server's settings. Only the fields sent change.", destructive: true },
 	'settings.global.watchSettings': 'The settings shared by every server.',
 	'settings.global.updateSettings': {
@@ -400,6 +406,7 @@ export const RESOURCES = {
 	'/me/steam-accounts': { list: 'users.getMyLinkedSteamAccounts' },
 	'/users': { list: via('users.getUsers', () => undefined) },
 	'/roles': { list: 'rbac.getUserDefinedRoles' },
+	'/roles/permissions': { list: 'rbac.getRolePermissions' },
 	'/steam-links/{steamId}': { get: 'users.getSteamAccountLink', replace: 'users.assignSteamLink', delete: 'users.removeSteamLink' },
 
 	// ---- servers and their live state

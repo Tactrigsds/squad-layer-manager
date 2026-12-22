@@ -164,13 +164,6 @@ export type PlayerFlagsAndProfile = {
 	flagIds: string[]
 	playerIds: SM.PlayerIds.IdQuery<'eos'>
 	profileUrl: string
-	hoursPlayed: number
-}
-
-export type PlayerProfile = {
-	hoursPlayer: number
-	profileUrl: string
-	bmPlayerId: string
 }
 
 export type PublicPlayerBmData = Record<string, PlayerFlagsAndProfile>

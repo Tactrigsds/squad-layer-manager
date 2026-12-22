@@ -353,6 +353,14 @@ test.describe('an access token', () => {
 		expect(pool).toMatchObject({ isError: false, body: { code: 'ok', pool: expect.any(Object), filterNames: expect.any(Object) } })
 		expect(pool.body.repeatRuleset.rules).toEqual(expect.arrayContaining([expect.objectContaining({ field: 'Layer' })]))
 
+		const settings = await mcpCall(app, adminToken, 'settings__server__get_settings', { serverId: app.serverId })
+		expect(settings.body.queue.mainPool).toEqual(pool.body.pool)
+
+		const rolePerms = await mcpCall(app, adminToken, 'rbac__get_role_permissions', { roles: ['historian'] })
+		expect(rolePerms.body).toEqual([
+			{ role: 'historian', permissions: expect.arrayContaining([expect.objectContaining({ type: 'history:query', negating: false })]) },
+		])
+
 		const types = await mcpCall(app, adminToken, 'list_types')
 		expect(types.body.serverEvents).toContain('server-event:PLAYER_DIED')
 		const described = await mcpCall(app, adminToken, 'describe_type', { name: 'server-event:PLAYER_DIED' })
@@ -364,7 +372,7 @@ test.describe('an access token', () => {
 	})
 
 	test('reads the current match and its newest events', async () => {
-		const status = await mcpCall(app, adminToken, 'squad_server__watch_layers_status', { serverId: app.serverId })
+		const status = await mcpCall(app, adminToken, 'squad_server__get_layers_status', { serverId: app.serverId })
 		const current = status.body.data.currentMatch as { ordinal: number; historyEntryId: number }
 
 		const events = await mcpCall(app, adminToken, 'match_history__get_match_events', { serverId: app.serverId, ordinal: current.ordinal })
@@ -391,7 +399,8 @@ test.describe('an access token', () => {
 			afterEventId: recent.body.lastEventId,
 		})
 		expect(since.body.events).toEqual([])
-		expect((await mcpListTools(app, adminToken)).map((t) => t.name)).not.toContain('squad_server__watch_chat_events')
+		// a tool answers once, so no tool is named for a stream
+		expect((await mcpListTools(app, adminToken)).map((t) => t.name).filter((name) => name.includes('watch'))).toEqual([])
 	})
 
 	test('runs console commands over a text session, answering each while the input is still open', async () => {

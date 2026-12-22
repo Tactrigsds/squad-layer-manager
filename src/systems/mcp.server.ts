@@ -23,6 +23,7 @@ const INSTRUCTIONS = [
 	'Squad Layer Manager (SLM) manages the layer queue, votes, players and settings of Squad game servers.',
 	"Tools act as the user who created the access token or connected this client, with at most that user's permissions.",
 	'Most tools take a serverId: list_servers names the servers the user can see.',
+	'A description names another call by its path: layerQueue.getQueue is the tool layer_queue__get_queue. A path that says watch is a tool that says get: squadServer.watchLayersStatus is squad_server__get_layers_status.',
 	'Layers are named by layer text such as "Gorodok_RAAS_v1:USA+CombinedArms:RGF+Armored" (the layer, then the faction and unit of each team). A denied call answers with err:permission-denied and the permissions that were missing.',
 ].join('\n')
 

@@ -198,6 +198,7 @@ export const PROCEDURE_ACCESS = {
 	'filterEdit.dispatchOps': Access.req((i: { filterId: string }) => RBAC.getWritePermReqForFilterEntity(i.filterId)),
 
 	'rbac.getUserDefinedRoles': Access.PUBLIC,
+	'rbac.getRolePermissions': GLOBAL_SETTINGS_READ,
 	'rbac.getMyRoles': Access.SELF,
 	'rbac.getSimulatableRoles': Access.FILTERED,
 	'rbac.getSuperConfig': GLOBAL_SETTINGS_READ,

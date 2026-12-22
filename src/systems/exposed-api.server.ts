@@ -89,7 +89,7 @@ function resolve(path: PA.ProcedurePath, entry: Exclude<Expose.Entry<any>, Expos
 		path,
 		pathSegments,
 		procedure,
-		name: options.name ?? defaultToolName(pathSegments),
+		name: options.name ?? defaultToolName(pathSegments, stream),
 		description: options.description + permissions,
 		kind,
 		destructive: options.destructive ?? false,
@@ -109,9 +109,11 @@ function procedureAt(segments: string[]): AnyProcedure {
 	return node
 }
 
-// squadServer.kickPlayers -> squad_server__kick_players
-export function defaultToolName(segments: string[]) {
-	return segments.map((s) => s.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)).join('__')
+// squadServer.kickPlayers -> squad_server__kick_players. A stream answers a tool call once, with its current value, so
+// its tool is named for a read: squadServer.watchTickRate -> squad_server__get_tick_rate
+export function defaultToolName(segments: string[], stream: boolean) {
+	const name = segments.map((s) => s.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)).join('__')
+	return stream ? name.replace(/__watch(?=_|$)/, '__get') : name
 }
 
 function inputJsonSchema(schema: unknown): Record<string, unknown> {
