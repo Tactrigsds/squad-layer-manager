@@ -409,9 +409,30 @@ docs build fails, if a tool schema is still not an object.</p>
 than dense ids, since an API caller cannot load the layer data a dense id is relative to. It finds dense ids by field
 name (<code>layerId</code>, <code>layerIds</code>, <code>&lt;x&gt;LayerId</code>, <code>&lt;x&gt;LayerIds</code>), so a new output needs nothing as long as its layer id
 fields follow that convention. An exposure entry&#x27;s <code>layerIdKeys</code> names any field that does not.</p>
-<p>A new procedure needs an exposure entry, and if it is exposed, a resource. A procedure that edits through an op
-protocol, such as <code>layerQueue.dispatchOp</code>, is left out, and a granular procedure that applies and saves in one call
-(<code>layerQueue.addItems</code>) is exposed in its place.</p>
+<p>A new procedure needs an exposure entry, and if it is exposed, a resource and an <code>API_VERSION</code> bump. A procedure that
+edits through an op protocol, such as <code>layerQueue.dispatchOp</code>, is left out, and a granular procedure that applies and
+saves in one call (<code>layerQueue.addItems</code>) is exposed in its place.</p>
+<p><strong>The SLM API is versioned by hand, the way the plugin API is.</strong> <code>API_VERSION</code> in
+<code>src/models/procedure-exposure.models.ts</code> is the semver of what <code>/mcp</code> and <code>/api/v1</code> offer, apart from the version of
+SLM and from the plugin API&#x27;s <code>API_VERSION</code>. Every response from either endpoint carries it in an
+<code>SLM-API-Version</code> header, set on the raw response in fastify&#x27;s <code>onRequest</code> hook so that hijacked replies carry it too.
+<code>slm_version</code> and <code>GET /api/v1/version</code> return it as <code>apiVersion</code>, and the OpenAPI description gives it as
+<code>info.version</code>.</p>
+<p>A breaking change moves the major, an addition the minor, and a fix the patch:</p>
+<ul>
+<li>major: a tool, endpoint or field is removed or renamed, an input becomes required or narrower, a field of an answer
+becomes optional, nullable or another type, a closed union in an answer gains a member, a call needs a new
+permission, or a path, method, status or meaning changes.</li>
+<li>minor: a new tool or endpoint, a new optional input or accepted value, a new field in an answer, a new <code>err:*</code> code,
+or a deprecation.</li>
+<li>patch: behavior or a schema brought in line with what is documented, when no client relies on the old behavior.</li>
+</ul>
+<p>The docstring on <code>API_VERSION</code> lists the full rules. <code>src/exposed-api-report.md</code> is a generated snapshot of every MCP
+tool&#x27;s input schema and annotations and of every REST operation and shared schema in the OpenAPI description, without
+descriptions. <code>pnpm exposed-api:report</code> regenerates it and refuses to write unless <code>API_VERSION</code> moved: any changed line
+needs a bump, and a removed line needs a breaking one. The diff is judged against origin/main&#x27;s copy, so a branch bumps
+once. CI and the pre-push hook run <code>pnpm exposed-api:report:check</code>. SLM declares no schema for answers, so a change to what a
+call answers with is review&#x27;s to catch, and needs a bump by hand.</p>
 <h2 id="client-side-patterns" class="docs-heading">Client-side patterns<a href="#client-side-patterns" class="docs-heading-link" aria-label="Link to this section" data-pagefind-ignore=""><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-link size-3.5" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg></a><a href="https://github.com/Tactrigsds/squad-layer-manager/blob/main/docs/developers/architecture.md#client-side-patterns" class="docs-heading-src" aria-label="View the source of this section" data-pagefind-ignore=""><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-code size-3.5" aria-hidden="true"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>source</a></h2>
 <p>Most of the client&#x27;s state is neither global nor local. It belongs to &quot;the server dashboard you currently have open&quot;,
 which is created and destroyed as you navigate. Frames hold that state.</p>
