@@ -23,8 +23,8 @@ jobs:
       steps:
          - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-         # api:report:check enforces the API_VERSION bump against origin/main's report, and silently skips that
-         # when the ref is missing, as it is in the default shallow checkout
+         # api:report:check and exposed-api:report:check enforce their API_VERSION bump against origin/main's report, and
+         # silently skip that when the ref is missing, as it is in the default shallow checkout
          - name: Fetch main
            run: git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
 
@@ -55,6 +55,9 @@ jobs:
 
          - name: Check the plugin API report is up to date
            run: pnpm run api:report:check
+
+         - name: Check the SLM API report is up to date
+           run: pnpm run exposed-api:report:check
 
          - name: Check the docs for dead links
            run: pnpm run docs:lint

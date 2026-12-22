@@ -76,6 +76,10 @@ process.stdin.on('end', () => {
 		execSync('pnpm run api:report:check', { stdio: 'inherit' })
 		console.log('✅ Plugin API report up to date\n')
 
+		console.log('🔌 Checking SLM API report...')
+		execSync('pnpm run exposed-api:report:check', { stdio: 'inherit' })
+		console.log('✅ SLM API report up to date\n')
+
 		// the hook cannot see the PR description, so a "Changelog: none" there does not count here
 		console.log('📰 Checking changelog...')
 		execFileSync('pnpm', ['run', 'changelog:check', ...changelogCheckArgs(process.argv[2], refs)], { stdio: 'inherit' })

@@ -97,9 +97,9 @@ status or the next layer, answers with the value at the time of the call.
 The REST API is served under `/api/v1`. Send an access token, or an OAuth client's token, in an `Authorization: Bearer`
 header.
 `/api/v1/openapi.json` describes every endpoint, and can be loaded into an OpenAPI client or code generator. It can be
-opened in a browser without a token, and _MCP/API Access_ links to it. `/api/v1/version` returns the version of SLM
-and of its plugin API. The [OpenAPI description for this version of SLM](../../api/openapi.json) can also be read
-here, without a server.
+opened in a browser without a token, and _MCP/API Access_ links to it. `/api/v1/version` returns the version of SLM,
+of the SLM API and of the plugin API. The [OpenAPI description for this version of SLM](../../api/openapi.json) can
+also be read here, without a server.
 
 ```sh
 curl -H "Authorization: Bearer slm_pat_..." https://slm.example.com/api/v1/servers/my-server/queue
@@ -145,6 +145,25 @@ curl -X POST https://slm.example.com/api/v1/servers/my-server/queue/items \
 | 412           | `If-Match` names an old version                                           |
 | 422           | SLM refused the request; the body's `code` names the reason               |
 | 429           | the token holds too many open streams                                     |
+
+## API versions
+
+The MCP server and the REST API are versioned together as the SLM API, with a version such as `1.2.0`. That version is
+separate from the version of SLM and from the version of the plugin API. Every response from `/mcp` and `/api/v1` carries
+it in an `SLM-API-Version` header. The `slm_version` tool and `GET /api/v1/version` return it as `apiVersion`, and the
+OpenAPI description gives it as `info.version`.
+
+The version follows [semver](https://semver.org):
+
+- The major version moves when a change can break a client: a tool, endpoint or field is removed or renamed, an input
+  becomes required or accepts less, a field of a response becomes optional or changes type, or a call needs a new
+  permission.
+- The minor version moves when something is added: a tool, an endpoint, an optional input, a field in a response, or a
+  new `err:*` code.
+- The patch version moves when a call is fixed to do what its description says.
+
+A script written against `1.2.0` works with every later `1.x` version. Check the major version to detect a breaking
+upgrade. Treat an `err:*` code the script does not recognise as a refusal, since a minor version can add one.
 
 ## Layers
 

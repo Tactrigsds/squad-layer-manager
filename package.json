@@ -14,6 +14,8 @@
 		"check": "tsx --tsconfig tsconfig.node.json src/scripts/extract-messages.ts --quiet && tsc -b",
 		"api:report": "tsx --tsconfig tsconfig.node.json src/scripts/plugin-api-report.ts generate",
 		"api:report:check": "tsx --tsconfig tsconfig.node.json src/scripts/plugin-api-report.ts check",
+		"exposed-api:report": "tsx --tsconfig tsconfig.node.json src/scripts/extract-messages.ts --quiet && tsx --tsconfig tsconfig.node.json src/scripts/exposed-api-report.ts generate",
+		"exposed-api:report:check": "tsx --tsconfig tsconfig.node.json src/scripts/extract-messages.ts --quiet && tsx --tsconfig tsconfig.node.json src/scripts/exposed-api-report.ts check",
 		"format": "oxfmt",
 		"format:check": "oxfmt --check",
 		"i18n:lint": "tsx --tsconfig tsconfig.node.json src/scripts/extract-messages.ts lint",

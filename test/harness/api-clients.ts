@@ -5,14 +5,14 @@ import * as AR from '@/app-routes'
 
 import type { AppFixture } from './app-fixture'
 
-export type McpToolResult = { status: number; isError: boolean; body: any }
+export type McpToolResult = { status: number; headers: Headers; isError: boolean; body: any }
 
 // One tools/call against the app's MCP endpoint, as a client holding `token` makes it. A refused token answers with
 // an http status and no JSON-RPC result.
 export async function mcpCall(app: AppFixture, token: string, tool: string, args: Record<string, unknown> = {}): Promise<McpToolResult> {
-	const { status, json } = await mcpRequest(app, token, 'tools/call', { name: tool, arguments: args })
-	if (!json.result) return { status, isError: true, body: json }
-	return { status, isError: json.result.isError === true, body: JSON.parse(json.result.content[0].text) }
+	const { status, headers, json } = await mcpRequest(app, token, 'tools/call', { name: tool, arguments: args })
+	if (!json.result) return { status, headers, isError: true, body: json }
+	return { status, headers, isError: json.result.isError === true, body: JSON.parse(json.result.content[0].text) }
 }
 
 // tools/list, parsed by the MCP SDK's client schema, which rejects the whole list when one tool breaks it
@@ -32,7 +32,7 @@ async function mcpRequest(app: AppFixture, token: string, method: string, params
 		},
 		body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
 	})
-	return { status: res.status, json: (await res.json()) as any }
+	return { status: res.status, headers: res.headers, json: (await res.json()) as any }
 }
 
 export type RestResponse = { status: number; headers: Headers; body: any }

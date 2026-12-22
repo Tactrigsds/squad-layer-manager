@@ -217,14 +217,21 @@ test.describe('an access token', () => {
 			status: 200,
 			body: {
 				version: expect.any(String),
+				apiVersion: expect.stringMatching(/^\d+\.\d+\.\d+$/),
 				pluginApiVersion: expect.stringMatching(/^\d+\.\d+\.\d+$/),
 				docsUrl: expect.stringMatching(/^https?:\/\//),
 				repoUrl: expect.stringMatching(/^https?:\/\//),
 			},
 		})
-		expect((await restCall(app, 'nope', 'GET', '/version')).status).toBe(401)
+		const apiVersion = version.body.apiVersion
+		expect(version.headers.get('slm-api-version')).toBe(apiVersion)
+		expect(queue.headers.get('slm-api-version')).toBe(apiVersion)
+		const refused = await restCall(app, 'nope', 'GET', '/version')
+		expect(refused.status).toBe(401)
+		expect(refused.headers.get('slm-api-version')).toBe(apiVersion)
+		expect((await mcpCall(app, viewerToken, 'slm_version')).body.apiVersion).toBe(apiVersion)
 		const openApi = (await (await fetch(`${app.appUrl}/api/v1/openapi.json`)).json()) as { info: { version: string } }
-		expect(openApi.info.version).toBe(version.body.version)
+		expect(openApi.info.version).toBe(apiVersion)
 	})
 
 	test("edits the queue with its user's permissions, against the version it read", async () => {

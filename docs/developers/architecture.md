@@ -334,9 +334,32 @@ than dense ids, since an API caller cannot load the layer data a dense id is rel
 name (`layerId`, `layerIds`, `<x>LayerId`, `<x>LayerIds`), so a new output needs nothing as long as its layer id
 fields follow that convention. An exposure entry's `layerIdKeys` names any field that does not.
 
-A new procedure needs an exposure entry, and if it is exposed, a resource. A procedure that edits through an op
-protocol, such as `layerQueue.dispatchOp`, is left out, and a granular procedure that applies and saves in one call
-(`layerQueue.addItems`) is exposed in its place.
+A new procedure needs an exposure entry, and if it is exposed, a resource and an `API_VERSION` bump. A procedure that
+edits through an op protocol, such as `layerQueue.dispatchOp`, is left out, and a granular procedure that applies and
+saves in one call (`layerQueue.addItems`) is exposed in its place.
+
+**The SLM API is versioned by hand, the way the plugin API is.** `API_VERSION` in
+`src/models/procedure-exposure.models.ts` is the semver of what `/mcp` and `/api/v1` offer, apart from the version of
+SLM and from the plugin API's `API_VERSION`. Every response from either endpoint carries it in an
+`SLM-API-Version` header, set on the raw response in fastify's `onRequest` hook so that hijacked replies carry it too.
+`slm_version` and `GET /api/v1/version` return it as `apiVersion`, and the OpenAPI description gives it as
+`info.version`.
+
+A breaking change moves the major, an addition the minor, and a fix the patch:
+
+- major: a tool, endpoint or field is removed or renamed, an input becomes required or narrower, a field of an answer
+  becomes optional, nullable or another type, a closed union in an answer gains a member, a call needs a new
+  permission, or a path, method, status or meaning changes.
+- minor: a new tool or endpoint, a new optional input or accepted value, a new field in an answer, a new `err:*` code,
+  or a deprecation.
+- patch: behavior or a schema brought in line with what is documented, when no client relies on the old behavior.
+
+The docstring on `API_VERSION` lists the full rules. `src/exposed-api-report.md` is a generated snapshot of every MCP
+tool's input schema and annotations and of every REST operation and shared schema in the OpenAPI description, without
+descriptions. `pnpm exposed-api:report` regenerates it and refuses to write unless `API_VERSION` moved: any changed line
+needs a bump, and a removed line needs a breaking one. The diff is judged against origin/main's copy, so a branch bumps
+once. CI and the pre-push hook run `pnpm exposed-api:report:check`. SLM declares no schema for answers, so a change to what a
+call answers with is review's to catch, and needs a bump by hand.
 
 ## Client-side patterns
 
