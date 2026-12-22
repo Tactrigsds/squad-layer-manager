@@ -132,7 +132,7 @@ export const PROCEDURE_EXPOSURE = {
 	'layerQueue.getViolations':
 		"What the items of the server's saved queue break. `repeats` are the repeat rules an item breaks, each with the earlier item or match it repeats. `matchedFilters` are the filters the server marks layers with. `warnings` are the subset SLM warns admins about: repeats, layer pool and filter messages, and mods the server lacks. An item that breaks nothing is left out.",
 	'layerQueue.getPoolConfig':
-		"A server's layer pool configuration, as the pool configuration window shows it: the pool filter, the filters that mark layers, warn about them or constrain generated layers, the layer and vote generation settings, the server's repeat ruleset with its rules, and the next layer settings. `filterNames` names each filter the configuration refers to.",
+		"A server's layer pool configuration, as the pool configuration window shows it: the pool filter, the filters that mark layers, warn about them or constrain generated layers, the layer and vote generation settings, the server's repeat ruleset with its rules, and the next layer settings. `filterNames` names each filter the configuration refers to. This call changes nothing: settings.server.updateSettings changes the pool (`pool` is the server setting `queue.mainPool`) and the next layer settings, and settings.global.saveRepeatRuleset changes the rules of a repeat ruleset.",
 	'layerQueue.addItems': 'Add layers to the queue, at `position` or at the end, and save.',
 	'layerQueue.moveItem': 'Move a queue item to `position` and save.',
 	'layerQueue.editItem': 'Replace the layer of a queue item and save. Vote items cannot be edited this way.',
