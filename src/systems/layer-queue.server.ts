@@ -29,6 +29,7 @@ import * as L from '@/models/layer.models'
 import type * as MH from '@/models/match-history.models'
 import type * as Msgs from '@/models/messages.models'
 import * as ATTRS from '@/models/otel-attrs.models'
+import * as RRS from '@/models/repeat-rulesets.models'
 import * as SE from '@/models/server-events.models'
 import type * as SS from '@/models/server-state.models'
 import * as SETTINGS from '@/models/settings.models'
@@ -953,18 +954,14 @@ function describeProblems(problems: LQY.ConstraintProblem[]): string {
 		.join('\n')
 }
 
-// What the queue head breaks, as the layer table's own warning indicators would show it: the repeat rules it
-// violates, the pool filters it misses, and the configured filters it could not be checked against because they
-// cannot be applied. Undefined when there is nothing to report, so a caller can drop the whole section rather than
-// render an empty one.
-async function nextLayerViolations(ctx: C.Db & SQS.Ctx & LQ.Ctx & MH.Ctx & SETTINGS.Ctx & CS.AbortSignal) {
-	const head = getSavedQueue(ctx)[0]
-	if (!head) return undefined
+// What the saved queue's items break, as the layer table's own warning indicators would show it: the repeat rules
+// an item violates, the pool filters it misses, and the mods it needs that the server lacks. `uncheckedFilters` are
+// the configured filters no item could be checked against, because they cannot be applied.
+async function savedQueueViolations(ctx: C.Db & SQS.Ctx & LQ.Ctx & MH.Ctx & SETTINGS.Ctx & CS.AbortSignal) {
 	const serverState = SquadServer.getServerState(ctx)
 	const allConstraints = SETTINGS.getSettingsConstraints(serverState.settings, Settings.repeatRulesFor(serverState.settings), {
 		generatingLayers: false,
 	})
-	// statuses need the engine, so the query ctx is only resolved once there is a head to report on
 	const queryCtx = await LayerQueries.resolveLayerQueryCtx(ctx)
 	const statusRes = await LayerQueriesShared.getLayerItemStatuses({
 		ctx: queryCtx,
@@ -974,31 +971,75 @@ async function nextLayerViolations(ctx: C.Db & SQS.Ctx & LQ.Ctx & MH.Ctx & SETTI
 			list: await LayerQueries.resolveLayerItemsState(ctx),
 		},
 	})
-	// a vote warns through its choices, so report the choice the vote currently resolves to
-	const headItemId = LL.isVoteItem(head) ? head.choices.find((c) => c.layerId === head.layerId)?.itemId : head.itemId
-	const warns = statusRes.statuses.warns.filter((w) => w.itemId === headItemId)
 	// the filters whose warnings could not be raised. One that only marks layers raises none to miss.
 	const unchecked = statusRes.statuses.problems.filter((problem) => {
 		if (problem.part !== 'filter') return false
 		const constraint = allConstraints.find((c) => c.id === problem.constraintId)
 		return constraint?.type === 'filter-entity' && constraint.warn !== 'disabled'
 	})
-	const uncheckedFilters = skippedFilterNames(unchecked)
-	if (warns.length === 0 && uncheckedFilters.length === 0) return undefined
-	const repeatViolations = warns.filter((w) => w.type === 'repeat-rule-violation-warning').flatMap((w) => w.descriptors)
-	const poolViolations = warns
-		.filter((w) => w.type === 'filter-entity-warning')
-		.map((w) => {
-			const constraint = allConstraints.find((c) => c.id === w.constraintId)! as Extract<LQY.Constraint, { type: 'filter-entity' }>
-			const entity = queryCtx.filters.get(constraint.filterId)
-			// warn 'inverted' fires when the layer does NOT match, so use the miss indicator's message
-			const missed = constraint.warn === 'inverted'
-			return (
-				(missed ? entity?.invertedAlertMessage : entity?.alertMessage) ?? `${missed ? '!' : ''}${entity?.name ?? constraint.filterId}`
-			)
-		})
-	const unsupportedMods = [...new Set(warns.filter((w) => w.type === 'unsupported-mod-warning').map((w) => w.collection))]
-	return { repeatViolations, poolViolations, unsupportedMods, uncheckedFilters }
+
+	// a vote is judged through its choices, so its statuses are those of the choice it currently resolves to
+	const statusItemId = (item: LL.Item) =>
+		LL.isVoteItem(item) ? item.choices.find((c) => c.layerId === item.layerId)?.itemId : item.itemId
+
+	function filterOf(constraintId: string) {
+		const constraint = allConstraints.find((c) => c.id === constraintId) as Extract<LQY.Constraint, { type: 'filter-entity' }>
+		return { constraint, entity: queryCtx.filters.get(constraint.filterId) }
+	}
+
+	// what SLM warns an admin about on this item. Undefined when it warns about nothing.
+	function warningsOf(item: LL.Item) {
+		const itemId = statusItemId(item)
+		const warns = statusRes.statuses.warns.filter((w) => w.itemId === itemId)
+		if (warns.length === 0) return undefined
+		const repeatViolations = warns.filter((w) => w.type === 'repeat-rule-violation-warning').flatMap((w) => w.descriptors)
+		const poolViolations = warns
+			.filter((w) => w.type === 'filter-entity-warning')
+			.map((w) => {
+				const { constraint, entity } = filterOf(w.constraintId)
+				// warn 'inverted' fires when the layer does NOT match, so use the miss indicator's message
+				const missed = constraint.warn === 'inverted'
+				return (
+					(missed ? entity?.invertedAlertMessage : entity?.alertMessage) ??
+					`${missed ? '!' : ''}${entity?.name ?? constraint.filterId}`
+				)
+			})
+		const unsupportedMods = [...new Set(warns.filter((w) => w.type === 'unsupported-mod-warning').map((w) => w.collection))]
+		return { repeatViolations, poolViolations, unsupportedMods }
+	}
+
+	// everything the layer table would mark on this item, whether or not SLM warns about it
+	function marksOf(item: LL.Item) {
+		const itemId = statusItemId(item)
+		const descriptors = (itemId && statusRes.statuses.matchDescriptors.get(itemId)) || []
+		return {
+			repeats: descriptors.filter((d) => d.type === 'repeat-rule'),
+			filters: descriptors
+				.filter((d) => d.type === 'filter-entity')
+				.map((d) => {
+					const { constraint, entity } = filterOf(d.constraintId)
+					return { filterId: constraint.filterId, name: entity?.name ?? constraint.filterId }
+				}),
+		}
+	}
+
+	return { warningsOf, marksOf, uncheckedFilters: skippedFilterNames(unchecked) }
+}
+
+// What the queue head breaks. Undefined when there is nothing to report, so a caller can drop the whole section rather
+// than render an empty one.
+async function nextLayerViolations(ctx: C.Db & SQS.Ctx & LQ.Ctx & MH.Ctx & SETTINGS.Ctx & CS.AbortSignal) {
+	const head = getSavedQueue(ctx)[0]
+	if (!head) return undefined
+	const violations = await savedQueueViolations(ctx)
+	const own = violations.warningsOf(head)
+	if (!own && violations.uncheckedFilters.length === 0) return undefined
+	return {
+		repeatViolations: own?.repeatViolations ?? [],
+		poolViolations: own?.poolViolations ?? [],
+		unsupportedMods: own?.unsupportedMods ?? [],
+		uncheckedFilters: violations.uncheckedFilters,
+	}
 }
 
 export async function warnShowNext(
@@ -1472,6 +1513,63 @@ export const apiRouter = {
 		if (ctxRes.code !== 'ok') return ctxRes
 		const state = ctxRes.ctx.layerQueue.session.state
 		return { code: 'ok' as const, version: state.editWindowSeqId, items: state.savedList.map(toApiItem) }
+	}),
+
+	getPoolConfig: orpcBase.input(z.object({ serverId: z.string() })).handler(async ({ context, input }) => {
+		const ctxRes = await SquadServer.tryCtx(context, input.serverId)
+		if (ctxRes.code !== 'ok') return ctxRes
+		const settings = SquadServer.getServerState(ctxRes.ctx).settings
+		const repeatRules = Settings.repeatRulesFor(settings)
+		const filters = (await LayerQueries.resolveLayerQueryCtx(ctxRes.ctx)).filters
+		const filterNames: Record<string, string> = {}
+		for (const generatingLayers of [false, true]) {
+			for (const constraint of SETTINGS.getSettingsConstraints(settings, repeatRules, { generatingLayers })) {
+				if (constraint.type !== 'filter-entity') continue
+				const entity = filters.get(constraint.filterId)
+				if (entity) filterNames[constraint.filterId] = entity.name
+			}
+		}
+		const ruleset = RRS.find(Settings.GLOBAL_SETTINGS.repeatRulesets, settings.queue.mainPool.repeatRulesetId)
+		return {
+			code: 'ok' as const,
+			pool: settings.queue.mainPool,
+			filterNames,
+			repeatRuleset: ruleset ? { id: ruleset.id, name: ruleset.name, rules: repeatRules } : null,
+			autoStartVoteDelay: settings.vote.autoStartVoteDelay,
+			overrideAdminSetNextLayer: settings.overrideAdminSetNextLayer,
+			warnOnNextLayerChange: settings.warnOnNextLayerChange,
+		}
+	}),
+
+	getViolations: orpcBase.input(z.object({ serverId: z.string() })).handler(async ({ context, input }) => {
+		const ctxRes = await SquadServer.tryCtx(context, input.serverId)
+		if (ctxRes.code !== 'ok') return ctxRes
+		const ctx = ctxRes.ctx
+		const state = ctx.layerQueue.session.state
+		const violations = await savedQueueViolations(ctx)
+		const repeat = (d: LQY.RepeatMatchDescriptor) => ({
+			field: d.field,
+			repeatOffset: d.repeatOffset,
+			sourceItemId: d.sourceItemId,
+			sourceLayerId: d.sourceLayerId,
+		})
+		const items = state.savedList.flatMap((item) => {
+			const marks = violations.marksOf(item)
+			const warnings = violations.warningsOf(item)
+			if (!warnings && marks.repeats.length === 0 && marks.filters.length === 0) return []
+			return {
+				itemId: item.itemId,
+				layerId: item.layerId,
+				repeats: marks.repeats.map(repeat),
+				matchedFilters: marks.filters,
+				warnings: {
+					repeats: (warnings?.repeatViolations ?? []).map(repeat),
+					filters: warnings?.poolViolations ?? [],
+					unsupportedMods: warnings?.unsupportedMods ?? [],
+				},
+			}
+		})
+		return { code: 'ok' as const, version: state.editWindowSeqId, items, uncheckedFilters: violations.uncheckedFilters }
 	}),
 
 	addItems: orpcBase

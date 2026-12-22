@@ -86,12 +86,27 @@ export const PROCEDURE_EXPOSURE = {
 	'squadServer.watchServerRolling': 'Whether the server is in the middle of a layer roll.',
 	'squadServer.watchPendingRestarts': 'Servers with a pending restart.',
 	'squadServer.getJoinLink': 'A link that opens Squad and joins the server.',
-	'squadServer.watchChatEvents': 'Recent in-game chat and server events.',
+	'squadServer.watchChatEvents': {
+		description:
+			'The in-game chat and server events of the current match, from its start. squadServer.getRecentEvents returns the newest events.',
+		mcp: false,
+	},
+	'squadServer.getRecentEvents':
+		'The newest in-game chat and server events of the current match, oldest first: chat, kills, wounds, joins, squad changes and more. Events name players by EOS id, and `playerNames` maps each id to a username.',
 	'squadServer.listAdminListGroups': 'The admin list groups SLM reads in-game admins from.',
 	'settings.public.watchPublicSettings': 'The servers and public settings the caller can see.',
 	'config.watchConfig': Expose.no(WEB_APP_STATE),
 	'config.getVersion': { description: 'The version of SLM this server runs, and the plugin API version it offers.', name: 'slm_version' },
 	'announcements.watch': 'The announcement SLM currently shows to its users, if any.',
+	'apiTypes.list': {
+		description:
+			'The names of the types apiTypes.describe can describe: every server event type (what happens in game), every app event type (what SLM and its users do), and the larger values other calls return.',
+		name: 'list_types',
+	},
+	'apiTypes.describe': {
+		description: 'The fields of a type, as JSON Schema. Other calls return layer ids as layer text where this schema shows a layer id.',
+		name: 'describe_type',
+	},
 
 	// ---- layers
 	'layerQueries.getLayerInfo': {
@@ -102,11 +117,22 @@ export const PROCEDURE_EXPOSURE = {
 		},
 	},
 
+	'layerQueries.queryLayers':
+		"Search the layer table: every layer with its factions, units and scores. `filter` narrows the result, and its Vehicle and VehicleType columns match the vehicles a team's unit fields. With `serverId`, each layer reports whether it is in the server's layer pool and which repeat rules it would break at a queue position. Results come in pages.",
+	'layerQueries.listColumnValues':
+		'The values of a layer column, with the number of layers holding each: every map, gamemode, faction, unit, vehicle or vehicle type.',
+	'layerQueries.listMaps':
+		'Every map with its layers, and the gamemode, version and size of each. `search` finds a layer from part of its name.',
+
 	// ---- layer queue
 	'layerQueue.getQueue': {
 		description:
 			"The server's saved layer queue, first item next. `version` changes on every save; pass it as `expectedVersion` to a queue edit to refuse the edit if the queue changed since.",
 	},
+	'layerQueue.getViolations':
+		"What the items of the server's saved queue break. `repeats` are the repeat rules an item breaks, each with the earlier item or match it repeats. `matchedFilters` are the filters the server marks layers with. `warnings` are the subset SLM warns admins about: repeats, layer pool and filter messages, and mods the server lacks. An item that breaks nothing is left out.",
+	'layerQueue.getPoolConfig':
+		"A server's layer pool configuration, as the pool configuration window shows it: the pool filter, the filters that mark layers, warn about them or constrain generated layers, the layer and vote generation settings, the server's repeat ruleset with its rules, and the next layer settings. `filterNames` names each filter the configuration refers to.",
 	'layerQueue.addItems': 'Add layers to the queue, at `position` or at the end, and save.',
 	'layerQueue.moveItem': 'Move a queue item to `position` and save.',
 	'layerQueue.editItem': 'Replace the layer of a queue item and save. Vote items cannot be edited this way.',
@@ -385,13 +411,22 @@ export const RESOURCES = {
 	'/servers/{serverId}/rolling': { get: 'squadServer.watchServerRolling' },
 	'/servers/{serverId}/join-link': { get: 'squadServer.getJoinLink' },
 	'/servers/{serverId}/chat': { list: 'squadServer.watchChatEvents' },
+	'/servers/{serverId}/events': { list: 'squadServer.getRecentEvents' },
 	'/admin-list-groups': { list: 'squadServer.listAdminListGroups' },
 	'/settings/public': { get: 'settings.public.watchPublicSettings' },
 	'/announcement': { get: 'announcements.watch' },
+	'/types': { list: 'apiTypes.list' },
+	'/types/{name}': { get: 'apiTypes.describe' },
+	'/layers': { list: 'layerQueries.queryLayers' },
+	'/layers/search': { action: 'layerQueries.queryLayers' },
+	'/layers/column-values': { action: 'layerQueries.listColumnValues' },
+	'/maps': { list: 'layerQueries.listMaps' },
 	'/layers/{layerId}': { get: 'layerQueries.getLayerInfo' },
 
 	// ---- the layer queue
 	'/servers/{serverId}/queue': { get: 'layerQueue.getQueue' },
+	'/servers/{serverId}/queue/violations': { get: 'layerQueue.getViolations' },
+	'/servers/{serverId}/pool': { get: 'layerQueue.getPoolConfig' },
 	'/servers/{serverId}/queue/clear': { action: 'layerQueue.clear' },
 	'/servers/{serverId}/queue/items': { create: 'layerQueue.addItems' },
 	'/servers/{serverId}/queue/items/{itemId}': { update: 'layerQueue.editItem', delete: 'layerQueue.removeItem' },

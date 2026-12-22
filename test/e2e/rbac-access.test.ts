@@ -1,6 +1,8 @@
 import type { Page } from '@playwright/test'
 import * as Crypto from 'node:crypto'
 
+import * as FB from '@/models/filter-builders.models'
+
 import { mcpCall, mcpListTools, restCall, restTextStream } from '../harness/api-clients'
 import { ADMIN_USER, type AppFixture, createAppFixture, type TestUser } from '../harness/app-fixture'
 import { role } from '../harness/arrange'
@@ -303,6 +305,93 @@ test.describe('an access token', () => {
 		expect(JSON.stringify(dense.body)).toMatch(denseLayerId)
 
 		expect((await restCall(app, adminToken, 'GET', '/app-events?layerIds=nope')).status).toBe(400)
+	})
+
+	test('finds layers, judges the queue and describes what it returns', async () => {
+		const queue = await mcpCall(app, adminToken, 'layer_queue__get_queue', { serverId: app.serverId })
+		const layerText = queue.body.items.find((i: { type: string }) => i.type === 'layer').layer as string
+		const layerName = layerText.split(':')[0]
+
+		const bare = await mcpCall(app, adminToken, 'layer_queries__get_layer_info', { layerId: layerName })
+		expect(bare).toMatchObject({ isError: true, body: { code: 'err:unknown-layer', msg: expect.any(String) } })
+
+		const maps = await mcpCall(app, adminToken, 'layer_queries__list_maps', { search: layerName.toLowerCase().replaceAll('_', ' ') })
+		expect(maps.body.maps.flatMap((m: { layers: { layer: string }[] }) => m.layers.map((l) => l.layer))).toContain(layerName)
+
+		const plain = await mcpCall(app, adminToken, 'layer_queries__query_layers', { filter: FB.eq('Gamemode', 'RAAS'), pageSize: 5 })
+		expect(plain).toMatchObject({ isError: false, body: { code: 'ok' } })
+		expect(plain.body.totalCount).toBeGreaterThan(0)
+		expect(plain.body.layers[0]).not.toHaveProperty('repeats')
+		const raas = plain.body.layers[0] as { layerId: string; Layer: string }
+		expect(raas.layerId).toMatch(new RegExp(`^${raas.Layer}:`))
+
+		// a seed layer breaks no repeat rule, so the queue is given a layer that can: twice, so the second repeats the first
+		const queued = await mcpCall(app, adminToken, 'layer_queue__add_items', {
+			serverId: app.serverId,
+			layerIds: [raas.layerId, raas.layerId],
+		})
+		expect(queued).toMatchObject({ isError: false, body: { code: 'ok' } })
+
+		const filter = FB.eq('Layer', raas.Layer)
+		const judged = await mcpCall(app, adminToken, 'layer_queries__query_layers', { filter, serverId: app.serverId, pageSize: 5 })
+		expect(judged.body.layers[0].repeats).toEqual(expect.arrayContaining([expect.objectContaining({ field: 'Layer' })]))
+		const fresh = await mcpCall(app, adminToken, 'layer_queries__query_layers', { filter, serverId: app.serverId, noRepeats: true })
+		expect(fresh.body.totalCount).toBe(0)
+
+		const values = await mcpCall(app, adminToken, 'layer_queries__list_column_values', { column: 'Map' })
+		expect(values.body.values).toEqual(expect.arrayContaining([expect.objectContaining({ count: expect.any(Number) })]))
+		const unknownColumn = await mcpCall(app, adminToken, 'layer_queries__list_column_values', { column: 'Nope' })
+		expect(unknownColumn).toMatchObject({ isError: true, body: { code: 'err:unknown-column', msg: expect.any(String) } })
+
+		const violations = await mcpCall(app, adminToken, 'layer_queue__get_violations', { serverId: app.serverId })
+		expect(violations).toMatchObject({ isError: false, body: { code: 'ok', version: queued.body.version } })
+		const repeated = violations.body.items.filter((i: { layerId: string }) => i.layerId === raas.layerId)
+		expect(repeated.at(-1).repeats).toEqual(expect.arrayContaining([expect.objectContaining({ field: 'Layer' })]))
+		expect(repeated.at(-1).warnings.repeats).toEqual(expect.arrayContaining([expect.objectContaining({ field: 'Layer' })]))
+
+		const pool = await mcpCall(app, adminToken, 'layer_queue__get_pool_config', { serverId: app.serverId })
+		expect(pool).toMatchObject({ isError: false, body: { code: 'ok', pool: expect.any(Object), filterNames: expect.any(Object) } })
+		expect(pool.body.repeatRuleset.rules).toEqual(expect.arrayContaining([expect.objectContaining({ field: 'Layer' })]))
+
+		const types = await mcpCall(app, adminToken, 'list_types')
+		expect(types.body.serverEvents).toContain('server-event:PLAYER_DIED')
+		const described = await mcpCall(app, adminToken, 'describe_type', { name: 'server-event:PLAYER_DIED' })
+		expect(Object.keys(described.body.schema.properties)).toEqual(expect.arrayContaining(['type', 'time']))
+		expect(await mcpCall(app, adminToken, 'describe_type', { name: 'nope' })).toMatchObject({
+			isError: true,
+			body: { code: 'err:unknown-type' },
+		})
+	})
+
+	test('reads the current match and its newest events', async () => {
+		const status = await mcpCall(app, adminToken, 'squad_server__watch_layers_status', { serverId: app.serverId })
+		const current = status.body.data.currentMatch as { ordinal: number; historyEntryId: number }
+
+		const events = await mcpCall(app, adminToken, 'match_history__get_match_events', { serverId: app.serverId, ordinal: current.ordinal })
+		expect(events).toMatchObject({ isError: false, body: { code: 'ok' } })
+		const missing = await mcpCall(app, adminToken, 'match_history__get_match_events', { serverId: app.serverId, ordinal: 99999 })
+		expect(missing).toMatchObject({ isError: true, body: { code: 'err:match-not-found', msg: expect.any(String) } })
+
+		const matches = await mcpCall(app, adminToken, 'history__query', { query: { type: 'matches', server: app.serverId }, format: 'wire' })
+		expect(matches.body.rowsHtml).toEqual([])
+		expect(matches.body.matches.find((m: { historyEntryId: number }) => m.historyEntryId === current.historyEntryId)).toMatchObject({
+			status: 'in-progress',
+			isCurrentMatch: true,
+		})
+		const players = await mcpCall(app, adminToken, 'history__query', { query: { type: 'players' }, format: 'wire' })
+		expect(players).toMatchObject({ isError: false, body: { rowsHtml: [], rows: expect.any(Array) } })
+		const backwards = await mcpCall(app, adminToken, 'history__query', { query: { type: 'matches', from: 2000, to: 1000 } })
+		expect(backwards).toMatchObject({ isError: true, body: { code: 'err:invalid-range' } })
+
+		const recent = await mcpCall(app, adminToken, 'squad_server__get_recent_events', { serverId: app.serverId, limit: 5 })
+		expect(recent).toMatchObject({ isError: false, body: { code: 'ok', playerNames: expect.any(Object) } })
+		expect(recent.body.events.length).toBeLessThanOrEqual(5)
+		const since = await mcpCall(app, adminToken, 'squad_server__get_recent_events', {
+			serverId: app.serverId,
+			afterEventId: recent.body.lastEventId,
+		})
+		expect(since.body.events).toEqual([])
+		expect((await mcpListTools(app, adminToken)).map((t) => t.name)).not.toContain('squad_server__watch_chat_events')
 	})
 
 	test('runs console commands over a text session, answering each while the input is still open', async () => {

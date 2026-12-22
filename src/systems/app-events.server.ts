@@ -13,6 +13,7 @@ import { getOrpcBase } from '@/server/orpc-base'
 import * as Sql from '@/server/sql'
 import * as AdminIncidents from '@/systems/admin-incidents.server'
 import * as OtelSys from '@/systems/otel.server'
+import * as PlayerUsernames from '@/systems/player-usernames.server'
 
 const module = initModule('app-events')
 const orpcBase = getOrpcBase(module)
@@ -147,14 +148,6 @@ namespace Q {
 		// the first page walks the time index from the newest event and stops at the limit
 		{ domains: [[true, false]], scans: ['appEvents'] },
 	)
-	const playerNamesP = SQL.params({ ids: SQL.list(Schema.players.eosId) })
-	export const playerNames = SQL.def(
-		'playerNames',
-		playerNamesP,
-		SQL.select({ eosId: Schema.players.eosId, username: Schema.players.username })
-			.from(Schema.players)
-			.where(SQL.inJson(Schema.players.eosId, playerNamesP.ids)),
-	)
 }
 
 export const router = {
@@ -171,12 +164,10 @@ export const router = {
 			const events = AppEvents.fromRows({ ...ctx, log: module.getLogger() }, rows, 'the audit list')
 			// the audit log has no roster to resolve against, so the players an event names (its actor, its targets)
 			// would otherwise read as eos ids
-			const playerIds = [
-				...new Set(
-					events.flatMap((e) => [...(e.actor.type === 'ingame-user' ? [e.actor.playerId] : []), ...AppEvents.involvedPlayerIds(e)]),
-				),
-			]
-			const playerRows = playerIds.length > 0 ? DB.all(ctx, Q.playerNames({ ids: playerIds })) : []
-			return { code: 'ok' as const, events, playerNames: Object.fromEntries(playerRows.map((p) => [p.eosId, p.username])) }
+			const playerIds = events.flatMap((e) => [
+				...(e.actor.type === 'ingame-user' ? [e.actor.playerId] : []),
+				...AppEvents.involvedPlayerIds(e),
+			])
+			return { code: 'ok' as const, events, playerNames: PlayerUsernames.currentNames(ctx, playerIds) }
 		}),
 }

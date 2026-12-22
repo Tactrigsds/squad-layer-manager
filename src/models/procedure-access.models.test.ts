@@ -17,12 +17,14 @@ const S = { serverId: 's1' }
 
 // an input for every entry that reads one, so a new entry has to be given one here
 const SAMPLES: { [P in TakesInput]: SampleInput<P> } = {
+	'layerQueries.queryLayers': S,
 	'squadServer.watchLayersStatus': S,
 	'squadServer.watchServerRolling': S,
 	'squadServer.watchTickRate': S,
 	'squadServer.watchServerInfo': S,
 	'squadServer.endMatch': S,
 	'squadServer.watchChatEvents': S,
+	'squadServer.getRecentEvents': S,
 	'squadServer.toggleFogOfWar': S,
 	'squadServer.getJoinLink': S,
 	'squadServer.warnPlayers': S,
@@ -42,6 +44,8 @@ const SAMPLES: { [P in TakesInput]: SampleInput<P> } = {
 	'layerQueue.watchOps': S,
 	'layerQueue.dispatchOp': S,
 	'layerQueue.getQueue': S,
+	'layerQueue.getViolations': S,
+	'layerQueue.getPoolConfig': S,
 	'layerQueue.addItems': S,
 	'layerQueue.moveItem': S,
 	'layerQueue.editItem': S,
