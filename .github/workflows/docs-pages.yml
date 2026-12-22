@@ -27,6 +27,7 @@ on:
          - 'src/models/docs-site.models.ts'
          - 'src/scripts/build-docs.ts'
          - 'src/systems/docs-site.client.ts'
+         - 'package.json'
          - 'pnpm-lock.yaml'
          - '.github/workflows/docs-pages.yml'
    workflow_dispatch:
