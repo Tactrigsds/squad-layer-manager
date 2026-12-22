@@ -50,9 +50,10 @@ export const DEFAULT_EXPECTATION_TTL_MS = 60_000
 export const ATTRIBUTION_TTL_MS = 60_000
 
 // number of consecutive teams polls a player in currTeams must be absent from RCON ListPlayers before we cull
-// them. 2 == one grace poll, so a single dropped/partial poll never evicts a still-connected player. At the ~5s
-// teams TTL this is a ~10s window; a real disconnect is normally removed far sooner by its log line, so culling
-// only fires for disconnects whose log line was missed.
+// them, and a squad absent from ListSquads before we disband it. 2 == one grace poll, so a single dropped/partial
+// poll never evicts a still-connected player or disbands every squad. At the ~5s teams TTL this is a ~10s window; a
+// real disconnect or disband is normally applied far sooner by its log line, so this only fires when that line was
+// missed.
 export const POLL_ABSENCE_CULL_THRESHOLD = 2
 
 // membership, not order: the admin lists a server recognises are read in whatever order they are configured
@@ -255,6 +256,8 @@ export type State = {
 	// debounce poll-driven culling (see reconcileTeamsUpdate) so a single dropped/partial poll doesn't evict a
 	// still-connected player. Only ever holds currently-absent, not-yet-culled players; entries self-prune.
 	pollAbsenceStreaks: Map<SM.PlayerId, number>
+	// the same debounce for squads in currTeams absent from RCON ListSquads, keyed by uniqueId
+	squadAbsenceStreaks: Map<number, number>
 
 	// consecutive teams polls in which a polled squad had no match in currTeams (keyed by team-squadId:creator).
 	// Once a streak reaches UNKNOWN_SQUAD_SYNTHESIS_THRESHOLD we assume the SQUAD_CREATED log was missed and
@@ -364,6 +367,7 @@ export function init(opts: {
 		admins: new Set(),
 		currTeams: null,
 		pollAbsenceStreaks: new Map(),
+		squadAbsenceStreaks: new Map(),
 		unknownSquadStreaks: new Map(),
 		rosterChangesAwaitingPoll: initRosterChanges(),
 		persistedTeams: { players: new Map(), squads: new Map() },
@@ -1309,6 +1313,7 @@ async function processPendingEvent(state: State, pass: Pass, time: number, pendi
 		state.forcedTeamChanges.clear()
 		state.lastWounds.clear()
 		state.pollAbsenceStreaks.clear()
+		state.squadAbsenceStreaks.clear()
 		state.unknownSquadStreaks.clear()
 		state.rosterChangesAwaitingPoll = initRosterChanges()
 		state.unassignedPlayers.clear()
@@ -1360,6 +1365,7 @@ async function processPendingEvent(state: State, pass: Pass, time: number, pendi
 			// This preserves attribution lookups (getCurrTeams) across the loading screen and avoids a total blackout
 			// if the roll never completes. The absence streaks and unassigned set belong to the outgoing roster, reset them.
 			state.pollAbsenceStreaks.clear()
+			state.squadAbsenceStreaks.clear()
 			state.unknownSquadStreaks.clear()
 			state.rosterChangesAwaitingPoll = initRosterChanges()
 			state.unassignedPlayers.clear()
@@ -2494,6 +2500,7 @@ async function resyncRoster(state: State, pass: Pass, poll: TeamsUpdateEvent, so
 	state.currTeams = { players: new Map(state.persistedTeams.players), squads: new Map(state.persistedTeams.squads) }
 	state.rosterChangesAwaitingPoll = initRosterChanges()
 	state.pollAbsenceStreaks.clear()
+	state.squadAbsenceStreaks.clear()
 	state.unknownSquadStreaks.clear()
 	state.unassignedPlayers.clear()
 	state.tagHolds.clear()
@@ -2506,6 +2513,16 @@ async function resyncRoster(state: State, pass: Pass, poll: TeamsUpdateEvent, so
 	}
 	await emit(state, pass, { type: 'ROSTER_SYNCED', source, matchId: state.currentMatch.historyEntryId, time: poll.time })
 	state.syncState = { type: 'synced' }
+}
+
+// whether a member of `squad` in currTeams is either missing from the poll or still reported in the squad
+function mayStillHaveMembers(currTeams: SM.LiveTeams, polled: Map<SM.PlayerId, SM.Player>, squad: SM.UniqueSquad): boolean {
+	for (const [playerId, member] of currTeams.players) {
+		if (!SM.Squads.idsEqual(member, squad)) continue
+		const reported = polled.get(playerId)
+		if (!reported || SM.Squads.idsEqual(reported, squad)) return true
+	}
+	return false
 }
 
 async function reconcileTeamsUpdate(
@@ -2567,9 +2584,9 @@ async function reconcileTeamsUpdate(
 	// roll) -> PLAYER_CONNECTED. Squad/leader state is then established by the reconciliation loops below.
 	const prevUnassigned = state.unassignedPlayers
 	const nextUnassigned = new Set<SM.PlayerId>()
-	// the poll's roster as a set, so the REMOVE loop below is a lookup per player rather than a scan per player
-	const polledIds = new Set<SM.PlayerId>()
-	for (const player of nextTeams.players) polledIds.add(SM.PlayerIds.getPlayerId(player.ids))
+	// the poll's roster by id, so the loops below are a lookup per player rather than a scan per player
+	const polled = new Map<SM.PlayerId, SM.Player>()
+	for (const player of nextTeams.players) polled.set(SM.PlayerIds.getPlayerId(player.ids), player)
 	const recordedNames = await fetchRecordedNames(
 		state,
 		lackingNoTag(nextTeams.players.filter((p) => p.teamId != null && !state.currTeams!.players.has(SM.PlayerIds.getPlayerId(p.ids)))),
@@ -2624,7 +2641,7 @@ async function reconcileTeamsUpdate(
 	// (POLL_ABSENCE_CULL_THRESHOLD) so a single dropped/partial poll never evicts a still-connected player.
 	for (const player of state.currTeams.players.values()) {
 		const playerId = SM.PlayerIds.getPlayerId(player.ids)
-		if (polledIds.has(playerId)) {
+		if (polled.has(playerId)) {
 			state.pollAbsenceStreaks.delete(playerId)
 			continue
 		}
@@ -2703,6 +2720,28 @@ async function reconcileTeamsUpdate(
 		if (!currentUnknownSquadKeys.has(key)) state.unknownSquadStreaks.delete(key)
 	}
 	if (awaitingSquadCreated) return
+
+	// A squad in currTeams that the poll lacks is held as it was until POLL_ABSENCE_CULL_THRESHOLD polls in a row
+	// lack it, since a partial or empty ListSquads would otherwise disband every squad on the server. The poll is
+	// trusted at once when it reports every member outside the squad, or reports the slot under another creator.
+	for (const currSquad of state.currTeams.squads.values()) {
+		if (nextSquads.some((s) => s.uniqueId === currSquad.uniqueId)) {
+			state.squadAbsenceStreaks.delete(currSquad.uniqueId)
+			continue
+		}
+		const streak = (state.squadAbsenceStreaks.get(currSquad.uniqueId) ?? 0) + 1
+		const replaced = nextSquads.some((s) => SM.Squads.idsEqual(s, currSquad))
+		if (!opts.resync && !replaced && streak < POLL_ABSENCE_CULL_THRESHOLD && mayStillHaveMembers(state.currTeams, polled, currSquad)) {
+			state.squadAbsenceStreaks.set(currSquad.uniqueId, streak)
+			nextSquads.push(currSquad)
+			continue
+		}
+		state.squadAbsenceStreaks.delete(currSquad.uniqueId)
+	}
+	// a held squad that a log line disbanded since the last poll
+	for (const uniqueId of state.squadAbsenceStreaks.keys()) {
+		if (!state.currTeams.squads.has(uniqueId)) state.squadAbsenceStreaks.delete(uniqueId)
+	}
 
 	for (const nextPlayer of nextTeams.players) {
 		const playerId = SM.PlayerIds.getPlayerId(nextPlayer.ids)
