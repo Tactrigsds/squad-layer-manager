@@ -1,4 +1,5 @@
 import * as Rx from '@/lib/rxjs'
+import * as DS from '@/models/docs-site.models'
 import * as PLG from '@/models/plugins.models'
 import * as Project from '@/models/project.models'
 import * as SETTINGS from '@/models/settings.models'
@@ -102,8 +103,38 @@ export function setup() {
 const module = initModule('config')
 const orpcBase = getOrpcBase(module)
 
+const DOCS_INDEX_TTL_MS = 10 * 60_000
+const DOCS_INDEX_TIMEOUT_MS = 2000
+let docsIndexRead: { at: number; index: Promise<DS.VersionIndex | null> } | undefined
+
+// The docs for the version this instance runs (DS.docsUrlFor). Only a release needs the docs site's version index, to
+// tell whether it is still the newest. The index is read at most every ten minutes, and one read serves every caller
+// waiting on it, so it is bounded by its own timeout and not by a caller's signal. While the index cannot be read, a
+// release links to the site root.
+export async function docsUrl(): Promise<string> {
+	const root = `${ENV.PUBLIC_DOCS_URL ?? Project.DOCS_URL}/`
+	if (Changelog.version.includes('+')) return DS.docsUrlFor(root, Changelog.version, null)
+	const now = Date.now()
+	if (!docsIndexRead || now - docsIndexRead.at > DOCS_INDEX_TTL_MS) {
+		const index = fetch(`${root}versions.json`, { signal: AbortSignal.timeout(DOCS_INDEX_TIMEOUT_MS) })
+			.then(async (res) => (res.ok ? ((await res.json()) as DS.VersionIndex) : null))
+			.catch(() => null)
+		docsIndexRead = { at: now, index }
+	}
+	return DS.docsUrlFor(root, Changelog.version, await docsIndexRead.index)
+}
+
+export function repoUrl() {
+	return ENV.PUBLIC_REPO_URL ?? DEFAULT_REPO_URL
+}
+
 export const router = {
-	getVersion: orpcBase.handler(async () => ({ version: Changelog.version, pluginApiVersion: PLG.formatApiVersion() })),
+	getVersion: orpcBase.handler(async () => ({
+		version: Changelog.version,
+		pluginApiVersion: PLG.formatApiVersion(),
+		docsUrl: await docsUrl(),
+		repoUrl: repoUrl(),
+	})),
 
 	watchConfig: orpcBase.meta({ logLevel: 'trace' }).handler(async function* ({ context: ctx, signal }) {
 		yield* Rx.Ext.toAsyncGenerator(

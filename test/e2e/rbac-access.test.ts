@@ -215,7 +215,12 @@ test.describe('an access token', () => {
 		const version = await restCall(app, viewerToken, 'GET', '/version')
 		expect(version).toMatchObject({
 			status: 200,
-			body: { version: expect.any(String), pluginApiVersion: expect.stringMatching(/^\d+\.\d+\.\d+$/) },
+			body: {
+				version: expect.any(String),
+				pluginApiVersion: expect.stringMatching(/^\d+\.\d+\.\d+$/),
+				docsUrl: expect.stringMatching(/^https?:\/\//),
+				repoUrl: expect.stringMatching(/^https?:\/\//),
+			},
 		})
 		expect((await restCall(app, 'nope', 'GET', '/version')).status).toBe(401)
 		const openApi = (await (await fetch(`${app.appUrl}/api/v1/openapi.json`)).json()) as { info: { version: string } }

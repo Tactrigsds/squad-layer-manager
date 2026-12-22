@@ -15,6 +15,7 @@ import type * as http from 'node:http'
 
 import * as Prom from '@/lib/promise-utils'
 import * as ApiJson from '@/models/api-json.models'
+import * as Config from '@/server/config.server'
 import type * as C from '@/server/context'
 import * as Changelog from '@/systems/changelog.server'
 import * as ExposedApi from '@/systems/exposed-api.server'
@@ -71,7 +72,9 @@ export function describe(version?: string) {
 }
 
 export async function handleRequest(ctx: C.OrpcBase, req: http.IncomingMessage, res: http.ServerResponse, body: unknown) {
-	const server = new Server(serverInfo(), { capabilities: { tools: {} }, instructions: INSTRUCTIONS })
+	const docsUrl = await Config.docsUrl()
+	const instructions = `${INSTRUCTIONS}\nDocumentation for this version of SLM: ${docsUrl}\nSource code and issues: ${Config.repoUrl()}`
+	const server = new Server({ ...serverInfo(), websiteUrl: docsUrl }, { capabilities: { tools: {} }, instructions })
 	server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: listTools() }))
 	server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
 		listTools()
