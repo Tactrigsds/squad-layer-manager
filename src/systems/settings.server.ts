@@ -65,10 +65,7 @@ namespace Q {
 			.from(Schema.servers)
 			.where(E.eq(Schema.servers.id, serverIdP.id)),
 	)
-	// the foreign keys onto servers cascade into tables with no index on serverId, which a deletion this rare can afford
-	export const deleteServer = SQL.def('deleteServer', serverIdP, SQL.delete(Schema.servers).where(E.eq(Schema.servers.id, serverIdP.id)), {
-		scans: ['serverEventIndex', 'playerEventIndex', 'timeouts'],
-	})
+	export const deleteServer = SQL.def('deleteServer', serverIdP, SQL.delete(Schema.servers).where(E.eq(Schema.servers.id, serverIdP.id)))
 	export const clearDefaultServer = SQL.def(
 		'clearDefaultServer',
 		SQL.params({}),

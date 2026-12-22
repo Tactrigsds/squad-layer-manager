@@ -277,6 +277,7 @@ export const timeouts = sqliteTable(
 	(table) => ({
 		timeoutsPlayerActiveIndex: index('timeoutsPlayerActiveIndex').on(table.playerId, table.cancelled, table.expiresAt),
 		timeoutsExpiresAtIndex: index('timeoutsExpiresAtIndex').on(table.expiresAt),
+		timeoutsIssuedServerIdIndex: index('timeoutsIssuedServerIdIndex').on(table.issuedServerId),
 	}),
 )
 
@@ -360,12 +361,14 @@ export const playerEventIndex = sqliteTable(
 		targetId: integer('targetId').references(() => damageSources.id),
 		targetType: text('targetType'),
 	},
-	// Deliberately no secondary index on matchId. Every search here is anchored on a player, so the pk already
-	// narrows to one contiguous range and a match filter is applied within it. On a WITHOUT ROWID table a
-	// secondary index carries the entire pk, so that one index measured 26MB against the table's own 42MB on
-	// the largest install -- more than a third of the cost, for nothing.
+	// Every search here is anchored on a player, so the pk already narrows to one contiguous range and no query
+	// needs the matchId or serverId indexes. They exist for the cascades: without them, deleting a server or a match
+	// scans the whole table. On a WITHOUT ROWID table a secondary index carries the entire pk: the matchId index
+	// measured 26MB against the table's own 42MB on the largest install.
 	(table) => ({
 		pk: primaryKey({ columns: [table.playerId, table.time, table.serverEventId, table.assocType] }),
+		serverIdIndex: index('playerEventIndexServerIdIndex').on(table.serverId),
+		matchIdIndex: index('playerEventIndexMatchIdIndex').on(table.matchId),
 	}),
 )
 
@@ -397,6 +400,8 @@ export const serverEventIndex = sqliteTable(
 	(table) => ({
 		timeIndex: index('serverEventIndexTimeIndex').on(table.time),
 		matchIdIndex: index('serverEventIndexMatchIdIndex').on(table.matchId),
+		// for the cascade when a server is deleted
+		serverIdIndex: index('serverEventIndexServerIdIndex').on(table.serverId),
 		typeTimeIndex: index('serverEventIndexTypeTimeIndex').on(table.type, table.time),
 		// partial: only combat events carry a damage source
 		damageSourceTimeIndex: index('serverEventIndexDamageSourceTimeIndex')
