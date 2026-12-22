@@ -3,10 +3,14 @@
 <h2 id="for-users" class="docs-heading">For users<a href="#for-users" class="docs-heading-link" aria-label="Link to this section" data-pagefind-ignore=""><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-link size-3.5" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg></a><a href="https://github.com/Tactrigsds/squad-layer-manager/blob/main/changes#for-users" class="docs-heading-src" aria-label="View the source of this section" data-pagefind-ignore=""><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-code size-3.5" aria-hidden="true"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>source</a></h2>
 <ul>
 <li>
-<p><strong>Added:</strong> AI assistants and scripts can use SLM through access tokens. An MCP client such as Claude Desktop or Claude Code connects to <code>/mcp</code>, and a script calls the REST API under <code>/api/v1</code>. Both act as the user who created the token, with the permissions that user&#x27;s roles grant.</p>
-<p>Open the user menu and choose <em>Access Tokens</em> to create, list and revoke tokens. SLM shows a new token once, when it is
-created. The list shows the first characters of each token, so a token in a config file can be matched to its row.
-The <em>MCP and the REST API</em> page of the guide describes how to connect a client.</p>
+<p><strong>Added:</strong> AI assistants and scripts can use SLM. An MCP client such as Claude Desktop or Claude Code connects to <code>/mcp</code>, and a script calls the REST API under <code>/api/v1</code>. Each acts as the user who connected it.</p>
+<p>An MCP client that supports OAuth sends you to SLM to sign in and approve it. Other clients and scripts use an access
+token, created from <em>MCP/API Access</em> in the user menu. A new token comes with a Claude Code command and an MCP client
+config, or an example <code>curl</code> request, with the token filled in. The dialog links to <code>/mcp/tools.json</code> and the REST
+API&#x27;s OpenAPI description.</p>
+<p>Each connection can be limited to read only, or to chosen permissions and servers. It never gets more than its user&#x27;s
+roles grant. <em>MCP/API Access</em> lists your tokens and connected apps, and changes their access or revokes them. The <em>MCP and the REST API</em> page of
+the guide describes how to connect a client.</p>
 <p>A token also opens a server&#x27;s console from a terminal with <code>curl</code>, to run RCON commands interactively or from a script,
 or to stream the server&#x27;s log lines. The terminal button in the console window lists the commands for bash, zsh, fish
 and PowerShell, and can copy them with a temporary token that expires after 2 hours. The <em>Server console</em> page of
@@ -105,6 +109,9 @@ list before and after. Items added to, removed from or moved within a list, such
 own line.</p>
 </li>
 <li>
+<p><strong>Removed:</strong> The history page&#x27;s event type filter no longer offers <code>LAYER_CHANGED</code>. No event of that type was ever recorded.</p>
+</li>
+<li>
 <p><strong>Fixed:</strong> The filters page keeps every filter&#x27;s author name after a role or nickname changes. Before, the author filter and the filter cards lost every name except your own until a reload.</p>
 </li>
 <li>
@@ -129,7 +136,19 @@ own line.</p>
 app event that SLM records for the same action is <code>SLM_PLAYER_KICKED</code>, and so on.</p>
 </li>
 <li>
-<p><strong>Breaking:</strong> A plugin of your own needs <code>apiVersion: &#x27;^7.0&#x27;</code> in its manifest, or SLM refuses to start it. In this plugin API, a player&#x27;s <code>role</code> is the full name Squad reports, such as <code>USA_Rifleman_01</code>, rather than the short name <code>Rifleman</code>. Events SLM recorded before this version keep the short name, so a plugin that reads <code>role</code> from past events must handle both forms.</p>
+<p><strong>Breaking:</strong> A plugin of your own needs <code>apiVersion: &#x27;^8.0&#x27;</code> in its manifest, or SLM refuses to start it. In this plugin API, a player&#x27;s <code>role</code> is the full name Squad reports, such as <code>USA_Rifleman_01</code>, rather than the short name <code>Rifleman</code>. Events SLM recorded before this version keep the short name, so a plugin that reads <code>role</code> from past events must handle both forms.</p>
+</li>
+<li>
+<p><strong>Breaking:</strong> A plugin of your own that reads <code>RESET</code> server events or calls <code>getCurrTeams</code> must change for plugin API 8.0. SLM no longer emits <code>RESET</code>. Each roster change arrives as its own event, such as <code>PLAYER_CONNECTED</code> or <code>SQUAD_CREATED</code>.</p>
+<ul>
+<li>A <code>NEW_GAME</code> lists the players a match starts with. After a roll these are the players who stayed connected, with
+no team or squad.</li>
+<li>A change that SLM finds when it checks the roster after a roll or an RCON reconnect carries <code>resync: true</code>. A
+<code>ROSTER_SYNCED</code> event follows these changes.</li>
+<li><code>getCurrTeams</code> returns <code>{ teams, settled }</code>. <code>settled</code> is false from a roll or a reconnect until <code>ROSTER_SYNCED</code>.</li>
+</ul>
+<p>Matches recorded before this version still hold <code>RESET</code> events. A plugin that reads past matches must handle both
+forms.</p>
 </li>
 <li>
 <p><strong>Breaking:</strong> A plugin of your own that kicks players with <code>kickPlayers</code> or <code>tryKickPlayers</code> must pass <code>{ counted, reason }</code> in place of the reason. <code>counted: false</code> leaves the kick out of the players&#x27; admin incident counts.</p>
@@ -138,7 +157,7 @@ appear on the player&#x27;s timeline. The upgrade marks every earlier action by 
 earlier action by an admin as counted.</p>
 </li>
 <li>
-<p><strong>Added:</strong> Plugin API 7.0 adds <code>AlertDialog</code> and its parts to <code>slm/components/ui</code>, so a plugin can ask for confirmation before an action runs.</p>
+<p><strong>Added:</strong> Plugin API 8.0 adds <code>AlertDialog</code> and its parts to <code>slm/components/ui</code>, so a plugin can ask for confirmation before an action runs.</p>
 </li>
 <li>
 <p><strong>Added:</strong> Plugins can replace SLM&#x27;s layer generator.</p>
@@ -148,7 +167,7 @@ that generated it in <code>pluginId</code>. The server setting <code>queue.mainP
 <code>{ type: &#x27;auto&#x27; }</code>.</p>
 </li>
 <li>
-<p><strong>Added:</strong> Plugin API 7.0 adds the <code>SLM_API_TOKEN_CHANGED</code> app event, recorded when a user creates or revokes an access token. A plugin of your own that switches over an app event&#x27;s <code>type</code> needs a default branch rather than <code>assertNever()</code>, since later versions may add event types without a major version. <code>editSaved</code> in <code>slm/systems/layer-queue</code> now also returns the queue&#x27;s new <code>version</code> when it succeeds.</p>
+<p><strong>Added:</strong> Plugin API 8.0 adds the <code>SLM_API_TOKEN_CHANGED</code> app event, recorded when a user creates an access token, changes its access or revokes it, and <code>SLM_OAUTH_GRANT_CHANGED</code>, recorded when a user connects an app over OAuth, changes its access or disconnects it. A plugin of your own that switches over an app event&#x27;s <code>type</code> needs a default branch rather than <code>assertNever()</code>, since later versions may add event types without a major version. <code>editSaved</code> in <code>slm/systems/layer-queue</code> now also returns the queue&#x27;s new <code>version</code> when it succeeds.</p>
 </li>
 <li>
 <p><strong>Changed:</strong> The upgrade rewrites the recorded player names and cannot be undone. Back up the database before upgrading.</p>

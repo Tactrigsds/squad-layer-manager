@@ -383,8 +383,8 @@ to handle it.</p>
 <p>A server-side entry point outside oRPC that does what a procedure does on the caller&#x27;s behalf checks that
 procedure&#x27;s entry with <code>Rbac.tryDenyProcedureAccess</code>, so the two cannot drift.</p>
 <h3 id="the-mcp-server-and-the-rest-api" class="docs-heading">The MCP server and the REST API<a href="#the-mcp-server-and-the-rest-api" class="docs-heading-link" aria-label="Link to this section" data-pagefind-ignore=""><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-link size-3.5" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg></a><a href="https://github.com/Tactrigsds/squad-layer-manager/blob/main/docs/developers/architecture.md#the-mcp-server-and-the-rest-api" class="docs-heading-src" aria-label="View the source of this section" data-pagefind-ignore=""><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-code size-3.5" aria-hidden="true"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>source</a></h3>
-<p><code>/mcp</code> and <code>/api/v1</code> serve oRPC procedures to callers holding a personal access token (<code>api-tokens.server.ts</code>). Neither
-has a router of its own. <code>PROCEDURE_EXPOSURE</code> in <code>src/models/procedure-exposure.models.ts</code> holds an entry for every
+<p><code>/mcp</code> and <code>/api/v1</code> serve oRPC procedures to callers holding a bearer token: a personal access token, or an OAuth
+access token (<code>api-tokens.server.ts</code>). Neither has a router of its own. <code>PROCEDURE_EXPOSURE</code> in <code>src/models/procedure-exposure.models.ts</code> holds an entry for every
 procedure, like <code>PROCEDURE_ACCESS</code>: a description that exposes it, or <code>Expose.no(reason)</code>. <code>RESOURCES</code> in the same file
 places each exposed procedure on a REST resource and verb, and a type check requires each <code>{param}</code> in a path to be a
 field of the bound procedure&#x27;s input. <code>rest-api.server.ts</code> refuses to start if an exposed procedure has no resource.</p>
@@ -393,8 +393,18 @@ and its path, so the procedure&#x27;s own middleware runs: the layer data check,
 A token&#x27;s context is the one a websocket connection carries, without the websocket, and with a <code>wsClientId</code> of the form
 <code>api:&lt;tokenId&gt;:&lt;random&gt;</code> that is never registered as a connected client. Server streams take the caller&#x27;s context
 (<code>SquadServer.stream$</code>) rather than looking up a connected session, so they serve both kinds of caller.</p>
+<p>Every token carries an <code>AT.Grant</code>. A call&#x27;s context holds it as <code>apiGrant</code>, and <code>Rbac.getRbacForDiscordUser</code> narrows
+the user&#x27;s permissions by it (<code>RBAC.narrowToGrant</code>), so every check made during the call, in a handler or out, sees
+the narrowed set. A read-only grant is refused at <code>ExposedApi.invoke</code> for any procedure whose exposure kind is <code>write</code>.</p>
+<p><code>oauth.server.ts</code> makes SLM the OAuth 2.1 authorization server for both endpoints: discovery metadata, dynamic client
+registration, the authorization code grant with PKCE, rotating refresh tokens and revocation. Its consent page is the
+<code>/oauth/authorize</code> route of the web app, which answers through the <code>oauth</code> procedures. Grants are stored in
+<code>oauthGrants</code>. Authorization codes are kept in memory for a minute.</p>
 <p>An MCP tool over a stream answers with the stream&#x27;s first value. REST answers a <code>GET</code> on a stream with server-sent
 events unless <code>?snapshot</code> asks for the first value. An <code>err:*</code> result maps to an HTTP status in <code>outcomeOf</code>.</p>
+<p>An MCP tool&#x27;s input schema must be an object, or clients reject the whole tool list. <code>mcp.server.ts</code> merges a union of
+object inputs into one object, and offers any other input as <code>{ input }</code>, unwrapping it on the call. The app refuses to start, and the
+docs build fails, if a tool schema is still not an object.</p>
 <p>Outputs are written by <code>ApiJson.stringify</code> (<code>src/models/api-json.models.ts</code>), which names layers by layer text rather
 than dense ids, since an API caller cannot load the layer data a dense id is relative to. It finds dense ids by field
 name (<code>layerId</code>, <code>layerIds</code>, <code>&lt;x&gt;LayerId</code>, <code>&lt;x&gt;LayerIds</code>), so a new output needs nothing as long as its layer id
@@ -841,6 +851,14 @@ reconciles two unreliable, differently-lagged views of the same reality, a taile
 polls, ordering them into a single event stream while mutating the live roster. It also owns expectation-based
 attribution: an action arms an expectation before issuing the RCON command, so the resulting event can be stamped with
 its cause. It is pure (<code>init</code> + <code>on*</code> transitions) and the most heavily tested module in the codebase.</p>
+<p>Every roster change is a named event, and a match&#x27;s events replay to its roster with nothing from outside the match.
+A <code>NEW_GAME</code> carries the roster the match starts with: after a roll, the players who stayed connected, with no team
+or squad; after a lost connection, nobody. While rolling or syncing, pending events drops roster changes, so the
+first teams poll after the boundary or a reconnect is diffed against the roster a replay holds (<code>persistedTeams</code>)
+and every difference is emitted flagged <code>resync</code>. <code>ROSTER_SYNCED</code> closes the batch, and until it lands
+<code>getCurrTeams</code> reports the roster as unsettled. On boot, <code>seedPersisted</code> rebuilds <code>persistedTeams</code> from the current
+match&#x27;s stored events, so rejoining that match resyncs against it. Matches stored before this carry a <code>RESET</code> with
+the whole roster instead, which every replay still reads.</p>
 <h3 id="settings" class="docs-heading">Settings<a href="#settings" class="docs-heading-link" aria-label="Link to this section" data-pagefind-ignore=""><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-link size-3.5" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg></a><a href="https://github.com/Tactrigsds/squad-layer-manager/blob/main/docs/developers/architecture.md#settings" class="docs-heading-src" aria-label="View the source of this section" data-pagefind-ignore=""><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-code size-3.5" aria-hidden="true"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>source</a></h3>
 <p>Almost all configuration is runtime-editable settings in the database, not config files, so hosts get a smooth
 upgrade path via database migrations with limited manual intervention.</p>
