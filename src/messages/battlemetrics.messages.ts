@@ -69,10 +69,6 @@ export const refreshFailed = def(() => ({ toast: [t('Failed to refresh BattleMet
 
 // -------- a player's BM sidebar --------
 
-export const hoursPlayedHint = def("Hours played on this org's servers")
-
-export const hoursPlayed = def('{hours}h', (hours: number) => ({ hours }))
-
 export const refreshHint = def('Refresh BattleMetrics data')
 
 export const showAllFlags = def('Show all tags')

@@ -26,6 +26,8 @@ export namespace Expose {
 		destructive?: boolean
 		// for a stream: what the snapshot returns, given the first value the stream yields
 		snapshot?: (first: Yielded<PA.ProcedureOutput<P>>) => unknown
+		// what a call answers with when the procedure returns null or undefined
+		notFound?: { code: `err:${string}`; msg: string }
 		// leave the procedure out of the MCP server
 		mcp?: false
 		// output fields that hold layer ids under a name that does not say so. Fields named layerId, layerIds,
@@ -52,9 +54,11 @@ const WEB_APP_STATE = 'state of the web app, with no use outside it'
 export const PROCEDURE_EXPOSURE = {
 	// ---- the caller
 	'users.getLoggedInUser': { description: 'The user the access token belongs to.', name: 'whoami' },
-	'rbac.getMyRoles': 'The roles and permissions of the user the access token belongs to.',
+	'rbac.getMyRoles': 'The roles of the user the access token belongs to. users.getLoggedInUser returns the permissions those roles grant.',
 	'users.getUsers': 'All SLM users, with their display names.',
-	'rbac.getUserDefinedRoles': 'The roles defined in SLM, with the permissions each grants.',
+	'rbac.getUserDefinedRoles': 'The roles defined in SLM. rbac.getRolePermissions returns the permissions each role grants.',
+	'rbac.getRolePermissions':
+		'The permissions each role grants, with the servers or other scope each permission is limited to. A permission marked `negating` takes that permission away from a user who holds it through another role.',
 	'users.watchUserInvalidation': Expose.no(SNAPSHOT_HELD),
 	'users.getMyLinkedSteamAccounts': 'The Steam accounts linked to the caller.',
 	'users.beginSteamLinkVerification': Expose.no('verification needs an in-game step'),
@@ -77,27 +81,64 @@ export const PROCEDURE_EXPOSURE = {
 
 	// ---- servers and live state
 	'squadServer.watchLoadedServers': { description: 'The game servers SLM manages that the caller can see.', name: 'list_servers' },
-	'squadServer.watchServerInfo': "A server's name, player count, current layer and next layer.",
+	'squadServer.watchServerInfo':
+		"A server's name, player count and queue lengths. squadServer.watchLayersStatus returns the current and next layer.",
 	'squadServer.watchLayersStatus': 'The current and next layer as the game server reports them.',
 	'squadServer.watchTickRate': "The game server's tick rate.",
 	'squadServer.watchServerRolling': 'Whether the server is in the middle of a layer roll.',
 	'squadServer.watchPendingRestarts': 'Servers with a pending restart.',
 	'squadServer.getJoinLink': 'A link that opens Squad and joins the server.',
-	'squadServer.watchChatEvents': 'Recent in-game chat and server events.',
+	'squadServer.watchChatEvents': {
+		description:
+			'The in-game chat and server events of the current match, from its start. squadServer.getRecentEvents returns the newest events.',
+		mcp: false,
+	},
+	'squadServer.getRecentEvents':
+		'The newest in-game chat and server events of the current match, oldest first: chat, kills, wounds, joins, squad changes and more. Events name players by EOS id, and `playerNames` maps each id to a username.',
 	'squadServer.listAdminListGroups': 'The admin list groups SLM reads in-game admins from.',
 	'settings.public.watchPublicSettings': 'The servers and public settings the caller can see.',
 	'config.watchConfig': Expose.no(WEB_APP_STATE),
-	'config.getVersion': { description: 'The version of SLM this server runs, and the plugin API version it offers.', name: 'slm_version' },
+	'config.getVersion': {
+		description:
+			'The version of SLM this server runs, the plugin API version it offers, and links to the documentation for this version and to the source repository.',
+		name: 'slm_version',
+	},
 	'announcements.watch': 'The announcement SLM currently shows to its users, if any.',
+	'apiTypes.list': {
+		description:
+			'The names of the types apiTypes.describe can describe: every server event type (what happens in game), every app event type (what SLM and its users do), and the larger values other calls return.',
+		name: 'list_types',
+	},
+	'apiTypes.describe': {
+		description: 'The fields of a type, as JSON Schema. Other calls return layer ids as layer text where this schema shows a layer id.',
+		name: 'describe_type',
+	},
 
 	// ---- layers
-	'layerQueries.getLayerInfo': 'Details of a layer: map, mode, factions and units, and its scores.',
+	'layerQueries.getLayerInfo': {
+		description: 'Details of a layer: map, mode, factions and units, and its scores.',
+		notFound: {
+			code: 'err:unknown-layer',
+			msg: 'No layer has this id. Layer text names the layer and both teams, as in "Gorodok_RAAS_v1:USA+CombinedArms:RGF+Armored".',
+		},
+	},
+
+	'layerQueries.queryLayers':
+		"Search the layer table: every layer with its factions, units and scores. `filter` narrows the result, and its Vehicle and VehicleType columns match the vehicles a team's unit fields. With `serverId`, each layer reports whether it is in the server's layer pool and which repeat rules it would break at a queue position. Results come in pages.",
+	'layerQueries.listColumnValues':
+		'The values of a layer column, with the number of layers holding each: every map, gamemode, faction, unit, vehicle or vehicle type.',
+	'layerQueries.listMaps':
+		'Every map with its layers, and the gamemode, version and size of each. `search` finds a layer from part of its name.',
 
 	// ---- layer queue
 	'layerQueue.getQueue': {
 		description:
 			"The server's saved layer queue, first item next. `version` changes on every save; pass it as `expectedVersion` to a queue edit to refuse the edit if the queue changed since.",
 	},
+	'layerQueue.getViolations':
+		"What the items of the server's saved queue break. `repeats` are the repeat rules an item breaks, each with the earlier item or match it repeats. `matchedFilters` are the filters the server marks layers with. `warnings` are the subset SLM warns admins about: repeats, layer pool and filter messages, and mods the server lacks. An item that breaks nothing is left out.",
+	'layerQueue.getPoolConfig':
+		"A server's layer pool configuration, as the pool configuration window shows it: the pool filter, the filters that mark layers, warn about them or constrain generated layers, the layer and vote generation settings, the server's repeat ruleset with its rules, and the next layer settings. `filterNames` names each filter the configuration refers to. This call changes nothing: settings.server.updateSettings changes the pool (`pool` is the server setting `queue.mainPool`) and the next layer settings, and settings.global.saveRepeatRuleset changes the rules of a repeat ruleset.",
 	'layerQueue.addItems': 'Add layers to the queue, at `position` or at the end, and save.',
 	'layerQueue.moveItem': 'Move a queue item to `position` and save.',
 	'layerQueue.editItem': 'Replace the layer of a queue item and save. Vote items cannot be edited this way.',
@@ -140,7 +181,10 @@ export const PROCEDURE_EXPOSURE = {
 	// ---- match control
 	'squadServer.endMatch': { description: 'End the current match. The next layer in the queue starts.', destructive: true },
 	'squadServer.toggleFogOfWar': 'Turn fog of war on or off for the current match.',
-	'teamswaps.watchUpdates': 'Pending team swaps and the counterbalance state.',
+	'teamswaps.watchUpdates': {
+		description: 'Pending team swaps and the counterbalance state.',
+		snapshot: (first) => (first.code === 'init' ? first.state : first),
+	},
 	'teamswaps.dispatchOp': Expose.no('an edit-session op'),
 	'teamswaps.counterbalanceNow': { description: 'Run the team counterbalance now.', destructive: true },
 	'teamswaps.skipCounterbalance': 'Skip the next scheduled counterbalance.',
@@ -153,7 +197,11 @@ export const PROCEDURE_EXPOSURE = {
 	'serverConsole.createTerminalToken': Expose.no('a token for pasting into a terminal by hand'),
 
 	// ---- history and matches
-	'history.query': { description: 'Search past events, players and matches. Results come in pages.', layerIdKeys: ['choices'] },
+	'history.query': {
+		description:
+			'Search past events, players and matches. Events page by `cursor`, players and matches by `page`. An event that matches can be returned inside the entry that groups it: APP_EVENT (the SLM action that caused it), BURST (a run of similar events) or NOOP (an event SLM hides from the feed). In a PLAYER_DIED event with deathVariant diedOfWounds, damage and damageSource are what the game logged and do not describe a weapon. History queries run one at a time, so send them in small batches.',
+		layerIdKeys: ['choices'],
+	},
 	'history.selectionText': 'Selected history rows as text.',
 	'history.searchPlayers': 'Find players by name or id.',
 	'history.listUsers': 'SLM users who appear in history, for filtering a search by actor.',
@@ -162,18 +210,19 @@ export const PROCEDURE_EXPOSURE = {
 	'history.save': 'Save a history search.',
 	'history.deleteSaved': 'Delete a saved history search.',
 	'matchHistory.watchMatchHistoryState': {
-		description: 'Recent matches on a server, newest first.',
+		description: 'The last 100 matches on a server, oldest first, ending with the current match. history.query returns older matches.',
 		name: 'get_recent_matches',
 	},
-	'matchHistory.getMatchEvents': 'Everything that happened in one match.',
-	'matchHistory.getPopulation': 'Player counts over one match.',
+	'matchHistory.getMatchEvents':
+		'Everything that happened in one match, the current match included. A whole match is large: pass `types` to return only some event types.',
+	'matchHistory.getPopulation': 'Player counts on a server over the last 6 hours, 24 hours or 7 days, in time buckets.',
 	'appEvents.list': { description: 'The SLM activity log: actions users and SLM took.', layerIdKeys: ['choices'] },
 
 	// ---- player records
 	'history.playerInfo': "A player's names, sessions, standing and SLM history.",
-	'matchHistory.getPlayerDetails': "A player's details in the current match.",
+	'matchHistory.getPlayerDetails': "A player's connection status, admin groups and known usernames on a server.",
 	'matchHistory.getSquadDetails': 'The members of a squad in the current match.',
-	'adminIncidents.timeline': 'Admin actions taken against a player, oldest first.',
+	'adminIncidents.timeline': 'Admin actions taken against a player, newest first.',
 	'adminIncidents.summary': 'A count of the admin actions taken against a player, by kind.',
 	'adminIncidents.incident': 'One admin incident and the events around it.',
 	'battlemetrics.getPlayerBmData': "A player's BattleMetrics profile and flags.",
@@ -190,7 +239,11 @@ export const PROCEDURE_EXPOSURE = {
 	'battlemetrics.removeMyToken': Expose.no('passes a credential through the model'),
 
 	// ---- settings
-	'settings.server.watchSettings': "A server's settings.",
+	'settings.server.watchSettings': {
+		description: "A server's settings. settings.server.updateSettings changes them, one `path` into this object at a time.",
+		// the stream pairs the settings with the edit that produced them
+		snapshot: (first) => (Array.isArray(first) ? first[0] : first),
+	},
 	'settings.server.updateSettings': { description: "Change a server's settings. Only the fields sent change.", destructive: true },
 	'settings.global.watchSettings': 'The settings shared by every server.',
 	'settings.global.updateSettings': {
@@ -357,6 +410,7 @@ export const RESOURCES = {
 	'/me/steam-accounts': { list: 'users.getMyLinkedSteamAccounts' },
 	'/users': { list: via('users.getUsers', () => undefined) },
 	'/roles': { list: 'rbac.getUserDefinedRoles' },
+	'/roles/permissions': { list: 'rbac.getRolePermissions' },
 	'/steam-links/{steamId}': { get: 'users.getSteamAccountLink', replace: 'users.assignSteamLink', delete: 'users.removeSteamLink' },
 
 	// ---- servers and their live state
@@ -368,13 +422,22 @@ export const RESOURCES = {
 	'/servers/{serverId}/rolling': { get: 'squadServer.watchServerRolling' },
 	'/servers/{serverId}/join-link': { get: 'squadServer.getJoinLink' },
 	'/servers/{serverId}/chat': { list: 'squadServer.watchChatEvents' },
+	'/servers/{serverId}/events': { list: 'squadServer.getRecentEvents' },
 	'/admin-list-groups': { list: 'squadServer.listAdminListGroups' },
 	'/settings/public': { get: 'settings.public.watchPublicSettings' },
 	'/announcement': { get: 'announcements.watch' },
+	'/types': { list: 'apiTypes.list' },
+	'/types/{name}': { get: 'apiTypes.describe' },
+	'/layers': { list: 'layerQueries.queryLayers' },
+	'/layers/search': { action: 'layerQueries.queryLayers' },
+	'/layers/column-values': { action: 'layerQueries.listColumnValues' },
+	'/maps': { list: 'layerQueries.listMaps' },
 	'/layers/{layerId}': { get: 'layerQueries.getLayerInfo' },
 
 	// ---- the layer queue
 	'/servers/{serverId}/queue': { get: 'layerQueue.getQueue' },
+	'/servers/{serverId}/queue/violations': { get: 'layerQueue.getViolations' },
+	'/servers/{serverId}/pool': { get: 'layerQueue.getPoolConfig' },
 	'/servers/{serverId}/queue/clear': { action: 'layerQueue.clear' },
 	'/servers/{serverId}/queue/items': { create: 'layerQueue.addItems' },
 	'/servers/{serverId}/queue/items/{itemId}': { update: 'layerQueue.editItem', delete: 'layerQueue.removeItem' },

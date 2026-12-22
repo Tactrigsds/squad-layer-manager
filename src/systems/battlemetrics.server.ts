@@ -977,7 +977,6 @@ async function fetchPlayerDetail(
 		bmPlayerId,
 		playerIds: resolvedPlayerIds,
 		profileUrl: `https://www.battlemetrics.com/rcon/players/${bmPlayerId}`,
-		hoursPlayed: 0,
 	}
 }
 

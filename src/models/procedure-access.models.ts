@@ -62,6 +62,7 @@ export const PROCEDURE_ACCESS = {
 	'squadServer.watchServerInfo': VIEW_SERVER,
 	'squadServer.endMatch': onServer('squad-server:end-match'),
 	'squadServer.watchChatEvents': VIEW_SERVER,
+	'squadServer.getRecentEvents': VIEW_SERVER,
 	'squadServer.toggleFogOfWar': onServer('squad-server:turn-fog-off'),
 	'squadServer.getJoinLink': VIEW_SERVER,
 	'squadServer.warnPlayers': onServer('squad-server:warn-players'),
@@ -86,6 +87,8 @@ export const PROCEDURE_ACCESS = {
 	),
 
 	'layerQueue.getQueue': VIEW_SERVER,
+	'layerQueue.getViolations': VIEW_SERVER,
+	'layerQueue.getPoolConfig': VIEW_SERVER,
 	'layerQueue.addItems': onServer('queue:write'),
 	'layerQueue.moveItem': onServer('queue:write'),
 	'layerQueue.editItem': onServer('queue:write'),
@@ -101,6 +104,8 @@ export const PROCEDURE_ACCESS = {
 
 	'config.watchConfig': Access.PUBLIC,
 	'config.getVersion': Access.PUBLIC,
+	'apiTypes.list': Access.PUBLIC,
+	'apiTypes.describe': Access.PUBLIC,
 	'announcements.watch': Access.PUBLIC,
 
 	'settings.public.watchPublicSettings': Access.FILTERED,
@@ -130,6 +135,11 @@ export const PROCEDURE_ACCESS = {
 	),
 
 	'layerQueries.getLayerInfo': Access.PUBLIC,
+	'layerQueries.queryLayers': Access.req((i: { serverId?: string }) =>
+		i.serverId === undefined ? Req.perm('site:authorized') : Req.viewServer(i.serverId),
+	),
+	'layerQueries.listColumnValues': Access.PUBLIC,
+	'layerQueries.listMaps': Access.PUBLIC,
 
 	'userPresence.watchUpdates': Access.PUBLIC,
 	'userPresence.dispatchOp': Access.SELF,
@@ -188,6 +198,7 @@ export const PROCEDURE_ACCESS = {
 	'filterEdit.dispatchOps': Access.req((i: { filterId: string }) => RBAC.getWritePermReqForFilterEntity(i.filterId)),
 
 	'rbac.getUserDefinedRoles': Access.PUBLIC,
+	'rbac.getRolePermissions': GLOBAL_SETTINGS_READ,
 	'rbac.getMyRoles': Access.SELF,
 	'rbac.getSimulatableRoles': Access.FILTERED,
 	'rbac.getSuperConfig': GLOBAL_SETTINGS_READ,

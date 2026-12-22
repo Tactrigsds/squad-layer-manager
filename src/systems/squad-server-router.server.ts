@@ -9,7 +9,7 @@ import type * as CS from '@/models/context-shared.models'
 import * as ER from '@/models/event-redaction.models'
 import * as L from '@/models/layer.models'
 import * as MH from '@/models/match-history.models'
-import type * as SE from '@/models/server-events.models'
+import * as SE from '@/models/server-events.models'
 import type * as SR from '@/models/squad-rcon.models'
 import type * as SQS from '@/models/squad-server.models'
 import * as SM from '@/models/squad.models'
@@ -19,6 +19,7 @@ import { initModule } from '@/server/logger'
 import { getOrpcBase } from '@/server/orpc-base'
 import * as AdminList from '@/systems/adminlist.server'
 import * as MatchHistory from '@/systems/match-history.server'
+import * as PlayerUsernames from '@/systems/player-usernames.server'
 import * as Rbac from '@/systems/rbac.server'
 import * as Sandbox from '@/systems/sandbox.server'
 import * as SquadBrowser from '@/systems/squad-browser.server'
@@ -32,6 +33,9 @@ const module = initModule('squad-server')
 const orpcBase = getOrpcBase(module)
 
 const LIVE_FEED_BATCH_MS = 50
+
+const RECENT_EVENT_TYPES = Object.keys(SE.EVENT_META) as [SE.Event['type'], ...SE.Event['type'][]]
+const CHAT_CHANNEL_TYPES = ['ChatAll', 'ChatAdmin', 'ChatTeam', 'ChatSquad'] as const satisfies SM.ChatChannel['type'][]
 
 export const orpcRouter = {
 	// The admin-list group names known to any running server, for the player-groupings editor to offer. Player groupings are
@@ -237,6 +241,58 @@ export const orpcRouter = {
 				Rx.Ext.withAbortSignal(signal!),
 			)
 			yield* Rx.Ext.toAsyncGenerator(obs)
+		}),
+
+	// The newest events of the current match in one answer, for a caller that polls rather than holds a stream open.
+	getRecentEvents: orpcBase
+		.meta({ logLevel: 'trace' })
+		.input(
+			z.object({
+				serverId: z.string(),
+				types: z.array(z.enum(RECENT_EVENT_TYPES)).optional().describe('Return only events of these types.'),
+				channels: z
+					.array(z.enum(CHAT_CHANNEL_TYPES))
+					.optional()
+					.describe('Return only chat messages, and only those sent in these channels.'),
+				afterEventId: z
+					.number()
+					.optional()
+					.describe(
+						'Return only events newer than this event. Pass the lastEventId of the previous answer to read what happened since.',
+					),
+				limit: z.number().int().min(1).max(500).default(100).describe('The most events to return. The newest are kept.'),
+			}),
+		)
+		.handler(async ({ context: _ctx, input }) => {
+			const ctxRes = await SquadServer.tryCtx(_ctx, input.serverId)
+			if (ctxRes.code !== 'ok') return ctxRes
+			const ctx = ctxRes.ctx
+			const all = ctx.server.emittedEvents
+			const types = input.types && new Set<string>(input.types)
+			const channels = input.channels && new Set<string>(input.channels)
+			const events: SE.Event[] = []
+			let truncated = false
+			for (let i = all.length - 1; i >= 0; i--) {
+				const event = all[i]
+				if (event.id === input.afterEventId) break
+				if (types && !types.has(event.type)) continue
+				if (channels && !(event.type === 'CHAT_MESSAGE' && channels.has(event.channel.type))) continue
+				if (events.length === input.limit) {
+					truncated = true
+					break
+				}
+				events.push(event)
+			}
+			events.reverse()
+			const playerIds = events.flatMap((event) => [...SE.iterAssocPlayerIds(event)].map(([playerId]) => playerId))
+			return {
+				code: 'ok' as const,
+				events,
+				playerNames: PlayerUsernames.currentNames(ctx, playerIds),
+				lastEventId: all.at(-1)?.id ?? null,
+				// older events matched and were left out
+				truncated,
+			}
 		}),
 
 	toggleFogOfWar: orpcBase

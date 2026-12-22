@@ -15,6 +15,7 @@ import type * as http from 'node:http'
 
 import * as Prom from '@/lib/promise-utils'
 import * as ApiJson from '@/models/api-json.models'
+import * as Config from '@/server/config.server'
 import type * as C from '@/server/context'
 import * as Changelog from '@/systems/changelog.server'
 import * as ExposedApi from '@/systems/exposed-api.server'
@@ -23,6 +24,7 @@ const INSTRUCTIONS = [
 	'Squad Layer Manager (SLM) manages the layer queue, votes, players and settings of Squad game servers.',
 	"Tools act as the user who created the access token or connected this client, with at most that user's permissions.",
 	'Most tools take a serverId: list_servers names the servers the user can see.',
+	'A description names another call by its path: layerQueue.getQueue is the tool layer_queue__get_queue. A path that says watch is a tool that says get: squadServer.watchLayersStatus is squad_server__get_layers_status.',
 	'Layers are named by layer text such as "Gorodok_RAAS_v1:USA+CombinedArms:RGF+Armored" (the layer, then the faction and unit of each team). A denied call answers with err:permission-denied and the permissions that were missing.',
 ].join('\n')
 
@@ -70,7 +72,9 @@ export function describe(version?: string) {
 }
 
 export async function handleRequest(ctx: C.OrpcBase, req: http.IncomingMessage, res: http.ServerResponse, body: unknown) {
-	const server = new Server(serverInfo(), { capabilities: { tools: {} }, instructions: INSTRUCTIONS })
+	const docsUrl = await Config.docsUrl()
+	const instructions = `${INSTRUCTIONS}\nDocumentation for this version of SLM: ${docsUrl}\nSource code and issues: ${Config.repoUrl()}`
+	const server = new Server({ ...serverInfo(), websiteUrl: docsUrl }, { capabilities: { tools: {} }, instructions })
 	server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: listTools() }))
 	server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
 		listTools()

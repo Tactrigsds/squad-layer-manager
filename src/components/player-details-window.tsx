@@ -211,9 +211,6 @@ function FramelessPlayerDetails({ playerId }: { playerId: string }) {
 							>
 								{SM_Msgs.linkNames.battlemetrics}
 							</ExtLink>
-							{!!profile?.hoursPlayed && (
-								<span title={tr.text(BM_Msgs.hoursPlayedHint())}>{tr.text(BM_Msgs.hoursPlayed(profile.hoursPlayed))}</span>
-							)}
 							<PlayerDiscordLink steamId={steam} />
 						</div>
 					</div>
@@ -483,9 +480,6 @@ function FramedPlayerDetails({ playerId, stores }: { playerId: string; stores: N
 							>
 								{SM_Msgs.linkNames.battlemetrics}
 							</ExtLink>
-							{!!profile?.hoursPlayed && (
-								<span title={tr.text(BM_Msgs.hoursPlayedHint())}>{tr.text(BM_Msgs.hoursPlayed(profile.hoursPlayed))}</span>
-							)}
 							<PlayerDiscordLink steamId={ids?.steam ?? profile?.playerIds.steam} />
 						</div>
 					</div>

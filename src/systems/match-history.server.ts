@@ -390,29 +390,45 @@ export const matchHistoryRouter = {
 			yield* Rx.Ext.toAsyncGenerator(state$)
 		}),
 
-	getMatchEvents: orpcBase.input(z.object({ serverId: z.string(), ordinal: z.number() })).handler(async ({ input, context: _ctx }) => {
-		const ordinal = input.ordinal
-		const ctxRes = await SquadServer.tryCtx(_ctx, input.serverId)
-		if (ctxRes.code !== 'ok') return ctxRes
-		const ctx = ctxRes.ctx
+	getMatchEvents: orpcBase
+		.input(
+			z.object({
+				serverId: z.string(),
+				ordinal: z.number(),
+				types: z
+					.array(z.enum(CHAT.Wire.EVENT_TYPES))
+					.optional()
+					.describe(
+						'Return only events of these types. An APP_EVENT or BURST is kept when an event it groups is of one of these types.',
+					),
+			}),
+		)
+		.handler(async ({ input, context: _ctx }) => {
+			const ordinal = input.ordinal
+			const ctxRes = await SquadServer.tryCtx(_ctx, input.serverId)
+			if (ctxRes.code !== 'ok') return ctxRes
+			const ctx = ctxRes.ctx
 
-		const currentMatch = await getCurrentMatch(ctx)
-		if (currentMatch && currentMatch.ordinal === ordinal) {
-			throw new Error(`Cannot call getMatchEvents for current match (ordinal ${ordinal}). Use live event stream instead.`)
-		}
+			const currentMatch = await getCurrentMatch(ctx)
+			const isCurrentMatch = currentMatch?.ordinal === ordinal
+			let match = ctx.matchHistory.recentMatches.find((m) => ctx.serverId === m.serverId && m.ordinal === ordinal)
+			if (!match) {
+				const matchRaw = DB.get(ctx, Q.matchByOrdinal({ serverId: ctx.serverId, ordinal }))
+				if (!matchRaw) return { code: 'err:match-not-found' as const, msg: `No match on this server has ordinal ${ordinal}.` }
+				match = MH.matchHistoryEntryToMatchDetails(matchRaw, false)
+			}
 
-		let match = ctx.matchHistory.recentMatches.find((m) => ctx.serverId === m.serverId && m.ordinal === ordinal)
-		if (!match) {
-			const matchRaw = DB.get(ctx, Q.matchByOrdinal({ serverId: ctx.serverId, ordinal }))
-			if (!matchRaw) throw new Error(`Match with ordinal ${ordinal} not found`)
-			match = MH.matchHistoryEntryToMatchDetails(matchRaw, false)
-		}
-
-		const redactions = ER.redactionsFor(await Rbac.getUserAccessCheck(ctx), [ctx.serverId])
-		const events = ER.unwrapRedacted(await getMatchEvents(ctx, match.historyEntryId), redactions)
-		// Wire-encoded because enrichment embeds a player object per event, which is most of what a busy match costs to send.
-		return { events: CHAT.Wire.encode(events) }
-	}),
+			const redactions = ER.redactionsFor(await Rbac.getUserAccessCheck(ctx), [ctx.serverId])
+			// the current match still gains events, so it must not fill the match events cache
+			const all = isCurrentMatch ? await readMatchEvents(ctx, match.historyEntryId) : await getMatchEvents(ctx, match.historyEntryId)
+			let events = ER.unwrapRedacted(all, redactions)
+			if (input.types) {
+				const types = new Set<string>(input.types)
+				events = events.filter((event) => CHAT.Wire.hasType(event, types))
+			}
+			// Wire-encoded because enrichment embeds a player object per event, which is most of what a busy match costs to send.
+			return { code: 'ok' as const, events: CHAT.Wire.encode(events) }
+		}),
 
 	getPlayerDetails: orpcBase
 		.input(

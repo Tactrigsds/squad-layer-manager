@@ -2,6 +2,7 @@ import * as Config from '@/server/config.server'
 import * as AdminIncidents from '@/systems/admin-incidents.server'
 import * as Announcements from '@/systems/announcements.server'
 import * as ApiTokens from '@/systems/api-tokens.server'
+import * as ApiTypes from '@/systems/api-types.server'
 import * as AppEventsSys from '@/systems/app-events.server'
 import * as Battlemetrics from '@/systems/battlemetrics.server'
 import * as Changelog from '@/systems/changelog.server'
@@ -61,5 +62,6 @@ export const orpcAppRouter = {
 	tutorials: Tutorials.orpcRouter,
 	changelog: Changelog.orpcRouter,
 	apiTokens: ApiTokens.router,
+	apiTypes: ApiTypes.router,
 	oauth: OAuth.router,
 }

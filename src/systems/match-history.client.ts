@@ -74,7 +74,7 @@ export function matchEventsQueryOptions(serverId: string, ordinal: number | null
 		queryFn: async () => {
 			if (ordinal === null) return null
 			const res = RPC.selectLoaded(await RPC.orpc.matchHistory.getMatchEvents.call({ serverId, ordinal }))
-			if (!res) return null
+			if (res?.code !== 'ok') return null
 			return { events: CHAT.Wire.decode(res.events) }
 		},
 		enabled: ordinal !== null,

@@ -116,7 +116,7 @@ describe('server rolling: the roster across the roll', () => {
 
 		// each death cost its team a ticket, which the teams poll read from ListSquads and the chart replays
 		const replay = await client.matchHistory.getMatchEvents({ serverId: app.serverId, ordinal: matchOrdinal(app, oldMatch.id) })
-		if (!('events' in replay)) throw new Error(`expected the match feed, got ${JSON.stringify(replay)}`)
+		if (replay.code !== 'ok') throw new Error(`expected the match feed, got ${JSON.stringify(replay)}`)
 		const tickets = CHAT.Wire.decode(replay.events).filter((e) => e.type === 'TICKETS_CHANGED')
 		expect(tickets).toContainEqual(expect.objectContaining({ team1Tickets: 299, team2Tickets: 298 }))
 
@@ -195,7 +195,7 @@ describe('the event archive', () => {
 
 		const ordinal = matchOrdinal(app, played.id)
 		const before = await client.matchHistory.getMatchEvents({ serverId: app.serverId, ordinal })
-		if (!('events' in before)) throw new Error(`expected the match feed, got ${JSON.stringify(before)}`)
+		if (before.code !== 'ok') throw new Error(`expected the match feed, got ${JSON.stringify(before)}`)
 		expect(CHAT.Wire.decode(before.events).length).toBeGreaterThan(0)
 
 		const hotBefore = hotEventCount(played.id)

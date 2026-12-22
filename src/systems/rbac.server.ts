@@ -876,6 +876,24 @@ export const orpcRouter = {
 		return roleIndex.roles
 	}),
 
+	// what each role grants, for a caller that cannot read the rbac settings' own form of it
+	getRolePermissions: orpcBase
+		.input(
+			z.object({
+				roles: z.array(z.string()).optional().describe('Role names from rbac.getUserDefinedRoles. Every role when left out.'),
+			}),
+		)
+		.handler(({ input }) => {
+			const wanted = input.roles && new Set(input.roles)
+			return roleIndex.roles
+				.filter((role) => !wanted || wanted.has(role.type))
+				.map((role) => ({
+					role: role.type,
+					// a negating permission takes the permission away from a user who holds it through another role
+					permissions: permsFromRoles([role]).map(({ allowedByRoles: _, negated: __, ...permission }) => permission),
+				}))
+		}),
+
 	// the caller's own roles. Not derivable from their permissions' traces: a role granting nothing appears in no trace,
 	// but is still a role they hold
 	getMyRoles: orpcBase.handler(async ({ context: ctx }) => {

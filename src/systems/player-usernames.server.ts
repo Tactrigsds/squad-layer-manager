@@ -21,6 +21,21 @@ namespace Q {
 			.orderBy(E.desc(Schema.playerUsernames.time))
 			.limit(PUN.MAX_PERIODS),
 	)
+	const currentNamesP = SQL.params({ ids: SQL.list(Schema.players.eosId) })
+	export const currentNames = SQL.def(
+		'currentNames',
+		currentNamesP,
+		SQL.select({ eosId: Schema.players.eosId, username: Schema.players.username })
+			.from(Schema.players)
+			.where(SQL.inJson(Schema.players.eosId, currentNamesP.ids)),
+	)
+}
+
+// the latest username of each player, by EOS id. A player SLM has no record of is left out.
+export function currentNames(ctx: C.Db, playerIds: Iterable<string>): Record<string, string> {
+	const ids = [...new Set(playerIds)]
+	if (ids.length === 0) return {}
+	return Object.fromEntries(DB.all(ctx, Q.currentNames({ ids })).map((p) => [p.eosId, p.username]))
 }
 
 export function getPeriods(ctx: C.Db, playerId: string): PUN.UsernamePeriod[] {
