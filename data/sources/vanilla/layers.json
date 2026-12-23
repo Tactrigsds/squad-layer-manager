@@ -35734,203 +35734,129 @@
       "factions": [
         {
           "factionId": "BAF",
-          "defaultUnit": "BAF_LO_CombinedArms",
+          "defaultUnit": "BAF_MO_CombinedArms",
           "availableOnTeams": [
             1,
             2
           ],
-          "types": [
-            "AirAssault",
-            "Armored",
-            "Mechanized",
-            "Support"
-          ]
+          "types": []
         },
         {
           "factionId": "CAF",
-          "defaultUnit": "CAF_LO_CombinedArms",
+          "defaultUnit": "CAF_MO_CombinedArms",
           "availableOnTeams": [
             1,
             2
           ],
-          "types": [
-            "AirAssault",
-            "Armored",
-            "Mechanized",
-            "Motorized",
-            "Support"
-          ]
+          "types": []
         },
         {
           "factionId": "RGF",
-          "defaultUnit": "RGF_LO_CombinedArms",
+          "defaultUnit": "RGF_MO_CombinedArms",
           "availableOnTeams": [
             1,
             2
           ],
-          "types": [
-            "Armored",
-            "LightInfantry",
-            "Motorized",
-            "Support",
-            "Mechanized"
-          ]
+          "types": []
         },
         {
           "factionId": "USA",
-          "defaultUnit": "USA_LO_CombinedArms",
+          "defaultUnit": "USA_MO_CombinedArms",
           "availableOnTeams": [
             1,
             2
           ],
-          "types": [
-            "AirAssault",
-            "LightInfantry",
-            "Motorized",
-            "Armored",
-            "Mechanized",
-            "Support"
-          ]
+          "types": []
         },
         {
           "factionId": "USMC",
-          "defaultUnit": "USMC_LO_CombinedArms",
+          "defaultUnit": "USMC_MO_CombinedArms",
           "availableOnTeams": [
             1,
             2
           ],
-          "types": [
-            "Armored",
-            "LightInfantry",
-            "Motorized",
-            "Support"
-          ]
+          "types": []
         },
         {
           "factionId": "VDV",
-          "defaultUnit": "VDV_LO_CombinedArms",
+          "defaultUnit": "VDV_MO_CombinedArms",
           "availableOnTeams": [
             1,
             2
           ],
-          "types": [
-            "AirAssault",
-            "Armored",
-            "Mechanized",
-            "Support"
-          ]
+          "types": []
         },
         {
           "factionId": "ADF",
-          "defaultUnit": "ADF_LO_CombinedArms",
+          "defaultUnit": "ADF_MO_CombinedArms",
           "availableOnTeams": [
             1,
             2
           ],
-          "types": [
-            "AirAssault",
-            "Mechanized"
-          ]
+          "types": []
         },
         {
           "factionId": "IMF",
-          "defaultUnit": "IMF_LO_CombinedArms",
+          "defaultUnit": "IMF_MO_CombinedArms",
           "availableOnTeams": [
             1,
             2
           ],
-          "types": [
-            "Armored",
-            "LightInfantry",
-            "Mechanized",
-            "Motorized",
-            "Support"
-          ]
+          "types": []
         },
         {
           "factionId": "WPMC",
-          "defaultUnit": "WPMC_LO_CombinedArms",
+          "defaultUnit": "WPMC_MO_CombinedArms",
           "availableOnTeams": [
             1,
             2
           ],
-          "types": [
-            "AirAssault",
-            "LightInfantry"
-          ]
+          "types": []
         },
         {
           "factionId": "AFU",
-          "defaultUnit": "AFU_LO_CombinedArms",
+          "defaultUnit": "AFU_MO_CombinedArms",
           "availableOnTeams": [
             1,
             2
           ],
-          "types": [
-            "AirAssault",
-            "Armored",
-            "LightInfantry",
-            "Mechanized",
-            "Motorized",
-            "Support"
-          ]
+          "types": []
         },
         {
           "factionId": "PLA",
-          "defaultUnit": "PLA_LO_CombinedArms",
+          "defaultUnit": "PLA_MO_CombinedArms",
           "availableOnTeams": [
             1,
             2
           ],
-          "types": [
-            "AirAssault",
-            "Armored",
-            "LightInfantry",
-            "Motorized",
-            "Support"
-          ]
+          "types": []
         },
         {
           "factionId": "PLAAGF",
-          "defaultUnit": "PLAAGF_LO_CombinedArms",
+          "defaultUnit": "PLAAGF_MO_CombinedArms",
           "availableOnTeams": [
             1,
             2
           ],
-          "types": [
-            "Armored",
-            "Mechanized"
-          ]
+          "types": []
         },
         {
           "factionId": "PLANMC",
-          "defaultUnit": "PLANMC_LO_CombinedArms",
+          "defaultUnit": "PLANMC_MO_CombinedArms",
           "availableOnTeams": [
             1,
             2
           ],
-          "types": [
-            "AirAssault",
-            "Armored",
-            "LightInfantry",
-            "Motorized",
-            "Support"
-          ]
+          "types": []
         },
         {
           "factionId": "TLF",
-          "defaultUnit": "TLF_LO_CombinedArms",
+          "defaultUnit": "TLF_MO_CombinedArms",
           "availableOnTeams": [
             1,
             2
           ],
-          "types": [
-            "AirAssault",
-            "Armored",
-            "Mechanized",
-            "Motorized",
-            "Support"
-          ]
+          "types": []
         }
       ],
       "separatedFactionsList": false,
@@ -35945,9 +35871,10 @@
           "allowedAlliances": [
             "BLUFOR",
             "REDFOR",
-            "INDEPENDENT"
+            "INDEPENDENT",
+            "PAC"
           ],
-          "defaultFactionUnit": "BAF_LO_CombinedArms"
+          "defaultFactionUnit": "BAF_MO_CombinedArms"
         },
         "team2": {
           "index": 2,
@@ -35959,9 +35886,10 @@
           "allowedAlliances": [
             "BLUFOR",
             "REDFOR",
-            "INDEPENDENT"
+            "INDEPENDENT",
+            "PAC"
           ],
-          "defaultFactionUnit": "RGF_LO_CombinedArms"
+          "defaultFactionUnit": "RGF_MO_CombinedArms"
         }
       },
       "objectives": {
@@ -50617,48 +50545,8 @@
       "worldPartitioned": false,
       "factions": [
         {
-          "factionId": "RGF",
-          "defaultUnit": "RGF_LO_AmphibiousAssault",
-          "availableOnTeams": [
-            1
-          ],
-          "types": []
-        },
-        {
           "factionId": "USMC",
           "defaultUnit": "USMC_LO_AmphibiousAssault",
-          "availableOnTeams": [
-            1
-          ],
-          "types": []
-        },
-        {
-          "factionId": "VDV",
-          "defaultUnit": "VDV_LO_AmphibiousAssault",
-          "availableOnTeams": [
-            1
-          ],
-          "types": []
-        },
-        {
-          "factionId": "AFU",
-          "defaultUnit": "AFU_LO_AmphibiousAssault",
-          "availableOnTeams": [
-            1
-          ],
-          "types": []
-        },
-        {
-          "factionId": "PLAAGF",
-          "defaultUnit": "PLAAGF_LO_AmphibiousAssault",
-          "availableOnTeams": [
-            1
-          ],
-          "types": []
-        },
-        {
-          "factionId": "PLANMC",
-          "defaultUnit": "PLANMC_LO_AmphibiousAssault",
           "availableOnTeams": [
             1
           ],
@@ -50864,16 +50752,14 @@
           "isAttackingTeam": true,
           "isDefendingTeam": false,
           "allowedAlliances": [
-            "REDFOR",
-            "BLUFOR",
-            "PAC"
+            "BLUFOR"
           ],
-          "defaultFactionUnit": "AFU_LO_AmphibiousAssault"
+          "defaultFactionUnit": "USMC_LO_AmphibiousAssault"
         },
         "team2": {
           "index": 2,
           "playerPercent": 50.0,
-          "tickets": 800.0,
+          "tickets": 1000.0,
           "disabledVeh": false,
           "isAttackingTeam": false,
           "isDefendingTeam": true,
@@ -50883,12 +50769,12 @@
             "REDFOR",
             "INDEPENDENT"
           ],
-          "defaultFactionUnit": "IMF_LD_CombinedArms"
+          "defaultFactionUnit": "RGF_LD_CombinedArms"
         }
       },
       "objectives": {
         "captureTickets": {
-          "gain": 125.0,
+          "gain": 175.0,
           "loss": 0.0,
           "initialNeutralGain": 0.0,
           "initialNeutralLoss": 0.0
