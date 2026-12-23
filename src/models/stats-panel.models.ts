@@ -50,8 +50,11 @@ function copyTimeline(timeline: ScorelineTimeline): MutableTimeline {
 	}
 }
 
+// matches recorded before LOADING_TICKETS was ignored can open with a sample of it
 function ticketSample(event: CHAT.EventEnriched): TicketSample | null {
-	return event.type === 'TICKETS_CHANGED' ? { time: event.time, tickets: [event.team1Tickets, event.team2Tickets] } : null
+	if (event.type !== 'TICKETS_CHANGED') return null
+	if (event.team1Tickets === SM.LOADING_TICKETS || event.team2Tickets === SM.LOADING_TICKETS) return null
+	return { time: event.time, tickets: [event.team1Tickets, event.team2Tickets] }
 }
 
 function addCombat(timeline: MutableTimeline, event: CHAT.EventEnriched, credit: { deathTo: number; creditTo: number }) {

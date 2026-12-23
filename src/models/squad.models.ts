@@ -707,6 +707,9 @@ export type TeamsRes<P = Player> = ({ code: 'ok'; polledAt: number; tickets: Tic
 // each team's tickets, team 1 first
 export type Tickets = [team1: number, team2: number]
 
+// what ListSquads reports as both teams' tickets while a map loads: the largest int32, not a count
+export const LOADING_TICKETS = 2 ** 31 - 1
+
 // the players waiting in the public and reserved join queues
 export type JoinQueue = [publicQueue: number, reservedQueue: number]
 
