@@ -232,7 +232,9 @@ async function fetchSquads(ctx: SR.Ctx.Rcon & CS.AbortSignal) {
 		if (matchSide) {
 			teamId = +matchSide[1]
 			teamName = matchSide[2]
-			if (matchSide[3] !== undefined && (teamId === 1 || teamId === 2)) tickets[teamId - 1] = +matchSide[3]
+			if (matchSide[3] !== undefined && +matchSide[3] !== SM.LOADING_TICKETS && (teamId === 1 || teamId === 2)) {
+				tickets[teamId - 1] = +matchSide[3]
+			}
 		}
 		if (!match) continue
 		const ids = match.groups as any

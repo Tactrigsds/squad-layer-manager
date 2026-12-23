@@ -6,6 +6,7 @@ import * as CHAT from '@/models/chat.models'
 import type * as HQ from '@/models/history.models'
 import * as L from '@/models/layer.models'
 import type * as SE from '@/models/server-events.models'
+import * as SM from '@/models/squad.models'
 import * as VEH from '@/models/vehicles.models'
 
 import { LAYERS } from '../harness/arrange'
@@ -153,6 +154,31 @@ describe('server rolling: the roster across the roll', () => {
 		expect(await listed({ killsMin: 3 })).toEqual([shooter.eos, target.eos])
 		expect(await listed({ playerKillsMin: 2 })).toEqual([shooter.eos])
 		expect(await listed({ playerKillsMax: 1 })).toEqual([target.eos])
+	})
+
+	it('records no tickets from the placeholder ListSquads reports while the map loads', async () => {
+		const oldMatch = app.latestMatch()
+		await app.withRconOffline(() => {
+			app.roll()
+			app.emu.world.tickets = [SM.LOADING_TICKETS, SM.LOADING_TICKETS]
+		})
+		await app.waitForRosterSync()
+		const newMatch = await app.waitForNewMatch(oldMatch.id)
+
+		app.emu.world.tickets = [300, 300]
+		await app.waitFor(() => latestTickets(app, newMatch.id)?.join() === '300,300' || undefined, {
+			label: 'the starting tickets recorded on the new match',
+		})
+		const replay = await client.matchHistory.getMatchEvents({
+			serverId: app.serverId,
+			ordinal: matchOrdinal(app, newMatch.id),
+			types: ['TICKETS_CHANGED'],
+		})
+		if (replay.code !== 'ok') throw new Error(`expected the match feed, got ${JSON.stringify(replay)}`)
+		const tickets = CHAT.Wire.decode(replay.events).flatMap((e) =>
+			e.type === 'TICKETS_CHANGED' ? [[e.team1Tickets, e.team2Tickets]] : [],
+		)
+		expect(tickets).toEqual([[300, 300]])
 	})
 })
 
